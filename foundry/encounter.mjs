@@ -1,0 +1,1495 @@
+import { ranks, settleRanks } from './ranks'
+import { tacticPlan, tacticResult } from './tactics'
+import { weave, settle } from './weave'
+import { battle, siege } from './war'
+import { arcanaDefaults, crumble } from './arcana'
+import { reviewTreatment } from './campaign-actions.mjs'
+import { serviceDefaults } from './service'
+import { createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { flushSync } from 'react-dom'
+import { Orders } from './orders'
+import { active, side, sides, setObjective, brief, standard } from './objectives'
+import { BattleSheet, EnemySheet } from './battle-sheet'
+import { ford, out, profiles, profileFor, qualities } from './enemies'
+import {
+  advance,
+  clearRestraints,
+  referee,
+  move,
+  preview,
+  resolve,
+  start,
+  unit,
+  able,
+  turn,
+  rangeTarget,
+  consciousness,
+  tokenStatus,
+} from './skirmish'
+import { diceCount } from './play'
+import { testRoll, postRoll, values } from './rolls.mjs'
+
+const id = 'black-company'
+const { Actor, Scene, Combat, ChatMessage } = foundry.documents
+const { Hooks } = foundry.helpers
+const { BooleanField, NumberField, StringField, ArrayField, SchemaField } = foundry.data.fields
+const state = (combat) => combat?.getFlag(id, 'skirmish')
+const asset = (name) => 'systems/' + id + '/' + name
+const error = (e) =>
+  ui.notifications.error(foundry.utils.escapeHTML(e.message || 'Skirmish update failed.'))
+const key = 'cinder-ford'
+const title = 'Cinder Ford'
+const art = (p) => asset(p + '.svg')
+const icon = (p) =>
+  art(['watch', 'regular', 'heavy', 'partisan', 'guard'].includes(p) ? p : 'guard')
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+const Dialog = () => foundry.applications.api.DialogV2
+let board,
+  working = false
+
+export function reactWindow(Base) {
+  return class extends Base {
+    _replaceHTML(component, content) {
+      if (this.mount !== content) {
+        this.root?.unmount()
+        this.mount = content
+        this.root = createRoot(content)
+      }
+      flushSync(() => this.root.render(component))
+    }
+    _onClose(options) {
+      this.root?.unmount()
+      this.mount = this.root = null
+      super._onClose(options)
+    }
+  }
+}
+
+class EnemyData extends foundry.abstract.TypeDataModel {
+  static defineSchema() {
+    return {
+      effects: new ArrayField(new foundry.data.fields.ObjectField(), { initial: [] }),
+      magnitude: new NumberField({ integer: true, min: 0, max: 4, initial: 0, nullable: false }),
+      field: new StringField({ initial: 'ordinary', nullable: false }),
+      veiled: new BooleanField({ initial: false }),
+      severed: new BooleanField({ initial: false }),
+      slots: new ArrayField(new StringField(), { initial: [] }),
+      usedSlots: new ArrayField(new NumberField({ integer: true, min: 0, max: 7 }), {
+        initial: [],
+      }),
+      magicFocus: new StringField({ initial: '', nullable: false }),
+      exhausted: new BooleanField({ initial: false }),
+      sick: new BooleanField({ initial: false }),
+      customName: new StringField({ initial: '', nullable: false, required: true }),
+      customTraits: new ArrayField(new StringField({ choices: Object.keys(qualities) }), {
+        initial: [],
+      }),
+      customWeapons: new ArrayField(
+        new SchemaField({
+          name: new StringField({ required: true, blank: false, nullable: false }),
+          hit: new NumberField({ integer: true, min: 0, max: 5, required: true, nullable: false }),
+          crit: new NumberField({ integer: true, min: 0, max: 5, required: true, nullable: false }),
+          range: new NumberField({ integer: true, min: 0, max: 9999, initial: 0, nullable: false }),
+          reload: new NumberField({ integer: true, min: 0, max: 99, initial: 0, nullable: false }),
+          pierce: new BooleanField({ initial: false }),
+          ignoreArmour: new BooleanField({ initial: false }),
+          notes: new StringField({ initial: '', nullable: false }),
+        }),
+        { initial: [] },
+      ),
+      profile: new StringField({
+        choices: Object.keys(profiles),
+        required: true,
+        nullable: false,
+        initial: 'watch',
+      }),
+      damage: new NumberField({
+        integer: true,
+        min: 0,
+        max: 5,
+        required: true,
+        nullable: false,
+        initial: 0,
+      }),
+      retreated: new BooleanField({ initial: false }),
+      withdrawWounded: new BooleanField({ initial: false }),
+      notes: new StringField({ initial: '', required: true, nullable: false }),
+    }
+  }
+}
+class NPCSheet extends reactWindow(foundry.applications.sheets.ActorSheetV2) {
+  static name = 'CompanyEnemySheet'
+  static DEFAULT_OPTIONS = {
+    tag: 'div',
+    classes: ['bc-window'],
+    position: { width: 505, height: 565 },
+    window: { resizable: true, icon: 'fa-solid fa-shield-halved' },
+  }
+  async _renderHTML() {
+    const a = this.actor
+    return createElement(EnemySheet, {
+      name: a.name,
+      img: a.img,
+      n: a.system.toObject(),
+      arcane: arcane(this),
+      error,
+      disabled: !this.isEditable,
+      save: async (patch) => {
+        if (!this.isEditable) return
+        try {
+          // A stun applied from the enemy sheet also costs an action. If the
+          // foe already acted, the lost action belongs to the next round.
+          const combat = game.combat
+          const k = keyOf(combat, a)
+          if (game.user.isGM && patch.damage === 1 && k) {
+            await lock(async () => {
+              const before = read(combat)
+              const fight = structuredClone(before.f)
+              const foe = unit(fight, k)
+              foe.skip = foe.spent
+              foe.spent = true
+              if (fight.pending === k) fight.pending = ''
+              fight.revision++
+              fight.last = a.name + ' · Stunned'
+              await commit(combat, before, { fight, changes: { [k]: patch } })
+            })
+            return
+          }
+          await a.update({ system: patch })
+        } catch (e) {
+          error(e)
+        }
+      },
+    })
+  }
+}
+
+// New encounters use token IDs. Old flag and undo records keep their Actor keys.
+function member(combat, k) {
+  const u = state(combat)?.units.find((u) => u.id === k)
+  const c = combat.combatants.find((c) => (u?.token ? c.tokenId === u.token : c.actorId === k))
+  if (!c?.token) throw Error('Missing combat token. Restore it or end the encounter.')
+  return c.token
+}
+function actorOf(token) {
+  const actor = token.actor ?? (token.actorLink ? game.actors.get(token.actorId) : undefined)
+  if (!actor) throw Error('Missing token actor. Check the scene.')
+  return actor
+}
+const actorAt = (combat, k) => actorOf(member(combat, k))
+function keyOf(combat, actor) {
+  if (!state(combat)) return
+  return state(combat).units.find((u) => actorAt(combat, u.id) === actor)?.id
+}
+export function inCombat(actor) {
+  const c = game.combat
+  if (!state(c) || c.combatants.some((row) => !row.token)) return false
+  const k = keyOf(c, actor)
+  if (!k) return false
+  const { f, r } = read(c)
+  return active(side(f, r, k)) && !turn(f, r).result
+}
+function roster(entries) {
+  const r = { names: {}, pc: {}, npc: {}, refs: {} }
+  const names = new Map()
+  for (const [k, t] of entries) {
+    const a = actorOf(t),
+      data = a.system.toObject()
+    r.refs[k] = a.uuid ?? a.id ?? k
+    const name = t.name || a.name
+    names.set(name, (names.get(name) ?? 0) + 1)
+    r.names[k] = name + (names.get(name) > 1 ? ' · ' + names.get(name) : '')
+    if (a.type === 'soldier' && data.enlistment) r.pc[k] = data
+    else if (a.type === 'npc') r.npc[k] = data
+    else throw Error('Import the soldier before starting a skirmish.')
+  }
+  return r
+}
+// During a movement animation the document's prepared x/y follow the sprite.
+// Measure the centre at the saved position, including the actual token size.
+function position(t) {
+  const { x, y } = t._source
+  return { _id: t.id, x, y }
+}
+function read(combat) {
+  const f = structuredClone(state(combat))
+  if (!f) throw Error('Open an active Company skirmish.')
+  const entries = f.units.map((u) => [u.id, member(combat, u.id)])
+  const r = roster(entries)
+  const centers = new Map(entries.map(([k, t]) => [k, t.getCenterPoint(t._source)]))
+  const label = String(combat.scene.grid.units ?? 'yd')
+    .trim()
+    .toLowerCase()
+  const yards = ['ft', 'feet', 'foot', 'ft.'].includes(label)
+    ? 1 / 3
+    : ['m', 'metres', 'meters', 'metre', 'meter'].includes(label)
+      ? 1 / 0.9144
+      : 1
+  const distances = {}
+  for (const a of Object.keys(r.names))
+    for (const b of Object.keys(r.names)) {
+      if (a === b) {
+        distances[a + ':' + b] = 0
+        continue
+      }
+      const x = centers.get(a),
+        y = centers.get(b)
+      if (!x || !y) throw Error('Missing combat token. Restore it or end the encounter.')
+      distances[a + ':' + b] =
+        Math.round(
+          ((Math.hypot(x.x - y.x, x.y - y.y) * combat.scene.grid.distance * yards) /
+            combat.scene.grid.size) *
+            10,
+        ) / 10
+    }
+  return { f, r, distances }
+}
+
+// Only fields used in play belong in the reset record. Never include identity, field notes or enrolment.
+function baseline(r) {
+  const rows = {}
+  for (const [k, s] of Object.entries(r.pc)) {
+    const fields = [
+      ...Object.keys(arcanaDefaults()),
+      'damage',
+      'unconscious',
+      'stress',
+      'infection',
+      'treated',
+      'injuries',
+      'dailyUses',
+      'stock',
+      'late',
+      'restReady',
+      'scarPending',
+      'panic',
+      'headMinutes',
+      'trauma',
+      'recovery',
+      'stressFloor',
+      'seasoned',
+      'serviceFeats',
+      'serviceFlaws',
+      'weakenedDays',
+      'shield',
+      'worn',
+      'armourId',
+      'injuryHistory',
+      'woundCount',
+      'dyingSuccess',
+      'dyingFailure',
+      'spent',
+      'focus',
+      'prepared',
+      'conditions',
+    ]
+    const before = Object.fromEntries(fields.map((field) => [field, s[field]]))
+    for (const [skill, v] of Object.entries(s.skills)) {
+      before['skills.' + skill + '.advancement'] = v.advancement
+      before['skills.' + skill + '.rating'] = v.rating
+    }
+    rows[k] = before
+  }
+  for (const [k, n] of Object.entries(r.npc))
+    rows[k] = {
+      damage: n.damage,
+      retreated: n.retreated,
+      effects: n.effects,
+      usedSlots: n.usedSlots,
+      magicFocus: n.magicFocus,
+      exhausted: n.exhausted,
+      sick: n.sick,
+      severed: n.severed,
+      veiled: n.veiled,
+      field: n.field,
+      magnitude: n.magnitude,
+    }
+  return rows
+}
+function participants(scene, combat) {
+  const tokens = scene.tokens.contents
+  const selected = new Set((globalThis.canvas?.tokens?.controlled ?? []).map((t) => t.id))
+  const prior = state(combat)
+  const names = new Map()
+  return tokens.flatMap((t) => {
+    const old = prior?.units.find((u) => member(combat, u.id).id === t.id)
+    if ((t.hidden && !old) || !t.actorId) return []
+    const a = t.actor ?? game.actors.get(t.actorId)
+    if (!a || !(a.type === 'npc' || (a.type === 'soldier' && a.system.enlistment))) return []
+    const name = t.name || a.name
+    names.set(name, (names.get(name) ?? 0) + 1)
+    const kind = a.type === 'soldier' ? 'Soldier' : profileFor(a.system).name
+    const shared =
+      t.actorLink && tokens.some((b) => b.id !== t.id && b.actorLink && b.actorId === t.actorId)
+    const def =
+      a.type === 'soldier' || t.disposition > 0
+        ? 'company'
+        : t.disposition === 0
+          ? 'neutral'
+          : 'opposition'
+    return [
+      {
+        id: t.id,
+        kind,
+        img: t.texture.src || a.img,
+        shared,
+        existing: !!old,
+        name: name + (names.get(name) > 1 ? ' · ' + names.get(name) : ''),
+        side: old
+          ? (old.side ?? (a.type === 'soldier' ? 'company' : 'opposition'))
+          : combat || (selected.size && !selected.has(t.id))
+            ? 'exclude'
+            : def,
+      },
+    ]
+  })
+}
+function combatant(scene, t) {
+  const a = actorOf(t)
+  return {
+    actorId: t.actorId,
+    sceneId: scene.id,
+    tokenId: t.id,
+    name: t.name,
+    img: t.texture.src,
+    defeated: a.type === 'npc' ? out(a.system) : !able(a.system),
+  }
+}
+class EncounterOrders extends reactWindow(foundry.applications.api.ApplicationV2) {
+  static DEFAULT_OPTIONS = {
+    id: 'company-orders',
+    classes: ['bc-window'],
+    tag: 'div',
+    position: { width: 560, height: 700 },
+    window: { title: 'Encounter setup', resizable: true, icon: 'fa-solid fa-users' },
+  }
+  async _renderHTML() {
+    const { scene, combat } = this
+    const candidates = participants(scene, combat)
+    const before = combat && read(combat)
+    return createElement(Orders, {
+      scene: scene.name,
+      candidates,
+      fight: before?.f,
+      error,
+      cancel: () => this.close(),
+      save: (opts) =>
+        lock(async () => {
+          if (!game.user.isGM) throw Error('Only the GM can change participants.')
+          if (!same(candidates, participants(scene, combat)))
+            throw Error('Scene changed. Reopen encounter setup.')
+          if (before) check(combat, before)
+          else if (game.combats.find((c) => c.scene?.id === scene.id && state(c)))
+            throw Error('An encounter already exists on this scene.')
+          const picked = candidates.filter((t) => opts.roles[t.id] !== 'exclude')
+          if (
+            !picked.every((t) => Object.hasOwn(sides, opts.roles[t.id])) ||
+            !picked.some((t) => active(opts.roles[t.id])) ||
+            candidates.some((t) => t.existing && !picked.includes(t))
+          )
+            throw Error('Choose valid sides and at least one active participant.')
+          const separate = picked.filter((t) => t.shared)
+          if (separate.length && !opts.unlink)
+            throw Error('Confirm independent sheets for shared actors.')
+          const fight = before ? structuredClone(before.f) : {}
+          setObjective(fight, opts.objective, opts.goal, opts.reset)
+          const accepted = separate.map((t) => ({ _id: t.id, actorLink: false }))
+          const added = picked.filter((t) => !t.existing)
+          let joined = [],
+            saved = false
+          try {
+            if (accepted.length) await scene.updateEmbeddedDocuments('Token', accepted)
+            const tokens = picked.map((t) => scene.tokens.get(t.id))
+            if (separate.some((t) => scene.tokens.get(t.id).actorLink))
+              throw Error('Could not separate the selected tokens.')
+            if (!combat) {
+              await begin(scene, tokens, opts)
+              saved = true
+            } else {
+              const initial = JSON.parse(combat.getFlag(id, 'initial'))
+              initial.sides ??= {}
+              for (const u of fight.units) {
+                const token = member(combat, u.id)
+                initial.sides[u.id] ??= side(before.f, before.r, u.id)
+                u.side = opts.roles[token.id]
+                u.token = token.id
+              }
+              if (added.length) {
+                const reinforcements = added.map((t) => scene.tokens.get(t.id))
+                const extra = roster(reinforcements.map((t) => [t.id, t]))
+                for (const u of start(extra).units) {
+                  if (fight.units.some((row) => row.id === u.id))
+                    throw Error('Duplicate participant key.')
+                  fight.units.push({ ...u, token: u.id, side: opts.roles[u.id] })
+                  initial.sides[u.id] = 'reserve'
+                }
+                Object.assign(initial.actors, baseline(extra))
+                initial.positions.push(...reinforcements.map(position))
+                joined = await combat.createEmbeddedDocuments(
+                  'Combatant',
+                  reinforcements.map((t) => combatant(scene, t)),
+                )
+              }
+              if (!same(state(combat), before.f)) throw Error('The encounter changed during setup.')
+              for (const field of ['pending', 'bonus']) {
+                const k = fight[field]
+                if (k && side(fight, before.r, k) !== side(before.f, before.r, k)) fight[field] = ''
+              }
+              clearRestraints(fight, before.r)
+              fight.revision++
+              fight.last = 'Encounter updated · ' + fight.objective.name
+              const undo =
+                added.length || accepted.length
+                  ? ''
+                  : JSON.stringify({ fight: undoState(before.f), old: {}, applied: {} })
+              if (
+                !(await combat.update({
+                  ['flags.' + id + '.skirmish']: fight,
+                  ['flags.' + id + '.undo']: undo,
+                  ['flags.' + id + '.initial']: JSON.stringify(initial),
+                }))
+              )
+                throw Error('Could not save encounter.')
+              saved = true
+            }
+          } catch (e) {
+            if (!saved) {
+              if (joined.length)
+                await combat.deleteEmbeddedDocuments(
+                  'Combatant',
+                  joined.map((c) => c.id),
+                )
+              if (accepted.length)
+                await scene.updateEmbeddedDocuments(
+                  'Token',
+                  accepted.map((t) => ({ ...t, actorLink: true })),
+                )
+            }
+            throw e
+          }
+          await this.close()
+          if (combat) await show(combat)
+        }),
+    })
+  }
+}
+function orders(scene, combat) {
+  if (!game.user.isGM) throw Error('Only the GM can configure an encounter.')
+  if (!scene) throw Error('Open a scene first.')
+  const window = new EncounterOrders()
+  window.scene = scene
+  window.combat = combat
+  return window.render({ force: true })
+}
+async function begin(scene, tokens, opts) {
+  const existing = game.combats.find((c) => c.scene?.id === scene.id && state(c))
+  if (existing) return show(existing)
+  const r = roster(tokens.map((t) => [t.id, t]))
+  const fight = start(r)
+  setObjective(fight, opts?.objective ?? { ...standard, name: 'Break the line' }, opts?.goal ?? 4)
+  const initial = { actors: baseline(r), positions: tokens.map(position), sides: {} }
+  for (const u of fight.units) {
+    u.token = u.id
+    u.side = opts?.roles[u.id] ?? side(fight, r, u.id)
+    initial.sides[u.id] = u.side
+  }
+  const combat = await Combat.create({
+    name: scene.name,
+    scene: scene.id,
+    active: true,
+    round: 0,
+    turn: null,
+    combatants: tokens.map((t) => combatant(scene, t)),
+    flags: { [id]: { skirmish: fight, initial: JSON.stringify(initial) } },
+  })
+  if (!combat) throw Error('Could not create the encounter.')
+  await combat.update({ round: 1, turn: null }, { companyRound: true, turnEvents: false })
+  return show(combat)
+}
+
+async function setup(enlist) {
+  if (!game.user.isGM) throw Error('Ask the GM to set up the ford.')
+  let scene = game.scenes.find((s) => s.getFlag(id, 'site') === key)
+  const previous = game.combats.find((c) => state(c) && c.scene?.getFlag(id, 'site') === key)
+  if (previous) return show(previous)
+  const entries = []
+  for (const [sample, x, y] of [
+    ['stitch', 6, 9],
+    ['flint', 4, 11],
+  ]) {
+    const a = await enlist(sample, null, true)
+    if (!a) throw Error('Could not enlist ' + sample + '.')
+    entries.push({ a, x, y, src: art(sample === 'stitch' ? 'mark' : 'sorcerer'), friendly: true })
+  }
+  for (const foe of ford) {
+    let a = game.actors.find((a) => a.type === 'npc' && a.getFlag(id, 'ford') === foe.key)
+    if (!a)
+      a = await Actor.create(
+        {
+          name: foe.name,
+          type: 'npc',
+          img: icon(foe.profile),
+          system: { profile: foe.profile, notes: foe.notes },
+          flags: { [id]: { ford: foe.key } },
+          prototypeToken: {
+            name: foe.name,
+            texture: { src: icon(foe.profile) },
+            actorLink: true,
+            disposition: -1,
+          },
+        },
+        { renderSheet: false },
+      )
+    entries.push({ a, x: foe.x, y: foe.y, src: a.img, friendly: false })
+  }
+  if (!scene) {
+    const level = Scene.metadata.defaultLevelId
+    scene = await Scene.create(
+      {
+        name: title,
+        active: false,
+        navigation: true,
+        width: 1800,
+        height: 1200,
+        padding: 0,
+        tokenVision: false,
+        grid: {
+          type: CONST.GRID_TYPES.SQUARE,
+          size: 60,
+          distance: 1,
+          units: 'yd',
+          alpha: 0.16,
+          color: '#39291d',
+        },
+        initialLevel: level,
+        levels: [{ _id: level, name: 'River crossing', background: { src: asset('ford.webp') } }],
+        flags: { [id]: { site: key } },
+      },
+      { renderSheet: false },
+    )
+  }
+  const missing = entries.filter(({ a }) => !scene.tokens.some((t) => t.actorId === a.id))
+  if (missing.length)
+    await scene.createEmbeddedDocuments(
+      'Token',
+      missing.map(({ a, x, y, src, friendly }) => ({
+        name: a.name,
+        actorId: a.id,
+        actorLink: true,
+        texture: { src },
+        x: x * 60,
+        y: y * 60,
+        disposition: friendly ? 1 : -1,
+        displayName: CONST.TOKEN_DISPLAY_MODES.ALWAYS,
+        level: scene.initialLevel.id,
+      })),
+    )
+  if (!scene.active) await scene.activate()
+  else if (canvas.scene?.id !== scene.id) await scene.view()
+  await begin(
+    scene,
+    entries.map(({ a }) => scene.tokens.find((t) => t.actorId === a.id)),
+  )
+}
+
+async function writeChanges(combat, changes) {
+  const linked = [],
+    local = []
+  for (const [k, patch] of Object.entries(changes)) {
+    const a = actorAt(combat, k)
+    const data = Object.fromEntries(
+      Object.entries(patch).map(([key, val]) => ['system.' + key, val]),
+    )
+    if (member(combat, k).actorLink) linked.push({ _id: a.id, ...data })
+    else local.push([a, data])
+  }
+  if (linked.length) await Actor.updateDocuments(linked, { companyAction: true })
+  for (const [actor, data] of local) {
+    if (!(await actor.update(data, { companyAction: true })))
+      throw Error('Could not update the token sheet.')
+  }
+}
+function undoState(f) {
+  // Flags merge nested objects. Supply defaults that older fights omitted.
+  return {
+    ranks: null,
+    attacks: { hit: 0, miss: 0 },
+    opening: '',
+    war: null,
+    site: null,
+    otherMomentum: false,
+    alliedGuards: -1,
+    ...f,
+    objective: brief(f),
+  }
+}
+function capture(combat, changes) {
+  const data = {}
+  for (const [k, patch] of Object.entries(changes)) {
+    const s = actorAt(combat, k).system.toObject()
+    data[k] = Object.fromEntries(
+      Object.keys(patch).map((field) => [field, foundry.utils.getProperty(s, field)]),
+    )
+  }
+  return data
+}
+function defeated(combat) {
+  return combat.combatants.contents.flatMap((c) => {
+    const a = c.token?.actor ?? game.actors.get(c.actorId)
+    if (!a) return []
+    const down = a.type === 'npc' ? out(a.system) : !able(a.system)
+    return down !== c.defeated ? [{ _id: c.id, defeated: down }] : []
+  })
+}
+function check(combat, before, move) {
+  const now = read(combat)
+  if (!game.combats.has(combat.id) || !same(now.f, before.f) || !same(now.r, before.r))
+    throw Error('The encounter changed. Check the current round before rolling again.')
+  if (move && move.distance !== now.distances[move.pc + ':' + rangeTarget(move)])
+    throw Error('The target moved during the roll. Check the new range.')
+  return now
+}
+async function commit(combat, before, result, remember = true, move) {
+  if (!game.user.isGM) throw Error('Only the GM can apply results.')
+  check(combat, before, move)
+  const { fight, changes } = result
+  if (remember && !result.settled) settle(before.r, changes)
+  if (remember) clearRestraints(fight, before.r, changes)
+  const old = capture(combat, changes)
+  let applied
+  try {
+    await writeChanges(combat, changes)
+    applied = capture(combat, changes)
+    if (!same(applied, changes)) throw Error('Some actors could not update. Check the sheets.')
+    const update = {
+      round: fight.round,
+      turn: null,
+      ['flags.' + id + '.skirmish']: fight,
+      ['flags.' + id + '.undo']: remember
+        ? JSON.stringify({ fight: undoState(before.f), old, applied })
+        : '',
+    }
+    // Extend older reset records with the pre-action values of fields they never saved.
+    // Never guess a character's existing service history or replace an earlier snapshot.
+    const snapshot = remember && Object.keys(old).length && combat.getFlag(id, 'initial')
+    if (snapshot) {
+      const initial = JSON.parse(snapshot)
+      let extended = false
+      for (const [k, fields] of Object.entries(old)) {
+        const original = initial.actors[k]
+        for (const [key, value] of Object.entries(fields)) {
+          if (!original || Object.hasOwn(original, key)) continue
+          original[key] = value
+          extended = true
+        }
+      }
+      if (extended) update['flags.' + id + '.initial'] = JSON.stringify(initial)
+    }
+    const marked = defeated(combat)
+    if (marked.length) update.combatants = marked
+    if (
+      !same(state(combat), before.f) ||
+      !(await combat.update(update, { companyRound: true, turnEvents: false }))
+    )
+      throw Error('The round changed before the action was saved.')
+  } catch (e) {
+    const now = capture(combat, changes)
+    const rollback = {}
+    for (const [k, fields] of Object.entries(old)) {
+      for (const [field, v] of Object.entries(fields)) {
+        if (!same(now[k][field], v) && same(now[k][field], changes[k][field]))
+          (rollback[k] ??= {})[field] = v
+      }
+    }
+    await writeChanges(combat, rollback)
+    throw e
+  }
+}
+
+async function command(combat, before, cmd, who) {
+  if (!game.user.isGM) throw Error('Only the GM can change the round.')
+  const { f, r } = before
+  let fight = structuredClone(f)
+  clearRestraints(fight, r)
+  fight.revision++
+  let changes = {},
+    remember = true,
+    positions
+  if (cmd === 'ranks') {
+    const group = ranks(who)
+    if (f.ranks) {
+      if (group.foes < f.ranks.wounded.foes || group.allies < f.ranks.wounded.allies)
+        throw Error('Include the wounded in the starting totals.')
+      Object.assign(group, {
+        wounded: f.ranks.wounded,
+        last: f.ranks.last,
+        resolved: f.ranks.resolved,
+      })
+    }
+    fight.ranks = group.allies || group.foes ? group : null
+    fight.last = 'Additional NPCs · ' + group.allies + ' allies · ' + group.foes + ' foes'
+    return commit(combat, before, { fight, changes })
+  }
+  if (cmd === 'losses') {
+    if (!turn(f, r).result || !f.ranks || f.ranks.resolved === f.round)
+      throw Error('Resolve final losses once, when the encounter ends.')
+    fight.last = settleRanks(fight)
+    return commit(combat, before, { fight, changes })
+  }
+  if (cmd === 'tactic') {
+    const p = tacticPlan(f, r, who)
+    const { roll, dice, first } = await testRoll(r.pc[who.pc], p.test, p.mode, 'public')
+    const result = tacticResult(f, r, who, dice, first)
+    if (!(await postRoll(roll, { content: resultCard(result) }, 'public')))
+      throw Error('Chat failed.')
+    return commit(combat, before, result)
+  }
+  if (cmd === 'war' || cmd === 'siege') {
+    const dice = []
+    const draw = async (n, faces = 100) => {
+      const d = await new foundry.dice.Roll(n + 'd' + faces).evaluate({ allowInteractive: true })
+      dice.push(d)
+      return values(d)
+    }
+    const result = await (cmd === 'war' ? battle : siege)(f, r, who, draw)
+    if (!(await postRoll(dice, { content: resultCard(result) }, 'public')))
+      throw Error('Chat failed.')
+    return commit(combat, before, result)
+  }
+  if (cmd === 'goal') return orders(combat.scene, combat)
+  if (cmd === 'ruling') return commit(combat, before, referee(f, r, who))
+  if (cmd === 'round') return commit(combat, before, advance(f, r))
+  if (cmd === 'consciousness') return commit(combat, before, consciousness(f, r, who))
+  if (cmd === 'restart') {
+    const accept = await Dialog().confirm({
+      window: { title: 'Replay this skirmish?' },
+      content:
+        '<p>Restore starting health, trauma, feats, flaws, skill ratings, marks, gear, spells and token positions? This replaces changes since the encounter began. Chat and field notes stay.</p>',
+      yes: { label: 'Replay' },
+    })
+    if (!accept) return
+    const initial = JSON.parse(combat.getFlag(id, 'initial'))
+    positions = initial.positions
+    changes = initial.actors
+    // Older encounters have no snapshot of the newer soldier fields.
+    for (const k of Object.keys(r.pc)) {
+      changes[k].unconscious ??= false
+      changes[k].injuryHistory ??= []
+      changes[k].dailyUses ??= []
+      changes[k].woundCount ??= 0
+      changes[k].prepared = (changes[k].prepared ?? []).map((p) => ({
+        id: p.id,
+        details: p.details ?? '',
+        focused: p.focused ?? false,
+        absorbed: p.absorbed ?? false,
+        formula: p.formula ?? '',
+      }))
+      for (const [key, value] of Object.entries(arcanaDefaults())) changes[k][key] ??= value
+      const defaults = serviceDefaults()
+      for (const key of [
+        'stock',
+        'armourId',
+        'late',
+        'restReady',
+        'scarPending',
+        'panic',
+        'headMinutes',
+        'trauma',
+        'recovery',
+        'stressFloor',
+      ])
+        changes[k][key] ??= defaults[key]
+    }
+    for (const k of Object.keys(r.npc))
+      changes[k] = {
+        effects: [],
+        usedSlots: [],
+        magicFocus: '',
+        exhausted: false,
+        sick: false,
+        veiled: false,
+        severed: false,
+        field: 'ordinary',
+        ...changes[k],
+      }
+    fight = {
+      war: null,
+      site: null,
+      ...start(r, f.goal),
+      ranks: f.ranks ? ranks(f.ranks) : null,
+      objective: { ...brief(f), result: '' },
+      revision: f.revision + 1,
+    }
+    for (const u of fight.units) {
+      u.skip = !!r.pc[u.id] && changes[u.id].damage === 1
+      u.seenWounds = changes[u.id].woundCount ?? 0
+      const old = unit(f, u.id)
+      if (old.token) u.token = old.token
+      u.side = initial.sides?.[u.id] ?? side(f, r, u.id)
+    }
+    remember = false
+  } else if (cmd === 'undo') {
+    const data = JSON.parse(combat.getFlag(id, 'undo'))
+    if (!same(capture(combat, data.old), data.applied))
+      throw Error('The affected fields have changed. Use the sheets to make corrections.')
+    fight = {
+      ...data.fight,
+      revision: f.revision + 1,
+      last: 'Last action undone. Ignore its chat card.',
+    }
+    changes = data.old
+    remember = false
+  } else if (['Victory', 'Defeat', 'Abandoned', 'reopen'].includes(cmd)) {
+    fight.objective = { ...brief(f), result: cmd === 'reopen' ? '' : cmd }
+    fight.last = fight.objective.name + ' · ' + (fight.objective.result || 'Reopened')
+  } else if (cmd === 'award' || cmd === 'deduct') {
+    fight.hits = Math.min(999, Math.max(0, f.hits + (cmd === 'award' ? 1 : -1)))
+    fight.last = 'GM · ' + fight.hits + ' successes'
+  } else if (cmd === 'finish') {
+    const t = turn(f, r)
+    if (!t.canFinish) throw Error('Resolve the remaining attacks first.')
+    fight.opening ||= 'checked'
+    for (const k of t.waiting) unit(fight, k).spent = true
+    fight.last = 'The remaining enemies hold.'
+  } else if (cmd === 'release') {
+    const u = unit(fight, who)
+    if (!u.heldBy) throw Error('This combatant is already free.')
+    delete u.heldBy
+    fight.last = r.names[who] + ' released.'
+  } else if (cmd === 'ready') {
+    const u = unit(fight, who)
+    u.spent = !u.spent
+    if (fight.pending === who) fight.pending = ''
+    fight.last = r.names[who] + (u.spent ? ' spent an action.' : ' may act again.')
+  } else if (cmd === 'momentum') {
+    const key = who === 'opposition' ? 'otherMomentum' : 'momentum'
+    fight[key] = !f[key]
+    fight.last =
+      (key === 'momentum' ? 'Company' : 'Opposition') +
+      ' · Momentum ' +
+      (fight[key] ? 'gained' : 'spent')
+  } else throw Error('Unknown command.')
+  await commit(combat, before, { fight, changes }, remember)
+  if (positions) await combat.scene.updateEmbeddedDocuments('Token', positions, { animate: false })
+}
+
+function resultCard(result, proposal = false) {
+  const section = document.createElement('section')
+  section.className = 'bc-chat'
+  const line = (tag, text) => {
+    const el = document.createElement(tag)
+    el.textContent = text.replaceAll('[[', '［［').replaceAll('@', '＠')
+    section.append(el)
+  }
+  line('small', result.title)
+  line('strong', result.outcome)
+  for (const s of result.lines) line('div', s)
+  if (proposal) line('em', 'Awaiting GM approval. No changes applied yet.')
+  return section.outerHTML
+}
+function validateMove(before, m) {
+  const { f, r, distances } = before
+  if (
+    !Object.hasOwn(r.pc, m.pc) ||
+    (!Object.hasOwn(r.npc, m.foe) && m.foe !== m.pc) ||
+    !['ordinary', 'careful', 'called'].includes(m.stance) ||
+    !['damage', 'edge'].includes(m.momentum) ||
+    ['pressure', 'edge', 'pay'].some((k) => typeof m[k] !== 'boolean') ||
+    ['enemySnag', 'odd', 'hook'].some((k) => m[k] !== undefined && typeof m[k] !== 'boolean') ||
+    m.distance !== distances[m.pc + ':' + rangeTarget(m)] ||
+    (['aid', 'aid-craft'].includes(m.action) && !Object.hasOwn(r.pc, m.patient))
+  )
+    throw Error('Choose the current combatants and check the distance.')
+  const plan = preview(f, r, m)
+  if (plan.spell && m.blastId !== plan.magic.id) throw Error('Select a Blast energy.')
+  if (plan.errors.length) throw Error(plan.errors.join(' '))
+  return plan
+}
+// A sheet cancellation during a fight is the same shared action as on the board.
+export async function cancelInCombat(actor, id) {
+  const combat = game.combat
+  const pc = keyOf(combat, actor)
+  if (!pc) return false
+  return lock(async () => {
+    const before = read(combat)
+    const t = turn(before.f, before.r)
+    if (t.result) return false
+    if (t.reacting || !t.pcs.includes(pc)) throw Error('Cancel on this soldier’s action.')
+    const foe =
+      t.targets.find((k) => side(before.f, before.r, k) !== side(before.f, before.r, pc)) ?? pc
+    await play(combat, before, {
+      ...move,
+      pc,
+      foe,
+      action: 'cancel-' + id,
+      distance: before.distances[pc + ':' + foe],
+    })
+    return true
+  })
+}
+async function play(combat, before, m) {
+  const plan = validateMove(before, m)
+  const a = actorAt(combat, m.pc)
+  if (!a.isOwner) throw Error('Choose a soldier you control.')
+  const messageMode = game.settings.get('core', 'messageMode')
+  if (!['public', 'ic'].includes(messageMode))
+    throw Error(
+      'Select Public in Chat to use the shared skirmish. Private rolls are available on the soldier sheet.',
+    )
+  const { roll, dice, first } = await testRoll(
+    before.r.pc[m.pc],
+    plan.test,
+    plan.mode,
+    messageMode,
+    plan.aid || plan.magic?.choices.exertion,
+  )
+  let result = resolve(before.f, before.r, m, dice, false, first)
+  let rescue = false
+  if (result.offer) {
+    rescue = !!(await Dialog().confirm({
+      window: { title: 'Failed Power test' },
+      content: '<p>Spend 1 stress to direct this Blast at the selected enemy?</p>',
+      yes: { label: 'Take 1 stress' },
+      no: { label: 'Let it go awry' },
+    }))
+    if (rescue) result = resolve(before.f, before.r, m, dice, true, first)
+  }
+  check(combat, before, m)
+  const data = {
+    speaker: ChatMessage.getSpeaker({ actor: a, token: member(combat, m.pc) }),
+    content: resultCard(result, !game.user.isGM),
+  }
+  if (!game.user.isGM) {
+    data.flags = {
+      [id]: {
+        proposal: {
+          combat: combat.id,
+          revision: before.f.revision,
+          m,
+          rescue,
+          summary: resultCard(result),
+        },
+      },
+    }
+  }
+  const message = await postRoll(roll, data, messageMode)
+  if (!message) throw Error('Chat message failed. Nothing was applied.')
+  if (game.user.isGM) await commit(combat, before, result, true, m)
+  else ui.notifications.info('Sent to the GM for approval in chat.')
+}
+
+// Only the GM can commit. Treat every player card as a request, recompute it from
+// the actual Foundry roll and current combatants, and reject stale or altered cards.
+async function approve(message) {
+  const ask = message.getFlag(id, 'proposal')
+  const combat = game.combats.get(ask.combat)
+  const before = read(combat)
+  const { m } = ask
+  if (
+    !game.user.isGM ||
+    ask.revision !== before.f.revision ||
+    message.blind ||
+    message.whisper.length ||
+    !message.author ||
+    !actorAt(combat, m.pc)?.testUserPermission(message.author, 'OWNER')
+  )
+    throw Error('Expired action or wrong soldier.')
+  const plan = validateMove(before, m)
+  if (!plan.defending && !plan.grappling && turn(before.f, before.r).reacting)
+    throw Error('GM resolves enemy movement and reloads.')
+  const rolls = message.rolls
+  if (
+    plan.test
+      ? ![1, 2].includes(rolls.length) ||
+        rolls.some((r) => r.formula !== diceCount(plan.mode) + 'd100')
+      : rolls.length
+  )
+    throw Error('This roll does not match the action.')
+  const result = resolve(
+    before.f,
+    before.r,
+    m,
+    values(rolls.at(-1)),
+    ask.rescue === true,
+    rolls.length === 2 ? values(rolls[0]) : undefined,
+  )
+  if (ask.summary !== resultCard(result))
+    throw Error('The action has changed. Check the combatants.')
+  const confirm = await Dialog().confirm({
+    window: { title: 'Apply player action?' },
+    content: resultCard(result),
+    yes: { label: 'Apply result' },
+  })
+  if (!confirm) return false
+  await commit(combat, before, result, true, m)
+  await message.update({ content: resultCard(result), ['flags.' + id + '.-=proposal']: null })
+  return true
+}
+
+class SkirmishPanel extends reactWindow(foundry.applications.api.ApplicationV2) {
+  static DEFAULT_OPTIONS = {
+    id: 'company-skirmish',
+    classes: ['bc-window'],
+    tag: 'div',
+    position: { width: 765, height: 734 },
+    window: { title: 'Company skirmish', resizable: true, icon: 'fa-solid fa-shield-halved' },
+  }
+  async _renderHTML() {
+    const combat = this.combat
+    const before = read(combat)
+    const ids = Object.keys(before.r.names)
+    return createElement(BattleSheet, {
+      ...before,
+      name: combat.name,
+      gm: game.user.isGM,
+      owned: ids.filter((k) => actorAt(combat, k).isOwner),
+      images: Object.fromEntries(
+        ids.map((k) => [k, member(combat, k).texture.src || actorAt(combat, k).img]),
+      ),
+      undo: !!combat.getFlag(id, 'undo'),
+      error,
+      open: (k, spells = false) => {
+        const a = actorAt(combat, k)
+        if (!a.testUserPermission(game.user, 'OBSERVER'))
+          return ui.notifications.info('Ask the GM for permission to read this sheet.')
+        if (spells && a.type === 'soldier') a.sheet.openSpells = true
+        return a.sheet.render({ force: true })
+      },
+      run: async (cmd, who) =>
+        lock(async () => {
+          const now = check(combat, before)
+          if (typeof cmd === 'string') return command(combat, now, cmd, who)
+          const distance = now.distances[cmd.pc + ':' + rangeTarget(cmd)]
+          const current = { ...cmd, distance }
+          if (cmd.distance !== distance) {
+            // A move landed between render and click. Accept only if the
+            // selected roll still has the same rules and costs.
+            const seen = validateMove(before, cmd)
+            const fresh = validateMove(now, current)
+            if (seen.mode !== fresh.mode || !same(seen.reasons, fresh.reasons))
+              throw Error('The new range changes this action. Review the updated roll.')
+          }
+          return play(combat, now, current)
+        }),
+    })
+  }
+}
+async function show(combat) {
+  if (!board || !board.rendered) board = new SkirmishPanel()
+  board.combat = combat
+  await board.render({ force: true })
+}
+function refresh() {
+  if (board?.rendered && !working) board.render().catch(error)
+}
+async function lock(job) {
+  if (working) throw Error('Finish the current action first.')
+  working = true
+  try {
+    return await job()
+  } finally {
+    working = false
+    refresh()
+  }
+}
+function button(el, label, action) {
+  const b = document.createElement('button')
+  b.type = 'button'
+  b.textContent = label
+  b.onclick = () => lock(action).catch(error)
+  el.append(b)
+}
+export function directory(row, enlist) {
+  const current = game.combats.find((c) => state(c) && c.scene?.id === globalThis.canvas?.scene?.id)
+  if (current) button(row, 'Open encounter', () => show(current))
+  else if (game.user.isGM) button(row, 'New encounter', () => orders(globalThis.canvas?.scene))
+  const fight = game.combats.find((c) => state(c) && c.scene?.getFlag(id, 'site') === key)
+  if (fight || game.user.isGM)
+    button(row, fight ? 'Open Cinder Ford' : 'Set up Cinder Ford', () => setupOrOpen(fight, enlist))
+}
+async function setupOrOpen(fight, enlist) {
+  if (fight) return show(fight)
+  return setup(enlist)
+}
+
+export function registerEncounter() {
+  CONFIG.Actor.dataModels.npc = EnemyData
+  foundry.applications.apps.DocumentSheetConfig.registerSheet(Actor, id, NPCSheet, {
+    types: ['npc'],
+    makeDefault: true,
+    label: 'Company NPC',
+  })
+}
+
+// These badges belong to the canvas only. Token art, names and player
+// visibility stay intact and undo/replay rebuild them from the Actor.
+const badges = new WeakMap()
+function markToken(token) {
+  if (token.destroyed) return
+  const actor = token.actor
+  const status = actor && ['soldier', 'npc'].includes(actor.type) ? tokenStatus(actor.system) : ''
+  let badge = badges.get(token)
+  if (!badge && !status) return
+  if (!badge || badge.destroyed) {
+    badge = token.addChild(new PIXI.Graphics())
+    badge.eventMode = 'none'
+    const text = badge.addChild(
+      new PIXI.Text('', {
+        fontFamily: 'Arial',
+        fontSize: 28,
+        fontWeight: 'bold',
+        fill: 0xfff8e5,
+      }),
+    )
+    text.anchor.set(0.5)
+    badges.set(token, badge)
+  }
+  badge.visible = !!status
+  if (!status) return
+  const { width, height } = token.document.getSize()
+  badge.position.set(width / 2, height / 2)
+  if (badge.name !== status) {
+    badge.name = status
+    const colour = status === 'Fled' ? 0x84550b : status === 'Unconscious' ? 0x255269 : 0x8b261c
+    badge.clear().beginFill(0x120f0e, 0.72).drawCircle(0, 0, 48).endFill()
+    badge.lineStyle(2, 0xffe2ac).beginFill(colour).drawRoundedRect(-49, -19, 98, 38, 6).endFill()
+    const text = badge.children[0]
+    text.text = status === 'Unconscious' ? 'KO' : status.toUpperCase()
+    text.scale.set(1)
+    text.scale.set(Math.min(1, 87 / text.width))
+  }
+  badge.scale.set(Math.min(width, height) / 100)
+}
+Hooks.on('canvasReady', () => ui.actors?.render())
+Hooks.on('drawToken', markToken)
+Hooks.on('refreshToken', markToken)
+Hooks.on('renderCombatTracker', (app, html) => {
+  const header = html.querySelector('.combat-tracker-header')
+  if (!header || header.querySelector('.bc-skirmish')) return
+  const c = app.viewed
+  const wrap = document.createElement('div')
+  wrap.className = 'bc-skirmish'
+  if (state(c)) {
+    button(wrap, 'Open skirmish · Round ' + state(c).round, () => show(c))
+    html
+      .querySelectorAll(
+        '[data-action="rollAll"],[data-action="rollNPC"],[data-action="rollInitiative"],[data-action="previousTurn"],[data-action="nextTurn"],[data-action="previousRound"],[data-action="nextRound"]',
+      )
+      .forEach((b) => (b.hidden = true))
+  } else if (game.user.isGM && canvas.scene)
+    button(wrap, 'Skirmish on this scene', () => orders(canvas.scene))
+  header.append(wrap)
+})
+Hooks.on('renderChatMessageHTML', (message, html) => {
+  if (game.user.isGM && message.getFlag(id, 'casting')) {
+    const wrap = document.createElement('div')
+    button(wrap, 'Review spell', () => reviewSpell(message))
+    html.append(wrap)
+    return
+  }
+  const treatment = message.getFlag(id, 'treatment')
+  if (!game.user.isGM || (!treatment && !message.getFlag(id, 'proposal'))) return
+  const wrap = document.createElement('div')
+  if (treatment) button(wrap, 'Review treatment', () => reviewTreatment(message))
+  else button(wrap, 'Review action', () => approve(message))
+  html.append(wrap)
+})
+Hooks.on('preUpdateCombat', (combat, change, options) => {
+  if (state(combat) && ('round' in change || 'turn' in change) && !options.companyRound) {
+    ui.notifications.info('Use Open skirmish to resolve actions in any order.')
+    return false
+  }
+})
+Hooks.on('updateCombat', (c) => {
+  if (board?.combat === c) refresh()
+})
+Hooks.on('updateActor', (a, changes, options) => {
+  for (const token of a.getActiveTokens()) markToken(token)
+  if (game.user.isActiveGM && !options.companyAction && changes.system) {
+    if (changes.system.focus !== undefined || changes.system.magicFocus !== undefined) {
+      const actors = new Set([
+        ...game.actors.contents,
+        ...(globalThis.canvas?.scene?.tokens?.contents ?? []).map((t) => t.actor),
+      ])
+      for (const x of actors) {
+        const rows = x?.system?.effects
+        if (!rows?.length) continue
+        const effects = rows.filter(
+          (e) =>
+            e.duration !== 'Concentration' ||
+            e.source !== (a.uuid ?? a.id) ||
+            e.id === (a.system.focus?.id ?? a.system.magicFocus),
+        )
+        if (effects.length !== rows.length) {
+          const update = { 'system.effects': effects }
+          if (x.type === 'soldier') {
+            const { stock } = crumble(
+              x.system.toObject(),
+              rows.filter((e) => !effects.includes(e)),
+            )
+            if (stock) update['system.stock'] = stock
+          }
+          x.update(update, { companyAction: true }).catch(error)
+        }
+      }
+    }
+    for (const combat of game.combats) {
+      if (!state(combat) || !combat.combatants.some((c) => c.actorId === a.id)) continue
+      const changed = defeated(combat)
+      if (changed.length) combat.updateEmbeddedDocuments('Combatant', changed).catch(error)
+    }
+  }
+  if (board?.combat?.combatants.some((c) => c.actorId === a.id)) refresh()
+})
+Hooks.on('updateToken', (token) => {
+  if (token.parent === board?.combat?.scene) refresh()
+})
+Hooks.on('moveToken', (token, movement) => {
+  // Reconcile any path segments or interrupted movements after the animation.
+  movement.animation.ended
+    .then(() => {
+      if (token.parent === board?.combat?.scene) refresh()
+    })
+    .catch(error)
+})
+Hooks.on('createCombat', (c) => {
+  if (state(c)) ui.actors?.render()
+})
+Hooks.on('deleteCombat', (c) => {
+  if (board?.combat === c) {
+    board.close()
+    board = null
+  }
+  if (state(c)) ui.actors?.render()
+})
+
+// Use the same roster for preview, live rolls and GM re-evaluation. Out of battle
+// the actor UUID distinguishes the base NPC from each independent token.
+function magicField(a, user = game.user) {
+  const combat = game.combat
+  if (inCombat(a)) {
+    const before = read(combat)
+    return {
+      ...before,
+      combat: true,
+      doc: combat,
+      self: keyOf(combat, a),
+      get: (k) => actorAt(combat, k),
+    }
+  }
+  const actors = new Map()
+  const add = (x) => {
+    if (
+      !x ||
+      (!x.system?.enlistment && x.type !== 'npc') ||
+      (!user.isGM && !x.testUserPermission?.(user, 'OBSERVER') && x !== a)
+    )
+      return
+    actors.set((x.uuid ?? x.id).replaceAll('.', '_'), x)
+  }
+  add(a)
+  for (const x of game.actors?.contents ?? []) if (!inCombat(x)) add(x)
+  for (const t of globalThis.canvas?.scene?.tokens?.contents ?? [])
+    if (!t.actorLink && (user.isGM || !t.hidden) && t.actor && !inCombat(t.actor)) add(t.actor)
+  const r = roster([...actors].map(([k, x]) => [k, { actor: x, name: x.token?.name ?? x.name }]))
+  return {
+    r,
+    distances: {},
+    f: start(r),
+    combat: false,
+    self: [...actors].find(([, x]) => x === a)?.[0],
+    get: (k) => actors.get(k),
+  }
+}
+function verifyField(field, a, user) {
+  const now = magicField(a, user)
+  if (!same(now.f, field.f) || !same(now.r, field.r) || !same(now.distances, field.distances))
+    throw Error('The spell participants or range changed. Check the sheets.')
+}
+async function saveSpell(field, a, result, user) {
+  verifyField(field, a, user)
+  if (field.combat) return commit(field.doc, field, result)
+  const rollback = []
+  try {
+    for (const [k, p] of Object.entries(result.changes)) {
+      const x = field.get(k)
+      const s = field.r.pc[k] ?? field.r.npc[k]
+      if (!same(s, x.system.toObject())) throw Error('Participant changed during casting.')
+      const data = Object.fromEntries(Object.entries(p).map(([key, v]) => ['system.' + key, v]))
+      const old = Object.fromEntries(
+        Object.keys(p).map((key) => ['system.' + key, foundry.utils.getProperty(s, key)]),
+      )
+      if (Object.keys(p).length) {
+        if (!(await x.update(data, { companyAction: true })))
+          throw Error('Unable to update ' + x.name)
+        rollback.unshift([x, old])
+      }
+    }
+  } catch (e) {
+    for (const [x, old] of rollback) await x.update(old, { companyAction: true })
+    throw e
+  }
+}
+export function arcane(sheet) {
+  const a = sheet.actor,
+    view = magicField(a)
+  return {
+    ...view,
+    gm: game.user.isGM,
+    run: (m) =>
+      lock(async () => {
+        if (!sheet.isEditable) throw Error('Choose a sheet you own.')
+        const mode = game.settings.get('core', 'messageMode')
+        const secret = m.action === 'prophecy'
+        if (!secret && !['public', 'ic'].includes(mode))
+          throw Error('Choose Public for shared spell effects. Private casts are manual.')
+        if (game.user.isGM && ['permanent', 'sever'].includes(m.action)) {
+          const ok = await Dialog().confirm({
+            window: {
+              title: m.action === 'sever' ? 'Sever magical power?' : 'Make the anchor permanent?',
+            },
+            content:
+              m.action === 'sever'
+                ? '<p>This permanently prevents the selected sorcerer from casting or assisting.</p>'
+                : '<p>Spend 10 Power permanently, split between the caster and any selected contributors?</p>',
+            yes: { label: 'Confirm' },
+          })
+          if (!ok) return
+        }
+        const field = magicField(a)
+        if (
+          ['trigger', 'item', 'improve', 'permanent'].includes(m.action) &&
+          !same(field.r.pc[field.self]?.anchors, view.r.pc[view.self]?.anchors)
+        )
+          throw Error('The anchors changed. Review the remaining spells before using one.')
+        if (m.choices?.structure && field.f.revision !== view.f.revision)
+          throw Error('Review the current siege position before casting.')
+        if (!same(field.distances, view.distances)) {
+          if (sheet.rendered) await sheet.render()
+          throw Error('A token moved. Review the refreshed range and affected targets.')
+        }
+        if (field.self !== view.self) throw Error('Reopen the sheet after the battle changes.')
+        const rolls = []
+        let rescue = false,
+          retried = false
+        const draw = async (n, faces = 100) => {
+          const roll = await new foundry.dice.Roll(n + 'd' + faces).evaluate({
+            allowInteractive: !secret,
+          })
+          rolls.push(roll)
+          return values(roll)
+        }
+        const result = await weave(
+          field,
+          field.self,
+          m,
+          draw,
+          async () =>
+            (rescue = !!(await Dialog().confirm({
+              window: { title: 'Power failed' },
+              content:
+                '<p>Take 1 stress to keep control? A failed preparation releases the spell immediately.</p>',
+            }))),
+          game.user.isGM,
+          async (dice) =>
+            (retried = !!(await Dialog().confirm({
+              window: { title: 'Stubborn · failed control' },
+              content:
+                '<p>Rolled ' +
+                dice.join(' / ') +
+                '. Take 1 stress and retry? Keep the new roll and all costs.</p>',
+              yes: { label: 'Retry' },
+              no: { label: 'Keep failure' },
+            }))),
+        )
+        verifyField(field, a, game.user)
+        const ask =
+          !game.user.isGM &&
+          (field.combat || Object.keys(result.changes).some((k) => k !== field.self))
+        const data = {
+          speaker: ChatMessage.getSpeaker({ actor: a, token: a.token }),
+          content: resultCard(result, ask),
+        }
+        if (ask)
+          data.flags = {
+            [id]: {
+              casting: {
+                caster: a.uuid ?? a.id,
+                self: field.self,
+                combat: field.doc?.id ?? '',
+                revision: field.f.revision,
+                m,
+                rescue,
+                retried,
+                summary: resultCard(result),
+              },
+            },
+          }
+        if (secret) data.whisper = ChatMessage.getWhisperRecipients('GM').map((x) => x.id)
+        if (!(await postRoll(rolls, data, secret ? 'gm' : mode)))
+          throw Error('Unable to post the spell.')
+        if (secret) return
+        if (ask) ui.notifications.info('Waiting for GM review.')
+        else await saveSpell(field, a, result, game.user)
+        if (sheet.rendered) await sheet.render()
+      }),
+  }
+}
+async function reviewSpell(message) {
+  const ask = message.getFlag(id, 'casting')
+  const user = message.author
+  const doc = ask.combat ? game.combats.get(ask.combat) : null
+  const a = doc
+    ? actorAt(doc, ask.self)
+    : [
+        ...game.actors.contents,
+        ...(globalThis.canvas?.scene?.tokens?.contents ?? []).map((t) => t.actor),
+      ].find((x) => x && (x.uuid ?? x.id) === ask.caster)
+  if (
+    !game.user.isGM ||
+    !a ||
+    !user ||
+    message.blind ||
+    message.whisper.length ||
+    !a.testUserPermission(user, 'OWNER') ||
+    a.type !== 'soldier'
+  )
+    throw Error('Expired spell request.')
+  const field = magicField(a, user)
+  if (
+    field.self !== ask.self ||
+    field.f.revision !== ask.revision ||
+    (field.doc?.id ?? '') !== ask.combat
+  )
+    throw Error('Spell no longer current.')
+  let i = 0
+  const draw = async (n, faces = 100) => {
+    const roll = message.rolls[i++]
+    if (roll?.formula !== n + 'd' + faces || values(roll).length !== n)
+      throw Error('Wrong spell roll.')
+    return values(roll)
+  }
+  const result = await weave(
+    field,
+    field.self,
+    ask.m,
+    draw,
+    async () => ask.rescue === true,
+    false,
+    async () => ask.retried === true,
+  )
+  const content = resultCard(result)
+  if (i !== message.rolls.length || content !== ask.summary)
+    throw Error('The spell result changed.')
+  if (
+    !(await Dialog().confirm({
+      window: { title: 'Apply spell and costs?' },
+      content,
+      yes: { label: 'Apply spell' },
+    }))
+  )
+    return
+  await saveSpell(field, a, result, user)
+  await message.update({ content, ['flags.' + id + '.-=casting']: null })
+}

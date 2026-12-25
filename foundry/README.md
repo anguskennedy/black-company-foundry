@@ -1,0 +1,302 @@
+# The Black Company for Foundry
+
+Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 0.8.0
+
+## Squad and field play in 0.8.0
+
+Open **Actors → Squad and field play**. Each world has one shared roster, one current field objective and a running record in **Annals**. You can use them without a scene, a combat or a sample character. Existing worlds pick up the new fields when loaded. Open the system again after restarting Foundry.
+
+### Running a squad
+
+1. Add or import soldiers as usual. **Squad** lists the enlisted world Actors you can observe. It shows rank, player, wounds, stress, conditions, worn armour, ready shield, carried weapons and load. Click a name for the full sheet. The GM can grant Observer access to let others see a reserve.
+2. Assigned soldiers are on duty. The GM can **Call up** and **Stand down** unassigned soldiers. The duty list is separate from combat sides and scene tokens. Players roll **Squad Luck · 50%** when reserves act in support.
+3. To replace a wounded soldier, select the player, select an available soldier and choose **Review handover**. Confirm the change to the player’s Foundry character and any grant of Owner access. Later handovers restore permissions granted by this feature, preserving pre-existing access and other owners. **Return to reserve** releases the assignment. If you change characters through Foundry’s player settings, check permissions there too. The squad reconciles its previous grant at the next handover for that user.
+4. A handover uses the existing Actor with their own inventory, advancement and injuries. Tokens stay in place. Use **Edit encounter** separately to change combatants. A token with its own unlinked data is outside this roster.
+
+### Objectives and hazards
+
+- **Objective.** The GM enters a task and its required successes. One is brief, two to four extended and five or more prolonged. Choose a roller, skill and any participants. A substitute with a higher rating than the lowest participant risks stress. Each successful attempt adds one success. The GM can correct progress, complete the objective at the target or abandon it.
+- **Approaches.** Set a best or worst skill for its next use on this objective. Either outcome yields intelligence. A successful best approach passes an Edge. The worst approach has a Snag and failure passes a Snag. The next objective or hazard test consumes the modifier, even across objectives. For a test on another sheet or the combat board, apply it there manually, then choose **Used on another test** in the squad window.
+- **Annals.** The shared history contains names, handovers, field results, session decisions and shared notes. All players can read it. Keep the truth of risky information under **Intelligence**. Those notes use the current GM’s own user setting and stay out of squad entries and chat. Save notes before leaving the tab.
+- **Hazards.** Choose the exposed soldier and review all four outcomes. Resolve each soldier separately outside active combat. Tests include forced marches, unfamiliar patrols, falls, fire, disease, poisons, deprivation, freezing, drowning, crowd crush, foraging, shelter and angry mobs. Freezing permits Lore or Strength. Automatic modifiers include Stifling and Ailing on a march, Landwise when foraging and Can’t Swim in water. Confirm other circumstances before rolling.
+- **Table rulings.** Worn armour is ignored for hazard damage by default. Tick **Apply armour with GM approval** where it should help. Magical protection and escalating injuries still apply. The kept die locates a new Maimed or Dying wound. For movement checks the defaults are Agility to jump or climb and Strength to swim, lift or hold your breath. Injuries, load, armour and restraints restrict movement. The GM judges the consequences of failed movement, how to distribute food and whether critical results change danger. Use **Trauma** on the soldier sheet and **Ambush** on the combat board.
+- **Player rolls.** Use Public chat. Players choose soldiers they own. The GM uses **Review field result** in chat to apply the proposed changes. The system rechecks the dice, access, participating Actors and shared record. Resolve proposals one at a time. Changes to the squad record expire pending proposals. GM rolls apply immediately.
+
+### End of session
+
+Discuss Cunning, Intelligence and Camaraderie together. On **Session**, the GM checks each unanimous yes, reviews the selected soldiers and records the decision once. The list starts with eligible soldiers on duty. On each soldier’s **Session** tab the player can choose a different unchecked skill for each yes or decline it. Roll and review advancement as usual. With no marks, choose **Finish without marks**. Applying gains or finishing clears the award for that soldier. Individual sessions still work when the GM has issued no squad decision.
+
+### Wider fighting
+
+On any combat board open **Wider fighting** and enter starting totals for additional allied and enemy NPCs, excluding the participants already on the board. Company soldier attacks count individually, including Mayhem, Rapid Shot and manual hit or miss rulings. Hits at least equal to misses wound additional enemies. More misses wound additional allies. The table rulings are one wound per full ten still fighting and none in rounds without attacks.
+
+Round advance records these losses. If the encounter ends mid-round, use **Record final round losses** once. Undo reverses the last change. Replay restores the starting totals. The major battle’s final casualty roll stays separate. For an ordinary NPC in the immediate fight the GM can select **Retreat instead of falling when Wounded** on the NPC sheet. Blooded opponents retain their higher threshold.
+
+The [field tests](../tests/field.test.ts) cover the rules. The [installed-core checks](verify-core.mjs) simulate player and GM actions, failed saves, handover, permissions, chat review, shared awards and final losses against Foundry 14.371. The interface was also exercised in a browser with test Actors. Live multiplayer remains unverified for this release.
+
+## Combat options and equipment in 0.7.0
+
+Open the combat board for any encounter. Existing soldiers keep their issued kit and saved supplies. To begin with the new rules, try **Ambush** before the first action or open a soldier’s **Kit** to change equipment.
+
+### Ambush and pursuit
+
+- **Ambush.** The GM chooses group Stealth to spring an ambush or group Alertness to detect one. The board includes eligible soldiers on the roller’s side and shows the lowest rating. A better roller risks one stress. Hunter adds a Snag. The roll goes to public chat, and the GM can undo it.
+- **Opening round.** Successful Stealth gives the roller’s side the ambush. Failed Alertness gives it to the enemy. Only ambushers act. Soldier attacks gain an Edge and +1 damage. Misses draw no reply. Each surprised soldier makes one Agility defence with a Snag, without a shield or Riposte. A hit adds one damage step. When there are fewer NPC tokens than soldiers, the GM can reuse an attacker’s weapon profile to resolve the remaining defences. Start the next round to return to ordinary combat.
+- **Restrain.** In fighting range, use a free hand and test Strength. If an NPC initiates the hold, the soldier tests Strength to resist. A captive can thrash free on their turn. A restrained target grants an Edge to attackers, suffers a Snag on defence and loses shield benefits. The captor can release them and the GM can end the hold on the board.
+- **Escape.** Choose the pursuer and spend an action to test Agility. Success moves the soldier to Reserve. The token stays on the map. When an NPC retreats, the GM can use **Pursuit** to try to catch them, including just after a rout. Success brings them back to the fight. Hunter adds a Snag to both tests. Runner can risk a stress to use Strength.
+- **Sprint.** The board checks armour, injury and overencumbrance. Move the token on the map. The GM confirms the route and distance.
+
+**Table rulings.** The book gives a Strength test without specifying how long a hold lasts. Here both parties are occupied until release, a successful break or an interruption such as a stunned captor. The GM can release someone without spending an action. Pursuit allows one attempt per fleeing NPC and costs no additional combat action. Use **Undo** to correct a mistaken choice. For combat between two soldiers or two NPCs, keep using **Record a table ruling**.
+
+### Equipping a soldier
+
+1. In **Kit → Weapons and armour**, pick a weapon, ammunition, shield or armour. Enter an agreed unit weight when the book provides none. **Add equipment** puts it in the inventory. To turn older loose loot into usable kit, select its stack under **Source** and choose **Convert stack**. The quantity and total weight carry over.
+2. Select **Worn armour** or **Unarmoured** and ready or stow the shield. Light armour protects only on an odd roll. The board uses the kept die. For a manual hit, indicate parity under **Wounds**. **Piercing** uses the armour’s reduced rating. **Ignore armour** bypasses even full plate. Custom NPC profiles have separate armour ratings from page 32, including heavy armour, plate and heavy plate.
+3. Select the weapon on **In play** or choose the attack on the combat board. Alternate grips use the same physical item. Heavy weapons use the lower rating. Choose **Heft** to risk one stress for extra damage. Precise applies to called shots. Confirm Reach, Impact and Awkward when the situation warrants them. Use Hooked against a mounted target to pull them down and cap damage at Stunned. The table decides who is mounted and which formations qualify.
+4. Add ammunition separately. Weapons of the same ammunition type draw from one supply. On the board, a crossbow takes one reload action and an arbalest takes three. Rapid Reload can reduce either by one. Each weapon type keeps its own countdown. Standalone sheet rolls spend ammunition, while the board handles combat timing, targets, reloads and recovery.
+
+The [combat and equipment tests](../tests/tactics.test.ts) cover the new rules. The [Foundry checks](verify-core.mjs) also exercise the GM and player paths using the installed 14.371 core and a simulated client.
+
+## Changes in 0.6.2
+
+This release closes the ten cases under **Next corrections** in the [0.6.0 audit](RULEBOOK-AUDIT-060.md). All 19 reported defects now have passing checks. The audit also lists broader coverage gaps and table rulings.
+
+- **Care and Hold (A2, A16).** Affliction counts as Sick for healing, stress relief and advancement marks. A medic can still stabilise a Dying patient. The Sick checkbox tracks separate illness, which can outlast the spell. Hold stops the medic from treating anyone. A Held patient can receive treatment and roll passive tests.
+- **Guilt (A3).** Roll Power against Misery. Failure still costs two stress and a critical failure can taint the caster. A Broken soldier who becomes Lost is paralysed for one hour. Use **Trauma** for the Power test and Misery consequences afterwards.
+- **Preparation and exposure (A7, A13).** Releasing a prepared concentration ritual carries its stress into the active ritual. Ending it or cancelling the preparation returns the paid point once, subject to sickness. Resilience can absorb the cost. Paying for Enervation with exhaustion and standing in its area now makes the caster Sick. Other targets resolve exposure separately.
+- **Anchors (A8).** Temporary anchors count down in rounds, in **Spells → Elapsed** and when advancing days in **Care**. Record a given interval once. The GM can use **Age anchors 1 day** on a Dying or Slain maker without advancing recovery. Temporary anchors can still trigger before expiry. Permanent ones keep working.
+- **Weakened (A11).** Every 30 days recorded in Care costs one Strength, stopping at 30. Lower ratings stay lower. Strength cannot rise while the flaw applies. Existing soldiers with the flaw begin their first tracked month at upgrade.
+- **Injured arms (A12).** With one usable arm, ready a shield for defence or stow it in **Kit** to wield a weapon. Healing the injury restores the combination. The permanent One Arm flaw keeps its separate shield restriction.
+- **Siege and capture (A14, A17).** Choose the exposed participant and check the injury preview before resolving siege impact. Confirm each downed soldier’s choice to risk stress for a capture Edge before the Company roll. See the controls below.
+
+The 115 automated tests and 28 rule checks passed. The packaged system was checked with Foundry 14.371’s data classes and a simulated client. A separate browser test exercised the new siege and capture controls. The most recent live world rehearsal below covers 0.6.0.
+
+## Changes in 0.6.1
+
+- **Dying.** At three successes or failures, confirm the outcome on **Wounds** before giving further treatment. First aid can still save a soldier at two failures.
+- **Keenness.** One enchanted projectile is spent on the first shot, hit or miss. If it expires unfired, it crumbles then. Both spear grips use the same carried spear, so expiry removes it once and the round can advance.
+- **Blast and morale.** The quick buttons and Spells now agree on partial Resistance, dead fields and morale. Each fall affects surviving allies once and can trigger a chain of Fearful retreats.
+- **Targets.** Reserves cannot be spell targets or area centres. Active neutrals remain eligible. To hit a siege position with Blast, select **Structure** by name. The position has no token, so enter the measured distance in yards and select anyone caught in the radius. A cast aimed at a combatant leaves the structure intact.
+- **Replay.** An encounter now records the starting service traits, skill ratings, armour, shield and NPC Magnitude. Replay removes a flaw gained during play and keeps earlier flaws. In an older encounter the system saves missing values before the first action that changes them. It cannot reconstruct changes that went unrecorded before the upgrade.
+
+## Major battles and sieges in 0.6.0
+
+Open **Actors → Open encounter** or start an encounter on any scene. Ordinary skirmishes keep their existing rules. Choose **Major battle** before the first action to add the Company rolls from p. 19.
+
+1. **Set the stakes.** Use an attack or progress objective when the scene shows only part of an army. Choose who has superior training and preparation, who has dangerous magical support, and whether the Company is severely outnumbered. Click **Start major battle**. An elimination or rout objective still responds to the last enemy on the map.
+2. **Play the soldiers’ actions.** The board tracks the last attack result for each Company soldier this round. At least one success and as many successes as failures give the Company an Edge. The GM can record a hit or miss through a table ruling. Defence and ordinary spell control are separate tests.
+3. **Commit prepared sorcery.** On an eligible soldier’s turn, enter how a prepared spell helps, then commit it in **Major battle**. With GM agreement this spends the action and preparation, costs one stress and substitutes Power for the Company’s Luck. A caster with Magnitude contributes that many objective successes instead. During the enemy phase a sorcerous NPC can expend a ready spell to reduce progress by its Magnitude.
+4. **Resolve attacks.** Separate attacks and automatic melee counters count toward each soldier’s required one or two incoming attacks. Once soldiers finish, select an additional enemy profile and use **Defend** or **Take hit** to fill missing attacks from the wider battle. A critical defence can grant an extra action. If the objective has already ended the fight, go straight to the Company roll.
+5. **Resolve Company round.** This passes remaining NPC actions and records one win or loss. Victory gives each able Company soldier an Edge on their next test. Living downed soldiers check personal Luck against capture. Before resolving, the GM confirms each player’s **Risk 1 stress** checkbox. Lucky can give an Edge even on a loss. Victory provides an Edge for the check. A risked Edge rolls twice, keeps the better outcome and costs one stress only on failure. Captured soldiers go to Reserve. Start the next round from the normal board.
+6. **Roll for the army.** Once the soldiers succeed, withdraw or fall, finish the last Company round and choose **Final Company Luck**. A tied or winning record gives an Edge. Zero wins gives a Snag. The soldiers’ result and the army’s result are independent. The kept percentile roll supplies equal percentages slain and wounded, with zero digits counting as ten. Defeat also rolls a cause. For a named NPC, check once using the first percentage band for death and the next for wounds. Select **Veteran or HQ** if only even rolls count.
+
+The GM resolves the shared rolls in public chat. Company-wide Edges use the better result without assigning stress to a particular soldier. A won round grants the usual optional Edge to each eligible soldier. Multiple unspent battle Edges do not stack. **Undo** reverses the last board transaction. **Replay** returns to the initial roster and clears the major battle and siege records. Chat history remains.
+
+### Structures and siege
+
+Open **Structures & siege** on any encounter, enter a name, choose the material and barrier and set the position. Each encounter tracks one position at a time. Resolve a larger fortification in sections. Replacing the position starts fresh progress.
+
+- For a breach, pick the soldier and tool. The sheet shows the Strength successes needed. Impossible combinations are disabled. A pick opens a wooden door without a test.
+- For bombardment, choose the engine and captain. **Resolve full day** records one day of work. A soldier uses the lower of Command and Craft. An allied NPC uses Luck and an enemy reverses it. A critical failure breaks the engine. Replace it when the GM agrees. A weakened structure adds one step to future impact. Metal can weaken but survives even Devastating impact.
+- **Exposed participant** is independent of the soldier operating the engine. Choose a target on the field and check the name, size and injury. Human targets face Slain, large predators face Dying and war elephants face Maimed. The GM chooses the size for custom NPCs. **Avoid impact** tests a soldier’s Agility. For an NPC, roll Luck at 50% or record the GM’s ruling of Hit or Avoided. A Held target cannot move out of the way. The siege clock is separate from the Care calendar. The GM confirms when a day, or a longer undermining operation, has passed.
+
+## Shared sorcery in 0.6.0
+
+Use **Cast from Spells** on the board or the **Spells** tab on the actor. The combat shortcut opens the same planner. For a quick single-target Blast, the board still has its presets. **Choose the target before casting.** The sheet initially points at the caster.
+
+- **Range and area.** During combat the preview measures token centres in yards and lists all participants in the radius, including allies and neutrals. Move tokens before committing. Reserves are off the field. Outside combat enter the distance and tick the additional affected actors. The GM adjudicates line of sight, terrain, touch, intervening barriers, objects and changing positions after a cast. Use **Unseen target**, skin contact, masks and the taglock owner as appropriate.
+- **Casting and preparation.** A one-action cast or prepared release uses the acting combatant’s turn and applies the results together. Long castings require downtime. Preparations made in 0.6.0 store the actual spending choices. Release retargets the stored spell without another control roll or ingredient. Review older preparations by hand if their description contains custom spending. Named helpers need Initiate or Sorcerer, risk their own stress and contribute by group size and Magnitude. A failed public control roll may allow recovery or a Stubborn retry. The GM decides unintended consequences.
+- **Review and undo.** A player’s combat cast or spell changing another actor goes to **Review spell** in chat. The GM checks the proposed results. Foundry recalculates the action from the recorded dice, current roster and range. Combat **Undo** restores targets, focus, preparation, supplies and actions. For a private cast outside combat choose **Manual targets / private roll**. Shared effects require public chat. **Secret answer** on an active Necromancy ritual sends the Power result to GMs alone. The GM supplies the answer and ends the ritual after the final question.
+- **Active magic.** The board lists effects. Open the affected actor’s Spells tab or NPC sheet to inspect them. Fixed effects count down when the round advances. Outside combat advance elapsed time on the affected actor, or use Care to advance full days. End early or convert an eligible fixed spell on the caster to concentration. Use **Maintain** to spend the action on the spell, including Pain. Injury, unconsciousness, ordinary combat actions and replacement casting break concentration. The GM ends Charm or Compulsion when danger threatens.
+- **Damage and recovery.** Protection works through piercing and loses strength when a hit gets through. Choose the weapon or ammunition for Keenness. A carried weapon crumbles on expiry. Hold denies actions and defence. Affliction adds sickness and prevents speech without removing unrelated sickness when it ends. Enervation applies exhaustion to the whole area. Healing allows a qualifying one-day rest in Care. Vitality improves recovery and Dying tests. Dampening matches the energy. Resistance checks the incoming augmentations except against a matching taglock. Dispel targets the spell itself. Thaumaturgy checks the caster, known spell, target and fixed duration.
+- **Study.** On Spells choose an eligible root or branch, then tutor, grimoire, both or experimentation. After the displayed time, test the lower of Lore and Power and take one stress. Failure requires another period of study. Dampening requires the matching Blast energy.
+- **NPCs.** On the token sheet, open **NPC sorcery**, assign spells and save the list. Use **Plan**, spend the allowance and cast. Two ready slots have three points each. Two strenuous slots have six points each and require ten minutes. Magnitude increases ready slots and budgets. **Forfeit** spends a slot to meet a stress cost. Stress rituals require another unused slot. **New day** refreshes use outside combat.
+
+### Expert sorcery and GM rulings
+
+- **Anchors and blends.** Choose an anchor duration and describe its location and trigger. On the same spell the GM can trigger it or let a soldier use it for one stress. The GM decides when the condition occurs, including repeated triggers for permanent anchors. Advance time once using Care or the elapsed time controls on Spells. Allow the listed work period before adding a point. Permanence spends ten Power shared as evenly as possible between up to three contributors. For a blend select the other spell on each cast. Both have to pay the extra point. The GM adjudicates the combined result.
+- **Power and spirits.** Use **Power, guilt & spirits** to set power aside, test guilt, resolve astral resistance, track feeding and recover drained skills. The GM can set possession, confirm abjuration and sever power after the true name is spoken. Never enter the private name. On attacks against a caster, mark an inscribed true name only if the weapon actually bears it.
+- **Magnitude and fields.** The GM sets the field and Magnitude on each relevant sheet. Magnitude changes augmentation budgets, immunity, study, assistance, resilience, Power advancement, ritual speed and battle contributions. Dead fields end active magic. Enhancing fields grant a point. Impeding and unstable fields cost one. Assign the two extra unstable-field points after an odd control roll with the GM.
+- **Timing and interpretation.** The planner uses the individual spell text and pp. 39–40 for capacities where sample builds or p. 42 differ. For mixed timers a round is five seconds, a month thirty days and a year 365 days. The table confirms study, scrounging, prolonged casting and rest. Narrative effects, spiritual bargains, moving areas after casting, exempting particular targets, secondary changes from partial Resistance and unusual Thaumaturgy alterations need GM judgement. Use **GM effects** for agreed special costs.
+
+## Campaign play in 0.5.0
+
+Existing soldiers keep their play state and original import. Open a soldier from **Actors** or use the book icon beside a combatant. The new controls work in any world using the system. A linked token shares its Actor’s campaign record. Use the token sheet for an independent copy.
+
+### Care and recovery
+
+1. **During combat**, select first aid on the encounter board. Choose the patient and use Lore or, with Stitches, Craft. The attempt spends the action and costs one stress. **Outside combat**, open the healer’s **Care** tab, select the treatment and patient, check the situation and roll. Choose a Snag for bad conditions or an Edge for expert nursing when appropriate.
+2. **Watch the time.** The GM confirms elapsed time. On the patient’s **Care** tab, use **One hour passed** if Infection is still marked after an hour. Successful first aid before then clears the risk. Later aid can still save a dying patient. Every attempt marks Treated until the next damaging hit. **New day** refreshes daily feats and turns outstanding infection into sickness.
+3. **Resolve Dying.** Confirm a completed Luck track on **Wounds**. A survivor saved by Luck or first aid returns to Maimed. Use **Care → Apply injury** for the lasting flaw. Choose the hit location and, for a head injury, the agreed or rolled result. A duplicate costs ten points in the corresponding skill, down to 1%. A Surgeon can stabilise a Dying patient, prevent a pending flaw or remove the most recent injury flaw. Surgery preserves unrelated flaws. An unconscious patient stays unconscious until woken. For a head injury, roll the duration on **Care** and wake them when the GM confirms the minutes have passed.
+4. **Resolve rest.** Use **Rest 3 days** on the patient. This clears Exhausted and Drunk, ends concentration and preparations, advances the day and enables one recovery test. If Sick, choose **Recover from sickness** on the patient or **Medicines** on the healer and select that patient. Treat sickness first. For wounds, choose **Heal wounds** on the patient and nominate a soldier for critical stress relief. A successful test improves Maimed to Wounded or Wounded to Unhurt. A further attempt requires another rest.
+5. **Record conditions.** Use **Gain Exhausted** or **Gain Drunk** on Care to apply repeated exposure. A second source makes the soldier Sick. **Sleep 8 hours** clears exhaustion and drunkenness and ends held magic. The checkboxes on Wounds remain available for corrections.
+
+A player needs Observer access to see another soldier in the list. If the roll would change a patient the player does not own, the GM chooses **Review treatment** in chat. The system rechecks the actors, ownership, dice and result before applying it. Private rolls leave the shared sheets unchanged. Finish one treatment at a time.
+
+### Trauma
+
+On **Trauma**, each exposed soldier tests Terror with Command, Misery with Power or Outrage with Insight. A failure adds stress. Critical Terror failure costs the next action, including across rounds. If outside combat, confirm the forfeited action on the sheet.
+
+Only a failed trauma test can take a Broken soldier to Lost. Follow the displayed effect for one hour, then choose **One hour elapsed · clear marks**. This returns the soldier to Appalled, clears advancement marks and any pending review, and prompts for Power. A failure requires a matching flaw or permanent stress. Permanent stress adds one step and sets a minimum for later relief. The GM decides whether an achievement, rescue or downtime warrants relief. Sick soldiers cannot take ordinary relief.
+
+### Group tests
+
+Open **Group** on the intended roller. Tick the participating soldiers. The sheet shows every lowest rating and names everyone tied. The GM chooses among ties. A higher-rated substitute risks one stress. For a two-skill test, select **Second skill**. The lower rating applies unless the roller risks stress for the higher one. A substitute cannot also buy the higher skill or risk stress for an Edge. Only the roller pays stress and marks failure. For personal harm or trauma, roll separately for each exposed soldier.
+
+### Advancement and milestones
+
+Use **Session** on each soldier. For each unanimous yes under Cunning, Intelligence and Camaraderie, optionally choose a different unchecked skill. **Roll advancement** tests each marked skill once. A failure earns 1d4 and a critical failure earns 2d4, capped at 99%. Review the saved results before choosing **Apply gains and clear reviewed marks**. Reopening the sheet preserves the review. Luck never advances. Sick, Drunk or Exhausted soldiers cannot add new marks.
+
+After sufficient time has passed, the GM can award a milestone. Choose a skill at 70% or below for +10, a new or replacement feat within the three-feat limit, removal of a flaw, a language, an eligible spell or a magic item record. The GM decides timing and eligibility. Item effects and exceptional training remain table rulings. The original Annals export stays intact.
+
+### Persistent supplies
+
+**Kit** shows carried quantities, weight and coins. Use the quantity fields or the buttons to consume and replace issue, record pay and expenses by denomination, and add other gear or loot with unit weights. Recognised equipment names create usable gear. Other loot remains a supply entry until you convert it. The GM sets prices and decides when to spend rations, medicines or other supplies.
+
+Ammunition and unrecovered thrown weapons now come out of the soldier's inventory. A public attack on the board or a standalone sheet roll spends its supply once. Use **Recover a thrown weapon** during combat, or replace the item in Kit after retrieval. Ending combat preserves remaining stock. **Undo** reverses the last board action. **Replay** restores the encounter's starting supplies along with its other play fields. End combat before downtime or advancement if you intend to keep the campaign changes.
+
+## Running an encounter
+
+1. **Place the participants.** Open any scene. Use **Actors → Import soldier** with an Annals export, or create an **NPC**. On the NPC sheet, choose a profile or expand **Custom weapons and qualities**. Enter the base hit and critical damage, piercing, range in yards and reload actions for each weapon. A ranged-only NPC can still counter unarmed in melee. Choose Guarded or Aggressive and at most one armour type. Nervous already includes Cautious and Vulnerable.
+2. **Choose tokens.** As GM, use **Actors → New encounter** or **Combat Encounters → Skirmish on this scene**. If you selected tokens on the canvas, they start included. Review the list of visible soldiers and NPCs. Assign each to Company, Opposition, Neutral, Reserve or Exclude. Both active sides can include both actor types. Neutrals and reserves sit out. Excluded tokens stay off the board.
+3. **Check linked copies.** A linked token shares injuries and other sheet changes with its Actor. To use copies independently, the GM must confirm unlinking the listed tokens. Those sheets stay independent after combat. A different token of the same Actor can then be injured, healed or moved without changing its neighbour.
+4. **Set the objective.** Give it a name, choose a resolution below and optionally write conditions for success. Everyone can see these details. Choose **Start encounter**. You can run a task with a single active soldier and no opponents.
+5. **Play from the board.** Select a ready soldier and an opposing NPC, or choose **Test a skill** to attempt a task. The board handles attacks, defence, treatment and combat feats. Book icons open the corresponding token sheets. When two soldiers or two NPCs fight each other, resolve dice and special costs at the table. The GM uses **Record a table ruling** to spend the action and record movement, a hit or miss, reload or withdrawal. Enter damage before armour and mark piercing when appropriate. Fallen NPCs and withdrawals can trigger retreats on their own side. The flame button shows Momentum for the selected soldier's side.
+6. **Adjust or resume.** Use **Actors → Open encounter** on the same scene. **Edit encounter** changes sides, adds visible reinforcements or revises the objective. Move an existing participant to Reserve to take them out of play. Changing the resolution resets successes. Adding tokens or separating linked copies clears Undo. **Replay** restores the starting sides and play state, keeps the current objective and returns late arrivals to Reserve. **End Combat** discards the round and replay record and keeps the current sheets.
+
+### Choosing a resolution
+
+| Resolution | When the objective is complete |
+| --- | --- |
+| GM decides | The GM chooses the result. This is the default for new encounters. |
+| Objective successes | Use **+1 success** or **−1 success** for progress agreed at the table. Attacks do not advance it automatically. |
+| Successful Company attacks | Successful attack tests by Company soldiers reach the target. The GM can award other contributions. |
+| No active opponents | The last active opponent is out of the fight. |
+| Survive complete rounds | The Company has someone standing when the required number of rounds has finished. Counting starts at round one. |
+| Attack target or no active opponents | Either condition wins. Existing 0.3.2 encounters retain this rule and their original target. |
+
+Counted targets range from 1 to 999. **Complete**, **Fail** and **Abandon** record a GM decision. **Reopen** clears that decision and checks the current conditions again. For a rescue, use **GM decides** or **Objective successes** so the last guard falling leaves the rescue unresolved.
+
+## Feats and flaws in play
+
+- **Check the roll preview.** The sheet and board read the soldier's imported choices. One Eye adds a Shooting Snag, Nervous risks stress on Alertness, and Lucky adds a Luck Edge. Bad Sight applies automatically to shots beyond ten yards. Tick situational modifiers such as Haggler when the circumstances apply. The GM settles uncertain cases.
+- **Choose the right test.** Stitches adds **First aid · Craft** alongside Lore. The chosen skill receives any advancement mark. Phobia offers a Command test for the recorded fear. Specialist applies to the chosen skill when its narrow speciality fits. Look under **In play → Actions** for other trait tests.
+- **Use combat feats.** Select an eligible **Combat feat or weapon option** before rolling. Heavy Hitter and Scrapper change the skill. Dual Weapons, Catch This! and Vicious Fighter change damage. Rapid Reload, Nimble and Resilient affect later actions. Rapid Shot and Mayhem offer an optional follow-up after a qualifying hit. Riposte needs an agreed Melee or Strength defence. The board tracks once-per-round uses.
+- **Retry with Stubborn.** After an eligible failed public skill test, choose whether to take one additional stress and keep a second roll. The first cost and advancement mark still count. The attack resolves once. Luck cannot be retried. Handle private tests manually.
+- **Track the day.** Cook, Dirges, Inspiring and Storyteller each have one use per day across their skill choices. Select eligible participants on the board for group relief. For a standalone sheet roll, apply relief to the participants by hand. Choose **New day** on the sheet to refresh spent uses.
+- **Confirm story triggers.** When a flaw's stated trigger occurs, use **Trigger met · relieve 1 stress** on that flaw. Sick or Lost soldiers cannot take this relief. The GM decides when fictional conditions apply, including exposure to a fear. The table also chooses a skill for undefined terms in the draft, such as Influence for Disguises. Survivor offers Strength for recovery or illness with GM agreement.
+
+## Changes in 0.3.2
+
+This release fixes the [ten cases from the 0.3.1 audit](RULEBOOK-AUDIT.md#ten-reproducible-cases-to-fix). Existing actors and encounters can stay in place.
+
+- **Acting and recovering** · Dying soldiers can roll **Stay alive** even when unconscious. Lost soldiers can take the follow-up Power test. Slain soldiers cannot roll. Under **Wounds**, healing to Wounded or better moves temporary locations to **Previous injuries**. Permanent flaws and unconsciousness remain separate.
+- **Applying hits** · Use **Apply hit** for a real blow. A new Wounded or Maimed result costs the next action, even across a round boundary. Use the header controls for corrections. The encounter recognises wounds already present at the start.
+- **Treatment** · Damage clears Treated even if Toughened prevents escalation. Armour that stops the whole hit preserves Treated. First aid can stabilise a Sick patient and prevent infection, but cannot heal them past Maimed or relieve their stress.
+- **Enemy turns** · Guarded foes can reload, move or hold after their shared attacks run out. The GM can choose **End enemy actions** once no attacks remain. Long range blocks a called shot. For another disadvantage on the attacker, tick **Additional enemy Snag**. Use **Defender situation** for the soldier's own modifiers. The skirmish uses the remaining Snags after cancellation to determine stress payment.
+- **Sorcery** · Pick **Blast energy** before casting. Only the selected energy spends an ingredient when required. Cancel a prepared spell from the board or the sheet during a skirmish. Either route spends one action and ends concentration. A player submits it for GM approval. Do not record a second action. Eligible preparation and ritual stress are returned separately.
+
+## Optional sample
+
+On this Mac, launch **Black Company Playtest** from Game Worlds, join as **Gamemaster** and choose **Actors → Open Cinder Ford**. The crossing is set up for round one. You can also open it from **Combat Encounters → Open skirmish**. Press Space as GM to unpause for player movement. The Gamemaster account was left at its default during rehearsal. Set a password in User Management before giving anyone access.
+
+In a fresh world choose **The Black Company** as the game system and click **Actors → Set up Cinder Ford** as GM. This creates the map, actors, linked tokens and encounter. It reuses existing copies of the two sample soldiers, including any wounds or spent ingredients. You can also use **Add Flint**, **Add Stitch** or **Import soldier** for a player's **Export soldier JSON** file.
+
+## Play Cinder Ford
+
+Sergeant Rusk is holding the crossing while a courier escapes. Stitch and Flint need to break his line and get onto the east road. Win with **four successful attack rolls** or by removing the last defender. Both soldiers going down ends the fight. For a shorter run, change **Edit encounter → Target** to two successes.
+
+| Defender | Role | What to try |
+| --- | --- | --- |
+| Wick | Town watch | Within Stitch's fighting range. A fall can send Kite running. |
+| Brann | Regular infantry | Shield gives a Snag to hit, then adds one damage step if struck. |
+| Sergeant Rusk | Bodyguard | Aggressive and armoured. Flint can reach him with an extended Blast. |
+| Kite | Partisan | Covers the road with a heavy bow. Wary gives an Edge to defenders. |
+| Sedge | Heavy infantry | Holds the cart with mail, shield and a loaded crossbow. |
+
+1. **Choose either soldier first.** Select a name on each side and check the action, range and predicted effect. Roll from the skirmish window to apply the result to the fight. The book icons open sheets. Sheet rolls are independent. Use the skirmish window for round changes and leave initiative blank.
+2. **Try Stitch against Wick.** Start with Sword at 70%. A hit spends Wick's action and earns Momentum for the next soldier to attack. Choose an Edge or +1 damage before that roll. On a melee miss, an enemy who can still act hits back immediately. There is no dodge against a counterattack.
+3. **Try Flint against Rusk.** Select **Blast · Wounded at 20 yd**. A controlled cast spends the ingredient, goes through armour and takes Rusk out. A failed Power roll costs the risked stress. Resolve a miscast at the table. Alternatively fire the crossbow to use Momentum. A miss can trigger an immediate enemy action. Reloading takes an action.
+4. **Resolve the opposition.** Choose the enemy, its target and the weapon. For a separate attack, use **Defend · Agility** or **Take the hit**. Defence is free. A critical defence grants an immediate extra action. Use **Enemy moves or holds** or **Enemy reloads** for a non-attack. The panel counts the remaining attacks, tracks wounds and morale, and offers **Start round** when the round is over.
+5. **Help the wounded.** If a soldier loses an action, resolve **Lose action · recover**. This clears Stunned. The other soldier can choose **First aid · Lore** for one stress. A dying soldier can also roll **Stay alive** on their own sheet when the GM calls for it. Resolve the lasting injury under **Care** and agree the timing of recovery with the GM.
+6. **Try another approach.** **Undo** reverses the last panel change if its affected fields are still intact. **Replay** restores the encounter's initial health, conditions, supplies, advancement marks, service traits, ratings, armour, shield, spell state, enemy retreats and token positions. It keeps the selected goal, chat history and notes. The sample uses linked Actors. Replay also rolls back changes to those play fields made on their sheets during the encounter.
+
+### Running the table
+
+- **Movement.** Drag tokens on the map. One square is one yard on this map. On other scenes the board converts feet and metres to yards and treats other units as yards. The panel measures between token centres at the saved positions, even while the map animates. Melee allows a short jog within 10 yards. Confirm the route, cover and line of sight at the table. Use **Situation** for additional Edges or Snags. For a sprint or an action resolved separately choose **Move, ready or other action**. Check the position before recovering a thrown weapon.
+- **First aid.** Choose a patient to see the distance from the medic and the patient's condition. The GM checks physical reach. Unconscious patients can still receive treatment and roll Luck to stay alive.
+- **Unconsciousness.** A Maimed or Dying head hit marks the soldier unconscious. A GM can also use **GM rulings** on the board or **Wounds → Unconscious** on the sheet. The soldier loses concentration and held spells, leaves the action order and cannot be selected for an enemy attack. First aid stabilises a patient without waking them. When they recover, use **Wake** under GM rulings or clear the checkbox. The injury remains until healed.
+- **Map markers.** Amber **FLED** marks a retreat. Red **DOWN** marks a fallen enemy. Soldiers show **KO**, **DYING**, **SLAIN** or **OUT** as applicable. These follow the linked Actor, including on undo and replay. The token stays in place.
+- **Rulings.** Four successes represents a few enemies with moderate resolve. Each unused Aggressive foe may attack. This build rounds half the remaining Guarded foes up. The GM chooses which act. Retreat uses the first eligible ally in roster order. Weapons use their listed critical damage. The GM judges critical stress changes from danger, trauma, unconsciousness, special feats and larger battles. Correct health or retreat on the sheets, spent actions under **GM rulings** and Momentum with the flame button.
+- **Sorcery.** The board resolves single-target Blast, including control, stress and damage. A spell can remove a foe but does not automatically earn Momentum or an attack success. Use **+1 success** when it advances the objective. For other spells and prepared releases use **Flint → Spells**. A shared cast spends the action. Use **Record a manual spell ruling** only for a separately adjudicated action.
+- **Players.** The GM can play both soldiers. For separate players use **Configure Ownership** on the corresponding Actor to grant Owner access. Use Public chat for the shared board. The GM's actions apply immediately. A player rolls for their soldier, then the GM uses **Review action** on the chat card and confirms the result. Finish one action before rolling the next. Stale proposals are rejected. Keep private information off this shared board.
+
+## Play Flint
+
+Flint starts with Power 60%, ten spells, one ingredient for each spell and mail in his pack. Open **Spells** and select a spell on the left. The red panel shows the proposed casting, including its time, range, target, components and duration. **Reset** clears only the proposed casting.
+
+1. **Try Sense.** Choose Sense and **Cast spell**. It takes one round, uses no components and reaches a 50-yard radius while Flint concentrates. The separate **Psychic senses** button announces a 10-yard check without spending an action. If those senses are dulled, use Sense instead.
+2. **Try Blast (Fire).** A simple cast inflicts Stunned through armour at 10 yards. **20 yd · Wounded** fills in the guide example. It spends the ingredient for Blast and risks one stress to buy one step of range and one step of damage. Check the preview and choose **Cast · Power 60%**. A 42 hits as intended. A 73 costs the risked stress and goes awry. An ally in an area is also at risk. Shared casts apply damage to affected actors and roll Luck for errancy when the actual distance exceeds 100 yards.
+3. **Build your own casting.** Choose enough sources to cover the effects exactly. A single target costs two points to turn into a one-yard radius. Blast, Dampening and Elements use the smaller Potent radius steps. Open **Helpers, targeting and special effects** for extra sources, sight, skin contact, Scrying links and GM-agreed costs. Check **Under attack or moving fast** when attacked, running or riding swiftly. **Secret beyond 3 yd** attempts subtle casting. Any of these control triggers, augmentation, preparation or a condition affecting every skill prompts a single Power test. Choose the net Edge or Snag after the GM weighs circumstances.
+4. **Resolve control.** An ordinary failure releases the spell. If eligible, take one stress to keep control or let the GM decide what goes awry. Exertion, risking stress for Edge and buying off a Snag use the voluntary stress choice. A critical failure always goes awry and adds one compulsory stress, on top of any risked stress. A critical success relieves one unless Sick. Abandoning an exerted casting costs the risked stress.
+5. **Prepare ahead.** A spell taking at most ten minutes can be held on a successful Power test for one stress. The stored version retains its effects. **Release** or **Cancel spell** costs one action and relieves one stress if able. Neither spends another ingredient or rolls again. Use **Sleep and manual corrections → Sleep** on sleep or loss of consciousness. All prepared spells are lost and their stress remains.
+6. **Manage concentration.** Resistance and Scrying take an hour and cost one stress until they end. Augmenting Scrying requires its ingredient. Use **End spell** to stop concentrating. Taking damage, attacking, dodging or casting another spell ends concentration automatically on this sheet. The board also ends concentration on other combat actions unless you explicitly maintain the spell. Dying or Slain also clears prepared spells.
+7. **Replenish.** After a few hours of searching, select the spent spell and **Scrounge · Luck 50%**. Success replenishes that spell’s ingredient. For private rolls, use the boxes under **Sleep and manual corrections** to record the result. They do not adjust stress. Use the header to correct that separately.
+
+### Table rulings and limits
+
+- The time source follows the steps on pp. 39–40, with one action and one round at the first step. Agree long castings with the GM where p. 42 differs. This build treats failed preparation as an immediate release. Buying back control can direct that release, but only a successful test stores a spell. A soldier can hold one preparation of each spell.
+- Armour, a ready shield or a maimed arm blocks gestures. Mute blocks words. The player checks other situational restrictions such as a free hand and clear speech. The GM rules on visibility and exceptions. **GM effects** reserves points for additional agreed uses. Scrying has options for contact and casting through a helper. Agree the effect before rolling.
+- See [shared sorcery](#shared-sorcery-in-060) for target effects, durations, study, NPCs and expert sorcery.
+- Public and in-character actions update the caster. Private, self and blind results stay in the selected chat mode and leave the shared Actor unchanged. A GM can apply a private control decision manually. If the soldier changes during a roll, use the card to reconcile the result.
+
+## Play Stitch
+
+1. Select **Sword** and **Roll d100**. Stitch uses Melee 70%. Read the result and follow-up in Chat Messages. An ordinary hit is Maimed before armour. A critical hit uses Slain directly. A missed melee attack can consume an enemy's remaining action for an automatic counterattack. **Dodge** is for a separate attack.
+2. **Edge** keeps the better outcome and risks one stress. Mark **3+ Edges** only when eligible. **Snag** keeps the worse outcome. **Buy off Snag** takes one stress when permitted. The sheet suggests Snags from armour, conditions and stress. Choose the net circumstances after cancellations with the GM. Equal outcome grades keep the first die.
+3. Public tests automatically record stress costs, eligible advancement marks and dying results. For private, self and blind tests, the recipient handles changes manually so updates to a shared sheet do not disclose a roll. The GM judges danger on criticals and tracks Momentum and enemy actions.
+4. Under **Wounds**, enter a hit before armour, including agreed modifiers. Choose **Piercing** for reduced protection or **Ignore armour** to bypass it. Review the result, then **Apply hit**. With mail worn, Maimed becomes Wounded. A second equal hit escalates to Maimed. The sheet updates Infection, Treated and stress where applicable. Choose locations and resolve trauma or lasting flaws with the GM.
+5. **Stay alive** tests Luck when Dying. Critical results count twice. At three successes or failures confirm the outcome under Wounds. The header + and − controls skip ordinary hit consequences. Increasing damage still interrupts concentration and clears prepared spells at Dying or Slain.
+6. **Kit** controls armour and a carried shield. **Record** holds the soldier's public history, shared field notes and editable skill ratings. Changes to text and ratings save on leaving a field. Use **Session** to review and apply advancement. Keep true names and private notes in the Annals.
+
+The importer accepts only valid shared schema 1 records. A repeat import opens the existing Actor by soldier ID. It never refreshes a character from an older file. The original public snapshot lives at `system.enlistment`. Current skills, gear toggles and health are separate Actor fields. Back up the world for ongoing play. The Annals receives no changes.
+
+The system tracks ingredients, prepared spells and concentration in `system.spent`, `system.prepared` and `system.focus`. Existing soldiers without these fields start with empty spell records. The Combat stores round actions, ambush status, restraints, pursuit, Momentum, shot counts, reloads, throws, fumbles, the objective and replay data. The soldier holds current inventory, wallet, service history, skills, active traits and recovery state. Older actors use their imported quantities until the first inventory change.
+
+## Build and verify
+
+Run from the project root with the existing npm dependencies and the macOS zip utility.
+
+```sh
+npm run build:foundry
+npm run test:foundry
+npm test
+```
+
+The Foundry test command rebuilds, runs the play tests and uses the installed core's common data classes to check the manifest, both soldiers and enemies. Adapter tests simulate private, blind and public rolls, ownership, player approval, concurrent edits, defeated markers, undo and replay with stubbed client and transport. It assumes the standard Mac app location. Set `FOUNDRY_APP` to the directory containing `common/server.mjs` and `package.json` to override it. No licence file or world database is read by these tests.
+
+The build produces [black-company.zip](../output/foundry/black-company.zip) and its unpacked sibling folder. For a new installation, place the entire `black-company` folder under Foundry's `Data/systems/` and restart Foundry. On this Mac the system manifest is at `~/Library/Application Support/FoundryVTT/Data/systems/black-company/system.json`. Rebuilding the archive leaves the installed copy alone.
+
+## Live rehearsal
+
+In 0.6.0 one GM launched the existing 0.5.0 world in Foundry 14.371. Major battle showed one attack due per soldier and blocked an early round roll. Undo restored ordinary play. The GM opened the Spells tab from Flint’s action, selected Dampening (Fire) and targeted Stitch 2.8 yards away. The preview included only Stitch. The cast spent Flint’s action and applied the ward to Stitch. Both states and the Undo record survived a complete client reload. Undo cleared the effect and restored seven ready, unhurt combatants and 20 bolts. Wick’s sheet offered two three-point and two six-point slots. The world was left at Setup. Multiplayer review and the full battle and siege outcomes were tested in the automated suite.
+
+On 0.5.0, one GM opened the existing 0.4.0 world in build 371. Flint and Stitch tied at 50% Stealth. Switching to Lore showed Stitch at 30% and a stress risk for substituting Flint at 60%. Removing one bolt changed the sheet and board to 19. Both still showed 19 after reloading Foundry. Replacing it restored 20 and the original pack weight. The GM inspected Stitch's Surgery option, the trauma tests and the preview for three distinct session awards without applying them. The world returned to Setup with round one paused, all seven participants ready and unhurt.
+
+The [campaign tests](../tests/campaign.test.ts) and [installed-core checks](verify-core.mjs) also exercise failed trauma, treatment across owners, private rolls, review after reload, milestone grants, shot costs, Undo and Replay. Separate connected players were simulated.
+
+In 0.4.0 on build 371, one GM reopened the existing 0.3.2 encounter, checked Flint's Phobia test and inspected Wick's custom profile controls. Changing the objective to **Recover the ledger** with **GM decides**, moving Wick to Neutral and Kite to Reserve, then choosing **Undo** restored the original 0/4 objective and all seven ready, unhurt combatants. The world was left paused at round one and returned to Setup.
+
+A separate automated check used the installed core data classes with a simulated client. It created a fresh encounter with Ash, two guards from one Actor, an excluded bystander and a neutral. It exercised player approval of a Stubborn retry, independent damage, Undo, reinforcement and Replay, including a reset of both sides' Momentum. Multiplayer approval has not been tested with separate live clients.
+
+In 0.3.2 on build 371, one GM confirmed Flint's Fire preview, applied a hit through Stitch's mail and saw **Lose action · recover** on the board. Healing a Maimed leg moved it into history. A later injury left the leg clear. Dying disabled Sword and allowed **Stay alive**. Slain disabled the roll. Replay restored the earlier encounter to round one with both soldiers and all five enemies ready and unhurt. Player approval, multiple Blast energies and the other rules cases were checked in automated tests.
+
+The [six-fight balance review](playtests/cinder-ford-03-06.md) includes four further live runs, a comparison of opening tactics, exact hit chances and the effect of Careful against Sedge's crossbow.
+
+The [first full combat](playtests/cinder-ford-01.md) ended in round eight after Flint saved Stitch. In the [second crossing](playtests/cinder-ford-02.md), Stitch's critical dodge and Flint's extended Blast broke the line in round two. The second log includes the live checks for unconsciousness, patient range, token markers and movement in 0.3.1.
+
+On build 371 the GM set up Cinder Ford, opened Wick's sheet and undid a successful sword attack, restoring Wick and the retreating Kite. Flint then rolled 27 against Power 60%, wounding Rusk at 14.1 yards. Wick fled. Brann countered Stitch's miss and Kite's arrow left Stitch Maimed. Round two, the lost turn and the spent Blast ingredient survived a reload. Replay restored both soldiers, the ingredient and all five defenders. A fresh combat reused the actors and tokens. The world was closed on round one. Test cards remain in chat. Live testing used one GM seat.
+
+In build 371, the GM added Stitch from Actors and rolled Sword with Edge. Foundry kept 61 over 71 against 70% and displayed Maimed. A Maimed hit through mail set Wounded and Infection. Closing the sheet and adding Stitch again preserved the wound without creating a second Actor. Both marks were then cleared. Stealth suggested a Snag for worn mail. No player accounts were added and no multiplayer session was tested.
+
+Flint was added alongside Stitch in the same world. Resistance set Shaky, then Sense ended Resistance and restored No stress. The 20-yard Wounded Blast rolled 100, broke concentration, spent its ingredient and set Distraught. A Luck roll of 1 replenished the ingredient. After clearing the rehearsal marks, a 26 prepared Blast. Reopening via Add Flint preserved it and Release returned the preparation stress without a second test. On a subsequent 81 the control dialog offered one stress and the chat card recorded control regained. Flint was restored to Unhurt, No stress, all ingredients available, no advancement marks and no held spells. The rehearsal cards remain in chat.

@@ -1,0 +1,509 @@
+import { arcanaDefaults, enchant, heldFast, keen, sick, ward, type Wizardry } from './arcana'
+import { serviceDefaults, featsOf, count, type Service } from './service'
+import { requiredRisk, trait, traitTests, traitFactors, technique } from './traits'
+import { soldierSchema, type Soldier } from '../src/schema'
+import { validate } from '../src/validate-soldier'
+import { protection, quality, weaponsFor, wornArmour, wornName } from './equipment'
+import { cap, skills, type Skill } from '../src/rules/tables'
+
+export const stresses = ['No stress', 'Shaky', 'Distraught', 'Appalled', 'Broken', 'Lost']
+export const damage = ['Unhurt', 'Stunned', 'Wounded', 'Maimed', 'Dying', 'Slain']
+export const conditions = ['Exhausted', 'Drunk', 'Sick', 'Overencumbered'] as const
+export const locations = ['Left leg', 'Right leg', 'Gut', 'Chest', 'Left arm', 'Right arm', 'Head']
+export const stressAdvice = [
+  'Act normally.',
+  'Act normally.',
+  'You may risk stress but cannot take it voluntarily.',
+  'Snag on Command, Insight and Power. You may still risk stress.',
+  'Snag on all skills. No voluntary stress. Only failed trauma can push you further.',
+  'Resolve trauma with the GM. On returning to Appalled, erase advancement marks.',
+]
+export const harmAdvice = [
+  'Fit for duty.',
+  'Lose your next action, then clear Stunned unless hurt worse.',
+  'Lose your next action. Check Infection and treatment.',
+  'Lose your next action. Check the hit location and seek treatment.',
+  'Incapacitated. Test Luck when called.',
+  'The soldier has fallen.',
+]
+
+export type HeldSpell = { id: string; details: string; formula?: string; absorbed?: boolean }
+export type Live = Service &
+  Wizardry & {
+    dailyUses: string[]
+    spent: string[]
+    prepared: (HeldSpell & { focused: boolean })[]
+    focus: HeldSpell
+    enlistment: Soldier
+    skills: Soldier['skills']
+    stress: number
+    damage: number
+    unconscious: boolean
+    dyingSuccess: number
+    dyingFailure: number
+    infection: boolean
+    treated: boolean
+    worn: boolean
+    shield: boolean
+    conditions: Record<(typeof conditions)[number], boolean>
+    injuries: string[]
+    injuryHistory: string[]
+    woundCount: number
+    notes: string
+  }
+
+export function readSoldier(text: string): Soldier {
+  if (text.length > 512000) throw Error('Choose a single soldier export under 500 KB.')
+  let data
+  try {
+    data = JSON.parse(text)
+  } catch {
+    throw Error('Unreadable JSON. Use Export soldier JSON in the Annals.')
+  }
+  if (data?.format !== 'black-company.soldier' || data.purpose !== 'share')
+    throw Error('Only shared soldiers are accepted. Keep private backups in the Annals.')
+  const parsed = soldierSchema.safeParse(data)
+  if (!parsed.success)
+    throw Error(
+      'Invalid soldier at ' +
+        (parsed.error.issues[0].path.join('.') || 'record') +
+        '. Use schema 1, playtest 3.1 (20261109).',
+    )
+  return validate(parsed.data)
+}
+
+export function newSoldier(enlistment: Soldier): Live {
+  return {
+    ...serviceDefaults(),
+    ...arcanaDefaults(),
+    enlistment,
+    dailyUses: [],
+    spent: enlistment.spells.filter((sp) => sp.outOfIngredients).map((sp) => sp.id),
+    prepared: enlistment.spells
+      .filter((sp) => sp.prepared)
+      .map((sp) => ({ id: sp.id, details: '', focused: sp.duration === 'Concentration' })),
+    focus: { id: '', details: '' },
+    skills: structuredClone(enlistment.skills),
+    stress: 0,
+    damage: 0,
+    unconscious: false,
+    dyingSuccess: 0,
+    dyingFailure: 0,
+    infection: false,
+    treated: false,
+    worn: enlistment.armour.equipped,
+    shield: enlistment.armour.shield,
+    conditions: { Exhausted: false, Drunk: false, Sick: false, Overencumbered: false },
+    injuries: [],
+    injuryHistory: [],
+    woundCount: 0,
+    notes: '',
+  }
+}
+
+type TestKey = Skill | 'luck'
+export type Test = {
+  id: string
+  name: string
+  skill: TestKey
+  rating: number
+  detail: string
+  weapon?: Soldier['weapons'][number]
+  ranged?: boolean
+  risk?: string
+  take?: string
+  exposure?: boolean
+  extraDamage?: number
+  daily?: string
+}
+
+export function actions(s: Live) {
+  const checks: Test[] = skills.map((skill) => ({
+    id: skill,
+    name: cap(skill),
+    skill,
+    rating: s.skills[skill].rating,
+    detail: '',
+  }))
+  checks.push({ id: 'luck', name: 'Luck', skill: 'luck', rating: 50, detail: 'No advancement' })
+  const attacks: Test[] = []
+  for (const w of weaponsFor(s).reverse()) {
+    if (w.id !== 'unarmed' && !count(s, w.id)) continue
+    const skill =
+      quality(w.id, 'Heavy') && s.skills.strength.rating < s.skills[w.skill].rating
+        ? 'strength'
+        : w.skill
+    const profile = { skill, rating: s.skills[skill].rating }
+    attacks.push({
+      id: 'weapon-' + w.id,
+      name: w.name,
+      weapon: w,
+      ...profile,
+      ranged: w.skill === 'shooting',
+      detail: [w.range === cap(profile.skill) ? '' : w.range, w.notes].filter(Boolean).join(' · '),
+    })
+    if (quality(w.id, 'Thrown'))
+      attacks.push({
+        id: 'throw-' + w.id,
+        name: 'Throw ' + w.name.toLowerCase(),
+        weapon: w,
+        skill: 'agility',
+        rating: s.skills.agility.rating,
+        detail: '10 yd',
+        ranged: true,
+      })
+  }
+  const specials: Test[] = [
+    {
+      id: 'dodge',
+      name: 'Dodge',
+      skill: 'agility',
+      rating: s.skills.agility.rating,
+      detail: 'Against a separate attack only',
+    },
+  ]
+  if (featsOf(s).some((f) => f.id === 'surgeon'))
+    specials.push({
+      id: 'surgery',
+      name: 'Surgery',
+      skill: 'lore',
+      rating: s.skills.lore.rating,
+      detail: 'Surgeon · Treat a dying soldier',
+    })
+  if (s.damage === 4)
+    specials.unshift({
+      id: 'dying',
+      name: 'Stay alive',
+      skill: 'luck',
+      rating: 50,
+      detail: 'Three successes before three failures',
+    })
+  if (trait(s, 'Stitches'))
+    specials.push({
+      id: 'stitches',
+      name: 'First aid · Craft',
+      skill: 'craft',
+      rating: s.skills.craft.rating,
+      detail: 'Stitches · Use the encounter to treat a patient.',
+    })
+  specials.push(...traitTests(s))
+  return { checks, attacks, specials }
+}
+
+export const blocked = (s: Live) => s.conditions.Exhausted || s.conditions.Drunk || sick(s)
+
+export function snags(s: Live, skill: TestKey, combat = false): string[] {
+  if (skill === 'luck') return []
+  const out: string[] = conditions.filter(
+    (c) =>
+      s.conditions[c] &&
+      (c !== 'Overencumbered' || ['agility', 'strength', 'stealth'].includes(skill)),
+  )
+  if (enchant(s, 'affliction') && !s.conditions.Sick) out.push('Affliction')
+  if (enchant(s, 'illusion')?.note === 'Overwhelming') out.push('Illusion')
+  if (enchant(s, 'light-talent')?.amount) out.push('Blinded')
+  if (skill === 'shooting' && trait(s, 'One Eye')) out.push('One Eye')
+  if (
+    !combat &&
+    ['alertness', 'command', 'craft', 'stealth'].includes(skill) &&
+    trait(s, 'Incompetent')
+  )
+    out.push('Incompetent')
+  const armour = wornArmour(s)
+  if (
+    armour &&
+    ((skill === 'stealth' && armour.id !== 'light-armour') ||
+      (skill === 'agility' && armour.agility))
+  )
+    out.push(wornName(s))
+  if (s.stress === 4 || (s.stress === 3 && ['command', 'power', 'insight'].includes(skill)))
+    out.push(stresses[s.stress])
+  return out
+}
+
+export const modes = {
+  normal: 'Normal',
+  edge: 'Edge',
+  free: '3+ Edges',
+  snag: 'Snag',
+  pay: 'Take stress',
+}
+export type Mode = keyof typeof modes
+export function canRoll(s: Live, mode: Mode, net = 0) {
+  if (mode === 'edge') return s.stress < 4
+  if (mode === 'pay') return s.stress < 2 && net > -3
+  return true
+}
+export const diceCount = (mode: Mode) => (mode === 'normal' || mode === 'pay' ? 1 : 2)
+export function grade(roll: number, target: number) {
+  if (!Number.isInteger(roll) || roll < 1 || roll > 100) throw Error('Invalid d100 result.')
+  const critical = roll === 1 || roll === 100 || roll % 11 === 0
+  return roll <= target ? (critical ? 3 : 2) : critical ? 0 : 1
+}
+
+export const able = (s: Live) => !s.unconscious && s.damage < 4 && s.stress < 5 && !s.recovery
+export const dyingComplete = (s: Live) =>
+  s.damage === 4 && (s.dyingSuccess >= 3 || s.dyingFailure >= 3)
+export const confirmDying = 'Confirm the completed Dying track on Wounds before treatment.'
+export const activeInjuries = (s: Live) => (s.damage >= 3 ? s.injuries : [])
+export const location = (die: number) => locations[[6, 0, 1, 2, 2, 3, 3, 4, 5, 6][die % 10]]
+export type Movement = 'jump' | 'climb' | 'swim' | 'lift' | 'breath' | 'sprint'
+export function movementLimit(s: Live, kind: Movement) {
+  const injury = activeInjuries(s).find((x) =>
+    x.endsWith(' leg')
+      ? ['sprint', 'jump', 'climb'].includes(kind)
+      : x === 'Gut'
+        ? ['sprint', 'jump', 'lift'].includes(kind)
+        : x === 'Chest' && ['sprint', 'jump', 'swim', 'breath'].includes(kind),
+  )
+  if (injury) return injury + ' injury prevents this movement.'
+  if (['sprint', 'swim'].includes(kind)) {
+    if (s.conditions.Overencumbered) return 'Cannot ' + kind + ' while overencumbered.'
+    if (wornArmour(s) && wornArmour(s)?.id !== 'light-armour')
+      return 'Stow ' + wornName(s) + ' before ' + (kind === 'swim' ? 'swimming' : 'sprinting') + '.'
+  }
+  if (heldFast(s)) return 'Magic prevents movement.'
+  return ''
+}
+
+export const noDodge = (s: Live) =>
+  activeInjuries(s).some((i) => ['Gut', 'Chest', 'Right leg', 'Left leg'].includes(i))
+
+export const usableArms = (s: Live) =>
+  Math.max(
+    0,
+    (trait(s, 'One Arm') ? 1 : 2) - activeInjuries(s).filter((i) => i.endsWith(' arm')).length,
+  )
+export const usesShield = (s: Live) => s.shield && !trait(s, 'One Arm') && usableArms(s) > 0
+
+export function physicalLimits(s: Live, t: Test) {
+  const errors: string[] = []
+  const injuries = activeInjuries(s)
+  if (
+    heldFast(s) &&
+    (t.weapon ||
+      ['dodge', 'aid', 'stitches', 'surgery', 'medicine', 'siege', 'study'].includes(t.id) ||
+      ['agility', 'stealth', 'craft', 'melee', 'shooting'].includes(t.id) ||
+      (t.skill === 'strength' && (t.id === 'strength' || t.risk === 'Runner')) ||
+      t.daily === 'Cook')
+  )
+    errors.push('Magic prevents movement and defence.')
+  if (t.id === 'dodge' && noDodge(s)) errors.push('Injury prevents dodging.')
+  if (t.ranged && injuries.includes('Head')) errors.push('Head injury prevents shooting.')
+  if (t.weapon && t.weapon.id !== 'unarmed') {
+    const hands = usableArms(s) - Number(usesShield(s))
+    if (quality(t.weapon.id, 'Two hands')) {
+      if (hands < 2) errors.push('This weapon requires both hands.')
+    } else if (hands < 1)
+      errors.push(
+        usesShield(s)
+          ? 'Stow the shield in Kit to use your remaining arm for a weapon.'
+          : 'No usable arm for a weapon.',
+      )
+  }
+  return errors
+}
+
+// Older soldiers can still have locations marked after healing. Retire those
+// before another injury, too, so the next Maimed episode starts clean.
+export function injuryRecovery(s: Live, next: number): Partial<Live> {
+  if (!s.injuries.length || (s.damage >= 3 && next >= 3)) return {}
+  return { injuries: [], injuryHistory: [...(s.injuryHistory ?? []), ...s.injuries] }
+}
+
+export function testBlock(s: Live, t: Test, mode: Mode, net = -snags(s, t.skill).length) {
+  if (t.weapon?.ammunition && !count(s, t.weapon.ammunition.id)) return 'Out of ammunition.'
+  // A downed soldier still rolls personal Luck for capture, independently of Dying saves.
+  if (t.id === 'capture' && t.skill === 'luck' && s.damage < 5)
+    return canRoll(s, mode, net) ? undefined : 'Cannot risk stress for capture.'
+  if (s.stress === 5 && s.recovery === 'hour' && t.id !== 'dying')
+    return 'Lost · wait one hour, then resolve recovery.'
+  if (s.recovery && t.id !== 'follow' && t.id !== 'dying')
+    return 'Finish the aftermath under Trauma.'
+  if (s.damage === 5) return 'Slain. No tests are available.'
+  if (s.unconscious && t.skill !== 'luck') return 'Unconscious. Only Luck tests are available.'
+  if (s.damage === 4 && t.id !== 'dying') return 'Dying. Choose Stay alive.'
+  if (t.id === 'dying') {
+    if (s.damage !== 4 || dyingComplete(s)) return 'Resolve the completed dying track first.'
+  } else if (s.stress === 5 && t.id !== 'power') return 'Lost. Test Power for trauma.'
+  if (t.daily && s.dailyUses?.includes(t.daily)) return 'Already used today.'
+  if (t.take && s.stress >= 2) return 'Cannot take voluntary stress.'
+  if (t.risk && s.stress >= 4) return 'Cannot risk stress while Broken.'
+  if (
+    (t.risk || t.take || requiredRisk(s, t)) &&
+    (mode === 'pay' || (mode === 'edge' && t.risk !== 'Specialist'))
+  )
+    return 'Choose only one stress cost per test.'
+  if (!canRoll(s, mode, net)) return 'Check the roll and stress cost.'
+  return physicalLimits(s, t)[0]
+}
+
+export type TestOptions = { context?: string[]; feat?: string; combat?: boolean }
+export function sheetPlan(s: Live, base: Test, opts: TestOptions = {}) {
+  const test = technique(s, base, opts.feat)
+  const { plus, minus } = traitFactors(s, test, opts.context)
+  minus.push(...snags(s, test.skill, opts.combat))
+  if (s.battleEdge) plus.push('Company victory')
+  if (test.id === 'dying' && enchant(s, 'vitality')) plus.push('Vitality')
+  if (test.skill === 'craft' && enchant(s, 'shaping')) plus.push('Shaping · build or repair')
+  if (test.weapon?.ammunition && enchant(s, 'force')) plus.push('Force')
+  if (test.weapon && trait(s, 'Green')) minus.push('Green')
+  if (
+    usesShield(s) &&
+    s.damage !== 1 &&
+    !heldFast(s) &&
+    (test.id === 'dodge' || (test.weapon && !test.ranged && !physicalLimits(s, test).length))
+  )
+    plus.push('Shield')
+  const net = plus.length - minus.length
+  const fixed = test.risk || test.take || requiredRisk(s, test)
+  const mode: Mode =
+    net < 0
+      ? 'snag'
+      : net >= 3
+        ? 'free'
+        : net > 0 && (!fixed || test.risk === 'Specialist') && s.stress < 4
+          ? 'edge'
+          : 'normal'
+  return { test, plus, minus, net, fixed, mode }
+}
+export function canRetry(s: Live, t: Test, mode: Mode, dice: number[], extraRisk = false) {
+  if (t.skill === 'luck' || !trait(s, 'Stubborn') || dice.length !== diceCount(mode)) return false
+  const cost = Number(
+    !!(extraRisk || t.take || t.risk || requiredRisk(s, t) || mode === 'edge' || mode === 'pay'),
+  )
+  const hits = dice.map((n) => grade(n, t.rating) >= 2)
+  return s.stress + cost < 2 && !(mode === 'snag' ? hits.every(Boolean) : hits.some(Boolean))
+}
+export function resolveTest(
+  s: Live,
+  t: Test,
+  mode: Mode,
+  dice: number[],
+  net?: number,
+  first?: number[],
+) {
+  const reason = testBlock(s, t, mode, net)
+  if (reason) throw Error(reason)
+  if (dice.length !== diceCount(mode)) throw Error('Check the roll and stress cost.')
+  if (first && !canRetry(s, t, mode, first))
+    throw Error('Stubborn requires an eligible failed skill test.')
+  const grades = dice.map((n) => grade(n, t.rating))
+  // Compare outcomes, not raw numbers. A successful double beats an ordinary success.
+  const kept =
+    dice.length === 2 && (mode === 'snag' ? grades[1] < grades[0] : grades[1] > grades[0]) ? 1 : 0
+  const g = grades[kept],
+    ok = g >= 2,
+    critical = g === 0 || g === 3
+  const outcome = ['Critical failure', 'Failure', 'Success', 'Critical success'][g]
+  const hints: string[] = []
+  const changes: Record<string, number | boolean | string[]> = {}
+  if (s.battleEdge) changes.battleEdge = false
+  if (first) hints.push('Stubborn · retried ' + first.join(', ') + ' for 1 stress.')
+  if (t.daily) {
+    changes.dailyUses = [...(s.dailyUses ?? []), t.daily]
+    if (ok) hints.push('Each eligible participant may relieve 1 stress unless Sick or Lost.')
+  }
+  if (requiredRisk(s, t) || t.risk || t.take)
+    hints.push(
+      (requiredRisk(s, t) || t.risk || t.take) +
+        (t.take ? ' · take 1 stress.' : ' · risk 1 stress.'),
+    )
+
+  if (t.weapon) {
+    if (ok)
+      hints.push(
+        damage[
+          Math.min(
+            5,
+            damage.indexOf(critical ? t.weapon.critical : t.weapon.damage) +
+              keen(s, t.weapon.ammunition?.id ?? t.weapon.id) +
+              (t.extraDamage ?? 0),
+          )
+        ] + ' before armour. Gain Momentum. The target loses its unused action.',
+      )
+    else if (t.ranged)
+      hints.push(
+        'The target may spend its remaining action.' +
+          (critical ? ' Weapon ruined for this fight.' : ''),
+      )
+    else
+      hints.push(
+        'If the target has an action left it hits back automatically. No dodge.' +
+          (critical ? ' Add two damage steps.' : ''),
+      )
+  } else if (t.id === 'dodge') {
+    hints.push(
+      ok
+        ? 'Avoid the hit and gain Momentum.' +
+            (critical ? ' Take an extra action immediately.' : '')
+        : 'Take the hit.' + (critical ? ' Add two damage steps.' : ''),
+    )
+  } else if (t.id === 'dying') {
+    const key = ok ? 'dyingSuccess' : 'dyingFailure'
+    changes[key] = Math.min(3, s[key] + (critical ? 2 : 1))
+    hints.push(
+      changes[key] === 3
+        ? ok
+          ? 'Return to Maimed and agree a lasting flaw.'
+          : 'The soldier is Slain.'
+        : (ok ? 'Dying successes' : 'Dying failures') + ' · ' + changes[key] + ' of 3.',
+    )
+  } else if (t.id === 'surgery') {
+    hints.push(
+      ok
+        ? 'Return the patient to Maimed and remove the resulting flaw.' +
+            (critical ? ' Relieve 1 stress.' : '')
+        : critical
+          ? 'The patient becomes Sick.'
+          : 'No improvement.',
+    )
+  }
+  if (t.id !== 'surgery' && critical)
+    hints.push(ok ? 'Relieve 1 stress if danger fell.' : 'Gain 1 stress if danger increased.')
+  if ((!ok || first) && t.skill !== 'luck' && !blocked(s) && !s.skills[t.skill].advancement)
+    changes['skills.' + t.skill + '.advancement'] = true
+  const cost =
+    Number(!!first) +
+    Number(
+      !!(
+        t.take ||
+        mode === 'pay' ||
+        ((t.risk || requiredRisk(s, t) || mode === 'edge') && (!ok || first))
+      ),
+    )
+  if (cost && s.stress < 4) changes.stress = Math.min(4, s.stress + cost)
+  return { dice, kept, ok, critical, outcome, hints, changes }
+}
+
+// A fully stopped blow never worsens a wound. Only the incoming hit is reduced.
+export function incoming(s: Live, hit: number, piercing: boolean, die?: number, bypass = false) {
+  if (!Number.isInteger(hit) || hit < 0 || hit > 5) throw Error('Unknown hit severity.')
+  const after = Math.max(0, hit - (bypass ? 0 : protection(s, piercing, die)) - ward(s))
+  const tough = after === 1 && featsOf(s).some((f) => f.id === 'toughened')
+  const next =
+    after === 0 || s.damage === 5 ? s.damage : Math.max(after, s.damage + (tough ? 0 : 1))
+  const changes: Partial<Live> = {}
+  if (after && ward(s))
+    changes.effects = s.effects
+      .map((e) => (e.id === 'protection' ? { ...e, amount: e.amount - 1 } : e))
+      .filter((e) => e.id !== 'protection' || e.amount > 0)
+  if (after && s.restReady) changes.restReady = false
+  if (after && s.treated && s.damage < 5) changes.treated = false
+  if (next !== s.damage) {
+    Object.assign(changes, injuryRecovery(s, next))
+    changes.damage = next
+    if (next === 2 || next === 3) changes.woundCount = (s.woundCount ?? 0) + 1
+    if (next >= 2 && next <= 4) {
+      if (s.late && !s.infection) changes.late = false
+      changes.infection = true
+      changes.treated = false
+    }
+    if ((next === 3 || next === 4) && s.stress < 4) changes.stress = s.stress + 1
+    if (next === 4) {
+      changes.dyingSuccess = 0
+      changes.dyingFailure = 0
+    }
+  }
+  return { after, next, changes }
+}

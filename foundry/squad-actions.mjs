@@ -1,0 +1,426 @@
+import { createElement } from 'react'
+import { inCombat, reactWindow } from './encounter.mjs'
+import { card } from './campaign-actions.mjs'
+import { questions } from './campaign'
+import { able, diceCount, grade } from './play'
+import { testRoll, values, postRoll } from './rolls.mjs'
+import { newBook, objective, progress, record, approach, planAttempt, attempt } from './field'
+import { SquadSheet } from './squad-sheet'
+
+const id = 'black-company'
+const { Hooks } = foundry.helpers
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+const error = (e) =>
+  ui.notifications.error(foundry.utils.escapeHTML(e.message || 'Check the squad.'))
+const book = () => JSON.parse(game.settings.get(id, 'squad'))
+const intel = () => (game.user.isGM ? (game.settings.get(id, 'intel') ?? '') : '')
+const confirm = (title, content) =>
+  foundry.applications.api.DialogV2.confirm({ window: { title }, content })
+const owner = () => CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER
+let windowApp,
+  working = false
+
+// The public record deliberately holds no character snapshots, private notes or dice requests.
+function read() {
+  const party = {}
+  for (const a of game.actors.contents) {
+    if (a.type !== 'soldier' || !a.system.enlistment || a.isToken) continue
+    if (!game.user.isGM && !a.testUserPermission(game.user, 'OBSERVER')) continue
+    party[a.id] = {
+      name: a.name,
+      s: a.system.toObject(),
+      owned: game.user.isGM || a.isOwner,
+      combat: inCombat(a),
+    }
+  }
+  const players = game.users.contents
+    .filter((u) => !u.isGM)
+    .map((u) => ({ id: u.id, name: u.name, actor: u.character?.id ?? '' }))
+  return {
+    party,
+    players,
+    book: book(),
+    intel: intel(),
+    gm: game.user.isGM,
+    preferred: game.user.character?.id,
+  }
+}
+function check(before, keys = []) {
+  const now = read()
+  if (
+    !same(before.book, now.book) ||
+    !same(before.players, now.players) ||
+    before.gm !== now.gm ||
+    keys.some((k) => !now.party[k] || !same(before.party[k], now.party[k]))
+  )
+    throw Error('The squad changed. Check the current record and try again.')
+}
+function gm() {
+  if (!game.user.isGM) throw Error('Only the GM can change the squad record.')
+}
+async function store(before, next) {
+  gm()
+  if (!same(book(), before.book) || next.revision !== before.book.revision + 1)
+    throw Error('The squad record changed.')
+  await game.settings.set(id, 'squad', JSON.stringify(next))
+  if (!same(book(), next)) throw Error('Could not save the squad record.')
+}
+const data = (patch) =>
+  Object.fromEntries(Object.entries(patch).map(([k, v]) => ['system.' + k, v]))
+// Revert only values written by this operation if the shared record cannot be saved.
+async function apply(before, next, patches = {}, participants = []) {
+  gm()
+  check(before, [...participants, ...Object.keys(patches)])
+  const rows = Object.entries(patches).filter(([, p]) => Object.keys(p).length)
+  const value = (key, k) => foundry.utils.getProperty(game.actors.get(key).system.toObject(), k)
+  try {
+    if (rows.length)
+      await foundry.documents.Actor.updateDocuments(
+        rows.map(([key, p]) => ({ _id: key, ...data(p) })),
+      )
+    for (const [key, p] of rows)
+      for (const [k, v] of Object.entries(p))
+        if (!same(value(key, k), v)) throw Error('The soldier did not update.')
+    await store(before, next)
+  } catch (e) {
+    const undo = []
+    for (const [key, p] of rows) {
+      const patch = {}
+      for (const [k, v] of Object.entries(p)) {
+        const old = foundry.utils.getProperty(before.party[key].s, k)
+        if (!same(old, v) && same(value(key, k), v)) patch[k] = old
+      }
+      if (Object.keys(patch).length) undo.push({ _id: key, ...data(patch) })
+    }
+    if (undo.length) await foundry.documents.Actor.updateDocuments(undo)
+    throw e
+  }
+}
+
+async function handover(before, player, target) {
+  gm()
+  const user = game.users.get(player)
+  const previous = user?.character
+  const actor = target ? game.actors.get(target) : null
+  if (
+    !user ||
+    user.isGM ||
+    (!actor && !previous) ||
+    previous?.id === target ||
+    (previous && !before.party[previous.id])
+  )
+    throw Error('Choose a player and a different Company soldier.')
+  if (
+    target &&
+    (!before.party[target] ||
+      !actor ||
+      !able(before.party[target].s) ||
+      before.players.some((p) => p.actor === target))
+  )
+    throw Error('Choose an available, unassigned soldier.')
+  const { book: b } = before
+  const grants = (b.grants ?? []).filter((x) => x.player !== player)
+  // A user may also switch characters through Foundry's own player configuration.
+  // Keep track of the sheet we granted, even if it is no longer their current one.
+  const oldGrant = b.grants?.find((x) => x.player === player)
+  const granted = oldGrant && game.actors.get(oldGrant.actor)
+  const managed = granted?.ownership[player] === owner()
+  const restore = managed && granted !== actor
+  if (managed && granted === actor) grants.push(oldGrant)
+  const grant = actor && !actor.testUserPermission(user, 'OWNER')
+  const prior = actor?.ownership[player] ?? null
+  const text =
+    user.name + ' · ' + (previous?.name ?? 'Unassigned') + ' → ' + (actor?.name ?? 'Unassigned')
+  const notes = [
+    grant ? 'Grant Owner access to ' + actor.name + '.' : '',
+    restore ? 'Restore the previous access level for ' + granted.name + '.' : '',
+    'Existing sheets, tokens and other owners stay in place.',
+  ].filter(Boolean)
+  if (!(await confirm('Change player character?', card('Squad handover', text, notes))))
+    return false
+  check(before, [previous?.id, target].filter(Boolean))
+  if (
+    (actor?.ownership[player] ?? null) !== prior ||
+    (restore && granted.ownership[player] !== owner())
+  )
+    throw Error('Ownership changed. Check the sheets.')
+  const access = async (a, n) => {
+    const patch = n === null ? { ['ownership.-=' + player]: null } : { ['ownership.' + player]: n }
+    if (!(await a.update(patch)) || (a.ownership[player] ?? null) !== n)
+      throw Error('Could not change ownership.')
+  }
+  const assign = async (a) => {
+    if (!(await user.update({ character: a?.id ?? null })) || user.character?.id !== a?.id)
+      throw Error('Could not assign the character.')
+  }
+  try {
+    if (grant) {
+      await access(actor, owner())
+      grants.push({ player, actor: target, before: prior })
+    }
+    await assign(actor)
+    if (restore) await access(granted, oldGrant.before)
+    await store(
+      before,
+      record(b, text, { duty: b.duty.filter((k) => k !== previous?.id && k !== target), grants }),
+    )
+  } catch (e) {
+    if (restore && (granted.ownership[player] ?? null) === oldGrant.before)
+      await access(granted, owner())
+    if (user.character?.id === actor?.id) await assign(previous)
+    if (grant && actor.ownership[player] === owner()) await access(actor, prior)
+    throw e
+  }
+}
+function stamp(m) {
+  return m.participants.map((k) => game.actors.get(k)?._stats?.modifiedTime ?? 0)
+}
+const previewCard = (result) => card('Squad · field test', result.summary, result.lines)
+async function roll(before, m) {
+  const { party, book: b } = before
+  if (!party[m.pc]?.owned) throw Error('Choose a soldier you control.')
+  if (!['public', 'ic'].includes(game.settings.get('core', 'messageMode')))
+    throw Error('Choose Public in Chat to roll for the squad.')
+  const { test, mode } = planAttempt(b, party, m)
+  check(before, m.participants)
+  const { roll, dice, first } = await testRoll(party[m.pc].s, test, mode, 'public')
+  const result = attempt(b, party, m, dice, first)
+  check(before, m.participants)
+  const message = {
+    content: previewCard(result),
+    speaker: foundry.documents.ChatMessage.getSpeaker({ actor: game.actors.get(m.pc) }),
+  }
+  if (!game.user.isGM) {
+    message.flags = {
+      [id]: { fieldOrder: { m, revision: b.revision, times: stamp(m), summary: message.content } },
+    }
+    message.content = card('Awaiting GM · field test', result.summary, result.lines)
+  }
+  if (!(await postRoll(roll, message, 'public')))
+    throw Error('Field roll missing. Nothing applied.')
+  if (game.user.isGM) await apply(before, result.book, { [m.pc]: result.patch }, m.participants)
+  else ui.notifications.info('Field roll sent for GM review.')
+}
+async function review(message) {
+  gm()
+  const before = read()
+  const { party, book: b } = before
+  const request = message.getFlag(id, 'fieldOrder')
+  if (
+    !request ||
+    !message.author ||
+    message.blind ||
+    message.whisper.length ||
+    request.revision !== b.revision
+  )
+    throw Error('This field roll has expired.')
+  const { m, times } = request
+  const { mode } = planAttempt(b, party, m)
+  if (
+    !game.actors.get(m.pc)?.testUserPermission(message.author, 'OWNER') ||
+    m.participants.some(
+      (k) => !game.actors.get(k)?.testUserPermission(message.author, 'OBSERVER'),
+    ) ||
+    !same(times, stamp(m)) ||
+    ![1, 2].includes(message.rolls.length) ||
+    message.rolls.some((r) => r.formula !== diceCount(mode) + 'd100')
+  )
+    throw Error('The soldiers or the roll changed.')
+  const result = attempt(
+    b,
+    party,
+    m,
+    values(message.rolls.at(-1)),
+    message.rolls.length === 2 ? values(message.rolls[0]) : undefined,
+  )
+  const content = previewCard(result)
+  if (request.summary !== content) throw Error('The proposed field result changed.')
+  if (!(await confirm('Apply this field result?', content))) return
+  if (!game.actors.get(m.pc)?.testUserPermission(message.author, 'OWNER'))
+    throw Error('Check ownership.')
+  await apply(before, result.book, { [m.pc]: result.patch }, m.participants)
+  await message.update({ content, ['flags.' + id + '.-=fieldOrder']: null })
+}
+async function act(before, order) {
+  const { party, book: b } = before
+  check(before)
+  if (order.kind === 'roll') return roll(before, order.move)
+  if (order.kind === 'luck') {
+    if (!['public', 'ic'].includes(game.settings.get('core', 'messageMode')))
+      throw Error('Select Public in Chat first.')
+    const d = await new foundry.dice.Roll('1d100').evaluate({ allowInteractive: true })
+    const n = values(d)[0]
+    const outcome = ['Critical failure', 'Failure', 'Success', 'Critical success'][grade(n, 50)]
+    return postRoll(
+      d,
+      { content: card('Squad support · Luck 50%', outcome + ' · ' + n, []) },
+      'public',
+    )
+  }
+  gm()
+  if (order.kind === 'intel') {
+    if (intel() !== before.intel || order.text.length > 8000)
+      throw Error('Check the private notes before saving.')
+    return game.settings.set(id, 'intel', order.text)
+  }
+  if (order.kind === 'handover') return handover(before, order.player, order.target)
+  if (order.kind === 'duty') {
+    const k = order.pc
+    check(before, [k])
+    if (before.players.some((p) => p.actor === k))
+      throw Error('Use handover for an assigned soldier.')
+    const duty = b.duty.includes(k) ? b.duty.filter((x) => x !== k) : [...b.duty, k]
+    return store(
+      before,
+      record(b, party[k].name + (duty.includes(k) ? ' · On duty' : ' · Reserve'), { duty }),
+    )
+  }
+  if (order.kind === 'used' && b.carry) {
+    const label = b.carry > 0 ? 'Edge' : 'Snag'
+    if (
+      !(await confirm(
+        'Record ' + label + ' as used?',
+        card('Previous approach', label + ' used on another test', [
+          'The next field test will no longer include it.',
+        ]),
+      ))
+    )
+      return false
+    return store(before, record(b, label + ' used outside the squad window.', { carry: 0 }))
+  }
+  if (order.kind === 'start') return store(before, objective(b, order.name, order.goal))
+  if (order.kind === 'approach') return store(before, approach(b, order.skill, order.how))
+  if (order.kind === 'progress') {
+    const next = progress(b, order.change)
+    if (
+      order.change === 'abandon' &&
+      !(await confirm(
+        'Abandon objective?',
+        card('Squad objective', b.objective.name, [
+          'Keep the attempt history and close this objective.',
+        ]),
+      ))
+    )
+      return false
+    return store(before, next)
+  }
+  if (order.kind === 'note' && order.text.trim() && order.text.length <= 600)
+    return store(before, record(b, order.text.trim()))
+  if (order.kind === 'awards') {
+    const { votes, ids } = order
+    if (
+      !ids.length ||
+      new Set(ids).size !== ids.length ||
+      votes.length !== 3 ||
+      !votes.every((v) => typeof v === 'boolean')
+    )
+      throw Error('Check the questions and recipients.')
+    check(before, ids)
+    for (const k of ids) {
+      const { s, combat } = party[k]
+      if (combat || s.damage === 5 || s.stress === 5 || s.review.length || s.sessionAwards.length)
+        throw Error('Check the current session for ' + party[k].name + '.')
+    }
+    const answers = questions.map((q, i) => q.split(' ·')[0] + ' ' + (votes[i] ? 'yes' : 'no'))
+    const line =
+      'Session · ' + ids.map((k) => party[k].name).join(', ') + ' · ' + answers.join(' · ')
+    if (
+      !(await confirm(
+        'Record the squad decision?',
+        card('End of session', line, ['Players choose their marks on Session.']),
+      ))
+    )
+      return false
+    return apply(
+      before,
+      record(b, line),
+      Object.fromEntries(ids.map((k) => [k, { sessionAwards: votes }])),
+    )
+  }
+  throw Error('Check the squad action.')
+}
+function refresh() {
+  if (windowApp?.rendered && !working) windowApp.render().catch(error)
+}
+async function run(job) {
+  if (working) throw Error('Finish the current squad action first.')
+  working = true
+  try {
+    return await job()
+  } finally {
+    working = false
+    refresh()
+  }
+}
+class Squad extends reactWindow(foundry.applications.api.ApplicationV2) {
+  static DEFAULT_OPTIONS = {
+    id: 'company-squad',
+    classes: ['bc-window'],
+    tag: 'div',
+    position: { width: 855, height: 720 },
+    window: { title: 'Squad and field play', resizable: true, icon: 'fa-solid fa-people-group' },
+  }
+  async _renderHTML() {
+    const before = read()
+    return createElement(SquadSheet, {
+      ...before,
+      run: (o) => run(() => act(before, o)),
+      error,
+      open: async (k) => {
+        const a = game.actors.get(k)
+        if (a?.testUserPermission(game.user, 'OBSERVER')) return a.sheet.render({ force: true })
+        throw Error('Check access to that soldier.')
+      },
+    })
+  }
+}
+export function squadButton(row) {
+  const b = document.createElement('button')
+  b.type = 'button'
+  b.className = 'bc-field-button'
+  b.textContent = 'Squad and field play'
+  b.onclick = async () => {
+    try {
+      if (!windowApp?.rendered) windowApp = new Squad()
+      await windowApp.render({ force: true })
+    } catch (e) {
+      error(e)
+    }
+  }
+  row.append(b)
+}
+export function registerSquad() {
+  game.settings.register(id, 'squad', {
+    scope: 'world',
+    config: false,
+    type: String,
+    default: JSON.stringify(newBook()),
+    onChange: refresh,
+  })
+  game.settings.register(id, 'intel', {
+    scope: 'user',
+    config: false,
+    type: String,
+    default: '',
+    onChange: refresh,
+  })
+  for (const hook of [
+    'updateActor',
+    'createActor',
+    'deleteActor',
+    'updateUser',
+    'createUser',
+    'deleteUser',
+    'updateCombat',
+    'deleteCombat',
+  ])
+    Hooks.on(hook, refresh)
+  Hooks.on('renderChatMessageHTML', (message, html) => {
+    if (!game.user.isGM || !message.getFlag(id, 'fieldOrder')) return
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.textContent = 'Review field result'
+    b.onclick = () => run(() => review(message)).catch(error)
+    html.append(b)
+  })
+}

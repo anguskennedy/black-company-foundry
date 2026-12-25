@@ -1,0 +1,1293 @@
+// Exercise the built package with an installed core's common data classes, without starting a world.
+import { pathToFileURL } from 'node:url'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import assert from 'node:assert/strict'
+const app =
+  process.env.FOUNDRY_APP || '/Applications/Foundry Virtual Tabletop.app/Contents/Resources/app'
+const pkg = 'output/foundry/black-company'
+const json = async (path) => JSON.parse(await readFile(path, 'utf8'))
+const { release } = await json(join(app, 'package.json'))
+assert.equal(release.generation, 14)
+assert.equal(release.build, 371)
+const core = await import(pathToFileURL(join(app, 'common/server.mjs')))
+globalThis.release = { ...release, version: release.generation + '.' + release.build }
+globalThis.getDocumentClass = (name) => core.documents['Base' + name]
+const system = new core.packages.BaseSystem(await json(join(pkg, 'system.json')), { strict: true })
+assert.equal(system.availability, core.CONST.PACKAGE_AVAILABILITY_CODES.VERIFIED)
+assert.equal(system.version, '0.8.0')
+const cover = system.media.find((entry) => entry.type === 'setup')
+const coverPath = cover?.thumbnail || cover?.url
+assert.equal(coverPath, `systems/${system.id}/company-cover.webp`)
+const artwork = await readFile(join(pkg, coverPath.slice(`systems/${system.id}/`.length)))
+assert.equal(artwork.toString('ascii', 8, 12), 'WEBP')
+const hooks = {}
+let Sheet
+let panel
+let ordersPanel
+globalThis.CONFIG = { Actor: { dataModels: {} } }
+const register = (name, cb) => {
+  const prev = hooks[name]
+  hooks[name] = prev
+    ? (...args) => {
+        prev(...args)
+        return cb(...args)
+      }
+    : cb
+}
+foundry.helpers = { Hooks: { once: register, on: register } }
+foundry.applications = {
+  api: {
+    ApplicationV2: class {
+      async close() {
+        this.rendered = false
+      }
+      async render() {
+        this.rendered = true
+        if (this.scene) ordersPanel = this
+        else panel = this
+      }
+    },
+  },
+  sheets: { ActorSheetV2: class {} },
+  apps: {
+    DocumentSheetConfig: {
+      registerSheet(_actor, _id, sheet, options) {
+        if (options.types.includes('soldier')) Sheet = sheet
+      },
+    },
+  },
+}
+let created
+class Combat {
+  static async create(data) {
+    // Creating a started Combat in core 14 runs turn events before previous exists.
+    assert.equal(data.round, 0)
+    const combat = Object.assign(new Combat(), data, {
+      scene: canvas.scene,
+      id: 'battle',
+      combatants: new core.utils.Collection(
+        data.combatants.map((c) => [
+          c.tokenId,
+          { ...c, id: c.tokenId, token: canvas.scene.tokens.get(c.tokenId) },
+        ]),
+      ),
+    })
+    game.combats.set(combat.id, combat)
+    created = combat
+    return combat
+  }
+  getFlag(scope, key) {
+    return this.flags[scope][key]
+  }
+  async update({ combatants, ...changes }, options) {
+    assert.notEqual(hooks.preUpdateCombat(this, changes, options), false)
+    for (const [k, v] of Object.entries(changes)) core.utils.setProperty(this, k, v)
+    for (const { _id, defeated } of combatants ?? []) this.combatants.get(_id).defeated = defeated
+    return this
+  }
+}
+foundry.documents = {
+  ...core.documents,
+  Combat,
+  Actor: class extends core.documents.BaseActor {
+    static async updateDocuments(rows) {
+      const updated = []
+      for (const { _id, ...fields } of rows) {
+        const actor = game.actors.get(_id)
+        const diff = actor.system.updateSource(core.utils.expandObject(fields).system)
+        if (Object.keys(diff).length) updated.push(actor)
+      }
+      return updated
+    }
+  },
+  ChatMessage: { getSpeaker: () => ({}) },
+}
+await import(pathToFileURL(join(pkg, 'company.mjs')))
+const squadSettings = new Map()
+globalThis.CONST = core.CONST
+globalThis.game = {
+  settings: { register: (id, key, config) => squadSettings.set(key, config.default) },
+}
+hooks.init()
+const Enemy = CONFIG.Actor.dataModels.npc
+const npc = new Enemy({}, { strict: true })
+assert.equal(npc.profile, 'watch')
+npc.updateSource({ profile: 'elite', damage: 2, retreated: true })
+const copy = new Enemy(npc.toObject(), { strict: true })
+assert.equal(copy.profile, 'elite')
+assert.equal(copy.retreated, true)
+assert.equal(copy.damage, 2)
+const custom = new Enemy(
+  {
+    customName: 'Hunter',
+    customTraits: ['Guarded', 'Cautious'],
+    customWeapons: [{ name: 'Pole', hit: 2, crit: 4 }],
+  },
+  { strict: true },
+)
+assert.equal(new Enemy(custom.toObject(), { strict: true }).customWeapons[0].name, 'Pole')
+const Soldier = CONFIG.Actor.dataModels.soldier
+const enlistment = await json(join(pkg, 'stitch.json'))
+const blank = new Soldier({}, { strict: true })
+assert.equal(blank.enlistment, null)
+assert.equal(blank.weakenedDays, 0)
+assert.equal(blank.resilientFocus, false)
+const stitch = new Soldier(
+  { enlistment, skills: structuredClone(enlistment.skills), worn: true },
+  { strict: true },
+)
+assert.equal(stitch.skills.melee.rating, 70)
+assert.equal(stitch.enlistment.soldierId, enlistment.soldierId)
+stitch.updateSource({
+  'skills.melee.advancement': true,
+  damage: 2,
+  stress: 1,
+  'conditions.Sick': true,
+  injuries: ['Left arm'],
+})
+const restored = new Soldier(stitch.toObject(), { strict: true })
+assert.equal(restored.skills.melee.advancement, true)
+assert.equal(restored.damage, 2)
+assert.equal(restored.unconscious, false)
+assert.equal(
+  new Soldier({ ...stitch.toObject(), unconscious: true }, { strict: true }).unconscious,
+  true,
+)
+assert.equal(restored.stress, 1)
+assert.equal(restored.conditions.Sick, true)
+assert.deepEqual(restored.injuries, ['Left arm'])
+assert.deepEqual(restored.injuryHistory, [])
+assert.equal(restored.woundCount, 0)
+assert.equal(restored.enlistment.skills.melee.advancement, false)
+assert.deepEqual(restored.spent, [])
+assert.deepEqual(restored.prepared, [])
+assert.equal(restored.focus.id, '')
+const caster = await json(join(pkg, 'flint.json'))
+assert.equal(caster.spells.length, 10)
+assert.equal(caster.nickname, 'Flint')
+const flint = new Soldier(
+  { enlistment: caster, skills: structuredClone(caster.skills) },
+  { strict: true },
+)
+assert.equal(flint.skills.power.rating, 60)
+flint.updateSource({
+  spent: ['blast-fire'],
+  prepared: [{ id: 'blast-fire', details: '20 yd · Wounded', focused: false }],
+  focus: { id: 'sense', details: '50 yd radius' },
+  stress: 1,
+})
+const reloaded = new Soldier(flint.toObject(), { strict: true })
+assert.equal(reloaded.focus.id, 'sense')
+assert.equal(reloaded.prepared[0].details, '20 yd · Wounded')
+assert.deepEqual(reloaded.spent, ['blast-fire'])
+assert.equal(reloaded.enlistment.spells[0].outOfIngredients, false)
+reloaded.updateSource({ spent: [], prepared: [], focus: { id: '', details: '' } })
+assert.deepEqual(reloaded.prepared, [])
+assert.equal(reloaded.focus.id, '')
+// Exercise the production sheet adapter. Only the client UI and transport are
+// stubbed. Private dice must never offer a public decision or update the Actor.
+const sheet = new Sheet()
+sheet.isEditable = true
+const updates = []
+sheet.actor = {
+  system: flint,
+  update: (patch) => {
+    updates.push(patch)
+    return true
+  },
+}
+let visibility = 'blind'
+let sent
+let promptCount = 0
+let failSquadSave = false
+globalThis.game = {
+  settings: {
+    get: (id, key) => (id === 'black-company' ? squadSettings.get(key) : visibility),
+    set: async (id, key, value) => {
+      assert.equal(id, 'black-company')
+      if (failSquadSave) throw Error('Squad save failed')
+      squadSettings.set(key, value)
+    },
+  },
+}
+globalThis.document = { createElement: () => ({ append() {}, outerHTML: '<section></section>' }) }
+foundry.applications.api = {
+  DialogV2: {
+    confirm: () => {
+      promptCount++
+      return true
+    },
+  },
+}
+foundry.dice = {
+  Roll: class {
+    constructor(formula) {
+      assert.equal(formula, '1d100')
+    }
+    evaluate({ allowInteractive }) {
+      assert.equal(allowInteractive, visibility !== 'blind')
+      this.dice = [{ results: [{ result: 73 }] }]
+      return this
+    }
+    toMessage(_data, options) {
+      sent = options.messageMode
+      return true
+    }
+  },
+}
+const request = {
+  action: 'cast',
+  id: 'wind-talent',
+  choices: {
+    mode: 'auto',
+    spend: { range: 1 },
+    time: 0,
+    helpers: 0,
+    ingredient: true,
+    exertion: false,
+    exhaust: false,
+    taglock: false,
+    dark: false,
+    expert: false,
+  },
+}
+for (const mode of ['blind', 'self', 'gm']) {
+  visibility = mode
+  assert.equal(await sheet.magic(request), false)
+  assert.equal(sent, mode)
+  assert.equal(promptCount, 0)
+  assert.equal(updates.length, 0)
+}
+visibility = 'public'
+assert.equal(await sheet.magic(request), true)
+assert.equal(sent, 'public')
+assert.equal(promptCount, 1)
+assert.equal(updates.length, 1)
+assert.deepEqual(updates[0]['system.spent'], ['blast-fire', 'wind-talent'])
+assert.equal(updates[0]['system.stress'], 2)
+assert.equal(updates[0]['system.focus'].id, 'wind-talent')
+foundry.applications.api.DialogV2.confirm = () => {
+  flint.updateSource({ stress: 2 })
+  return true
+}
+await assert.rejects(sheet.magic(request), /changed during the action/)
+assert.equal(updates.length, 1)
+sheet.isEditable = false
+await assert.rejects(sheet.magic(request), /owner/)
+assert.equal(updates.length, 1)
+// Exercise the bundled skirmish through its real tracker and chat hooks. Use
+// core collections and strict data models, stubbing only the client and transport.
+const gm = { isGM: true }
+const player = { isGM: false }
+const hero = new Soldier(
+  { enlistment, skills: structuredClone(enlistment.skills), worn: true },
+  { strict: true },
+)
+const foe = new Enemy({}, { strict: true })
+game.user = gm
+game.actors = new core.utils.Collection([
+  [
+    'hero',
+    {
+      id: 'hero',
+      name: 'Stitch',
+      type: 'soldier',
+      system: hero,
+      isOwner: true,
+      testUserPermission: (user) => user === player,
+    },
+  ],
+  ['foe', { id: 'foe', name: 'Wick', type: 'npc', system: foe }],
+  [
+    'medic',
+    {
+      id: 'medic',
+      name: 'Flint',
+      type: 'soldier',
+      isOwner: true,
+      testUserPermission: (user) => user === player,
+      system: new Soldier(
+        { enlistment: caster, skills: structuredClone(caster.skills) },
+        { strict: true },
+      ),
+    },
+  ],
+])
+game.combats = new core.utils.Collection()
+const tokens = new core.utils.Collection(
+  ['hero', 'foe', 'medic'].map((k, i) => [
+    k,
+    {
+      id: k,
+      actorId: k,
+      actorLink: true,
+      name: k,
+      texture: {},
+      _source: { x: [0, 420, 60][i], y: 0 },
+      getCenterPoint(pos) {
+        return { x: pos.x + 30, y: pos.y + 30 }
+      },
+    },
+  ]),
+)
+globalThis.canvas = {
+  scene: {
+    id: 'ford',
+    name: 'Cinder Ford',
+    tokens,
+    grid: { size: 60, distance: 1 },
+    updateEmbeddedDocuments(type, positions) {
+      assert.equal(type, 'Token')
+      for (const { _id, x, y } of positions) Object.assign(tokens.get(_id)._source, { x, y })
+    },
+  },
+}
+globalThis.ui = {
+  notifications: {
+    info() {},
+    error(message) {
+      throw Error(message)
+    },
+  },
+}
+const element = () => ({
+  get childElementCount() {
+    return this.children.length
+  },
+  children: [],
+  append(child) {
+    this.children.push(child)
+  },
+  textContent: '',
+  get outerHTML() {
+    return this.textContent + this.children.map((e) => e.outerHTML).join(' ')
+  },
+})
+document.createElement = element
+const header = element()
+header.querySelector = () => null
+hooks.renderCombatTracker({}, { querySelector: () => header })
+await header.children[0].children[0].onclick()
+const setup = (await ordersPanel._renderHTML()).props
+const objective = {
+  name: 'Escort the patrol',
+  detail: 'Get everyone home',
+  rule: 'rout',
+  result: '',
+}
+await setup.save({
+  roles: { hero: 'company', medic: 'company', foe: 'opposition' },
+  objective,
+  goal: 4,
+})
+assert.equal(created.round, 1)
+assert.equal(created.combatants.size, 3)
+const board = async () => (await panel._renderHTML()).props
+const hit = {
+  pc: 'hero',
+  foe: 'foe',
+  distance: 7,
+  action: 'weapon-sword',
+  arm: 0,
+  stance: 'ordinary',
+  momentum: 'damage',
+  pressure: false,
+  edge: true,
+  pay: false,
+  adjust: 0,
+}
+let message
+let combatDie = 42
+foundry.dice.Roll = class {
+  constructor(formula) {
+    this.formula = formula
+  }
+  evaluate() {
+    this.dice = [
+      { results: Array.from({ length: parseInt(this.formula) }, () => ({ result: combatDie })) },
+    ]
+    return this
+  }
+  toMessage(data) {
+    message = {
+      ...data,
+      author: game.user,
+      rolls: [this],
+      whisper: [],
+      getFlag(scope, key) {
+        return this.flags?.[scope]?.[key]
+      },
+      update() {},
+    }
+    return message
+  }
+}
+const first = await board()
+assert.equal(first.distances['medic:hero'], 1)
+assert.equal(first.distances['medic:foe'], 6)
+// An animated frame may be anywhere on the way to the persisted location.
+tokens.get('hero').x = 179
+assert.equal((await board()).distances['hero:foe'], 7)
+visibility = 'blind'
+await assert.rejects(first.run(hit), /Select Public/)
+assert.equal(message, undefined)
+visibility = 'public'
+game.user = player
+await (await board()).run(hit)
+assert.equal(foe.damage, 0)
+game.user = gm
+const card = element()
+hooks.renderChatMessageHTML(message, card)
+foundry.applications.api.DialogV2.confirm = () => true
+await card.children[0].children[0].onclick()
+assert.equal(foe.damage, 3)
+assert.equal(created.combatants.get('foe').defeated, true)
+assert.equal((await board()).f.hits, 1)
+await assert.rejects(first.run(hit), /encounter changed/)
+await (await board()).run('undo')
+assert.equal(foe.damage, 0)
+assert.equal(created.combatants.get('foe').defeated, false)
+const whileMoving = await board()
+tokens.get('hero')._source.x = -240
+await assert.rejects(whileMoving.run(hit), /fighting range/)
+assert.equal(foe.damage, 0)
+tokens.get('hero')._source.x = 120
+await whileMoving.run(hit)
+assert.equal(foe.damage, 3)
+assert.equal((await board()).f.attacks.hit, 1)
+await (await board()).run('ranks', { allies: 21, foes: 30 })
+await (await board()).run('losses')
+assert.equal((await board()).f.ranks.wounded.foes, 3)
+await assert.rejects((await board()).run('losses'), /once/)
+await (await board()).run('undo')
+assert.equal((await board()).f.ranks.wounded.foes, 0)
+await (await board()).run('ranks', { allies: 0, foes: 0 })
+await (await board()).run('restart')
+assert.equal(tokens.get('hero')._source.x, 0)
+assert.equal(foe.damage, 0)
+assert.equal((await board()).f.hits, 0)
+assert.equal((await board()).undo, false)
+await (await board()).run('consciousness', 'hero')
+assert.equal(hero.unconscious, true)
+assert.equal(created.combatants.get('hero').defeated, true)
+await (await board()).run('undo')
+assert.equal(hero.unconscious, false)
+assert.equal(created.combatants.get('hero').defeated, false)
+hero.updateSource({ damage: 4, unconscious: true, injuries: ['Head'] })
+await (await board()).run({ ...hit, pc: 'medic', action: 'aid', patient: 'hero', distance: 1 })
+assert.equal(hero.damage, 3)
+assert.equal(hero.unconscious, true)
+assert.match(message.content, /Patient · hero · 1 yd/)
+// Replay a saved encounter from 0.3.0.
+const flags = created.flags['black-company']
+const legacy = JSON.parse(flags.initial)
+delete legacy.actors.hero.unconscious
+delete legacy.actors.hero.injuryHistory
+delete legacy.actors.hero.woundCount
+flags.initial = JSON.stringify(legacy)
+await (await board()).run('restart')
+assert.equal(hero.unconscious, false)
+assert.equal(hero.damage, 0)
+// Drive a genuine sheet hit, a correction, Undo and a pre-0.3.2 Replay.
+game.combat = created
+sheet.isEditable = true
+sheet.actor = game.actors.get('hero')
+sheet.actor.update = (patch) => {
+  hero.updateSource(core.utils.expandObject(patch).system)
+  return true
+}
+for (const damage of [4, 5]) {
+  await sheet.save({ damage })
+  await assert.rejects(sheet.test('weapon-sword', 'normal'), /Dying|Slain/)
+}
+await sheet.save({ damage: 3 })
+await sheet.save({ injuries: ['Head', 'Right arm'] })
+await sheet.save({ damage: 2 })
+assert.deepEqual(hero.injuries, [])
+assert.deepEqual(hero.injuryHistory, ['Head', 'Right arm'])
+assert.equal(hero.unconscious, true)
+assert.equal(hero.woundCount, 0)
+await sheet.save({ unconscious: false, damage: 0 })
+game.user = player
+await sheet.save({}, { severity: 3, piercing: false })
+assert.equal(hero.damage, 2)
+assert.equal(hero.woundCount, 1)
+await assert.rejects((await board()).run(hit), /available action/)
+game.user = gm
+foundry.documents.ChatMessage.create = (data) => {
+  message = {
+    ...data,
+    author: game.user,
+    rolls: data.rolls ?? [],
+    whisper: [],
+    getFlag(scope, key) {
+      return this.flags?.[scope]?.[key]
+    },
+    update() {},
+  }
+  return message
+}
+await (await board()).run({ ...hit, action: 'skip' })
+assert.equal((await board()).f.units.find((u) => u.id === 'hero').seenWounds, 1)
+await (await board()).run('undo')
+await assert.rejects((await board()).run(hit), /available action/)
+await (await board()).run('restart')
+assert.equal(hero.woundCount, 0)
+assert.deepEqual(hero.injuryHistory, [])
+// Fire and Cold use separate supplies. Verify player submission and the GM's recomputation.
+const medic = game.actors.get('medic').system
+const fire = caster.spells.find((sp) => sp.id === 'blast-fire')
+const cold = { ...fire, id: 'blast-cold', name: 'Blast (Cold)', energy: 'Cold' }
+medic.updateSource({ 'enlistment.spells': [...caster.spells, cold], spent: ['blast-fire'] })
+const blast = { ...hit, pc: 'medic', distance: 6, action: 'wound', blastId: 'blast-cold' }
+game.user = player
+await (await board()).run(blast)
+const proposal = message.getFlag('black-company', 'proposal')
+assert.equal(proposal.m.blastId, 'blast-cold')
+assert.match(message.content, /Blast \(Cold\)/)
+assert.deepEqual(medic.spent, ['blast-fire'])
+const approveLatest = async () => {
+  game.user = gm
+  const card = element()
+  hooks.renderChatMessageHTML(message, card)
+  await card.children[0].children[0].onclick()
+}
+await approveLatest()
+assert.deepEqual(medic.spent, ['blast-fire', 'blast-cold'])
+assert.equal(foe.damage, 2)
+await (await board()).run('undo')
+assert.deepEqual(medic.spent, ['blast-fire'])
+assert.equal(foe.damage, 0)
+// Cancel from the sheet while the combat is active, using the same GM review.
+sheet.actor = game.actors.get('medic')
+medic.updateSource({
+  stress: 2,
+  prepared: [{ id: fire.id, details: 'Test', focused: false }],
+  focus: { id: 'resistance', details: 'Test' },
+})
+game.user = player
+await sheet.magic({ action: 'cancel', id: fire.id, choices: request.choices })
+assert.equal(medic.focus.id, 'resistance')
+await approveLatest()
+assert.equal(medic.focus.id, '')
+assert.equal(medic.stress, 0)
+assert.deepEqual(medic.prepared, [])
+assert.equal((await board()).f.units.find((u) => u.id === 'medic').spent, true)
+await assert.rejects(
+  sheet.magic({ action: 'cancel', id: fire.id, choices: request.choices }),
+  /soldier’s action/,
+)
+await (await board()).run('undo')
+assert.equal(medic.stress, 2)
+assert.equal(medic.focus.id, 'resistance')
+assert.equal(medic.prepared[0].id, fire.id)
+await (await board()).run('restart')
+// A sheet spell is a single reviewed board action, including every target.
+// Simulate a GM reload from the actual Actor schema before Undo.
+const magicSheet = async () => (await sheet._renderHTML()).props.arcane
+const actualCast = {
+  action: 'cast',
+  id: 'blast-fire',
+  choices: { ...request.choices, spend: { area: 1 }, target: 'hero', exertion: true },
+}
+game.user = player
+visibility = 'blind'
+await assert.rejects((await magicSheet()).run(actualCast), /Public/)
+visibility = 'public'
+await (await magicSheet()).run(actualCast)
+assert.equal(medic.damage, 0)
+assert.equal(hero.damage, 0)
+assert.equal(message.getFlag('black-company', 'casting').self, 'medic')
+await approveLatest()
+assert.equal(hero.damage, 1)
+assert.equal(medic.damage, 1)
+assert.equal((await board()).f.units.find((u) => u.id === 'medic').spent, true)
+assert.deepEqual(medic.spent, ['blast-fire'])
+await (await board()).run('undo')
+assert.deepEqual(medic.spent, [])
+assert.equal(medic.damage, 0)
+assert.equal(hero.damage, 0)
+const ward = {
+  action: 'cast',
+  id: 'dampening-fire',
+  choices: { ...request.choices, ingredient: false, spend: {}, target: 'foe' },
+}
+await (await magicSheet()).run(ward)
+assert.equal(new Enemy(foe.toObject(), { strict: true }).effects[0].id, 'dampening-fire')
+assert.equal(medic.focus.id, 'dampening-fire')
+await (await board()).run('undo')
+assert.deepEqual(foe.effects, [])
+await (await magicSheet()).run({ ...ward, action: 'prepare' })
+const held = new Soldier(medic.toObject(), { strict: true }).prepared[0]
+assert.equal(JSON.parse(held.formula).target, 'foe')
+assert.equal(held.absorbed, false)
+await (await board()).run('restart')
+// A3. Guilt on a Broken sorcerer uses two dice and saves the Misery aftermath.
+medic.updateSource({ stress: 4, guilt: true })
+combatDie = 82
+await (await magicSheet()).run({ action: 'guilt', id: '', amount: 0, choices: ward.choices })
+assert.equal(medic.stress, 5)
+assert.equal(medic.trauma, 'Misery')
+assert.equal(medic.recovery, 'hour')
+await (await board()).run('undo')
+assert.equal(medic.stress, 4)
+assert.equal(medic.guilt, true)
+combatDie = 42
+await (await board()).run('restart')
+// A19. Replay and Undo restore the actual service record. A legacy encounter
+// can only know the traits that existed before its first post-upgrade edit.
+{
+  const start = flags.initial
+  assert.equal(JSON.parse(start).actors.medic.seasoned, false)
+  const guilt = async () => {
+    combatDie = 99
+    await (await magicSheet()).run({ action: 'guilt', id: '', amount: 0, choices: ward.choices })
+    combatDie = 42
+    assert.equal(medic.stress, 2)
+    assert.equal(medic.serviceFlaws.at(-1).name, 'Tainted')
+  }
+  await guilt()
+  await (await board()).run('undo')
+  assert.equal(medic.seasoned, false)
+  assert.deepEqual(medic.serviceFlaws, [])
+  await guilt()
+  await (await board()).run('restart')
+  assert.equal(medic.stress, 0)
+  assert.equal(medic.seasoned, false)
+  assert.deepEqual(medic.serviceFlaws, [])
+  const old = JSON.parse(start)
+  for (const key of ['seasoned', 'serviceFeats', 'serviceFlaws']) delete old.actors.medic[key]
+  flags.initial = JSON.stringify(old)
+  const existing = [{ name: 'One Eye', id: 'one-eye', choices: [], effect: 'Prior wound' }]
+  medic.updateSource({ seasoned: true, serviceFeats: caster.feats, serviceFlaws: existing })
+  await guilt()
+  await (await board()).run('restart')
+  assert.equal(medic.seasoned, true)
+  assert.deepEqual(medic.serviceFlaws, existing)
+  assert.deepEqual(medic.serviceFeats, caster.feats)
+  flags.initial = start
+  await (await board()).run('restart')
+}
+// A GM's opening roll, a reviewed restraint, and its release share the same undo record.
+{
+  const order = { kind: 'stealth', pc: 'hero', edge: false, pay: false, adjust: 0 }
+  game.user = player
+  await assert.rejects((await board()).run('tactic', order), /GM/)
+  game.user = gm
+  await (await board()).run('tactic', order)
+  assert.equal((await board()).f.opening, 'company')
+  assert.match(message.content, /ambush/)
+  await assert.rejects((await board()).run('tactic', order), /before the first/)
+  await (await board()).run('undo')
+  assert.equal((await board()).f.opening, '')
+  game.user = player
+  await (await board()).run({ ...hit, action: 'restrain' })
+  const held = async () => (await board()).f.units.find((u) => u.id === 'foe').heldBy
+  assert.equal(await held(), undefined)
+  await approveLatest()
+  assert.equal(await held(), 'hero')
+  await (await board()).run('release', 'foe')
+  assert.equal(await held(), undefined)
+  await (await board()).run('undo')
+  assert.equal(await held(), 'hero')
+  await (await board()).run('restart')
+  assert.equal(await held(), undefined)
+  hero.updateSource({
+    armourId: 'full-plate',
+    worn: true,
+    stock: [
+      { id: 'full-plate', name: 'Full plate', lb: 60, quantity: 1 },
+      { id: 'arbalest', name: 'Arbalest', lb: 9, quantity: 1 },
+      { id: 'bolts', name: 'Bolts', lb: 0.1, quantity: 6 },
+    ],
+  })
+  assert.equal(new Soldier(hero.toObject(), { strict: true }).armourId, 'full-plate')
+  await (await board()).run({ ...hit, action: 'weapon-arbalest' })
+  assert.equal(hero.stock.find((i) => i.id === 'bolts').quantity, 5)
+  assert.equal((await board()).f.units.find((u) => u.id === 'hero').loads.arbalest, 3)
+  await (await board()).run('undo')
+  assert.equal(hero.stock.find((i) => i.id === 'bolts').quantity, 6)
+  await (await board()).run('restart')
+  assert.equal(hero.armourId, '')
+  assert.equal(hero.stock.length, 0)
+  foe.updateSource({ retreated: true })
+  await (await board()).run('tactic', { ...order, kind: 'pursue', foe: 'foe' })
+  assert.equal(foe.retreated, false)
+  await (await board()).run('undo')
+  assert.equal(foe.retreated, true)
+  await (await board()).run('restart')
+}
+await (await board()).run('war', { kind: 'configure', training: 0, support: 0, outnumbered: false })
+assert.equal((await board()).f.war.wins, 0)
+await (await board()).run('Victory')
+await (await board()).run('war', { kind: 'roll' })
+assert.equal((await board()).f.war.wins, 1)
+assert.equal(hero.battleEdge, true)
+await (await board()).run('war', { kind: 'final' })
+assert.equal((await board()).f.war.final.won, true)
+await (await board()).run('undo')
+assert.equal((await board()).f.war.final, null)
+await (await board()).run('restart')
+assert.equal((await board()).f.war, null)
+assert.equal(hero.battleEdge, false)
+await (await board()).run('siege', { kind: 'build', name: 'Keep', material: 2, barrier: 3 })
+assert.equal((await board()).f.site.name, 'Keep')
+await (await board()).run('undo')
+assert.equal((await board()).f.site, null)
+// A17. The GM's round action rolls personal capture separately and Undo restores both results.
+{
+  hero.updateSource({
+    damage: 4,
+    seasoned: true,
+    serviceFeats: [{ name: 'Lucky', id: 'lucky', effect: 'Luck Edge', choices: [] }],
+  })
+  await (
+    await board()
+  ).run('war', { kind: 'configure', training: 0, support: 0, outnumbered: false })
+  await (await board()).run('Victory')
+  combatDie = 81
+  await (await board()).run('war', { kind: 'roll', captureRisk: { hero: true } })
+  assert.equal(hero.stress, 1)
+  assert.equal((await board()).f.war.captures[0].escaped, false)
+  await (await board()).run('undo')
+  assert.equal(hero.stress, 0)
+  assert.deepEqual((await board()).f.war.captures, [])
+  await (await board()).run('war', { kind: 'roll', captureRisk: { hero: false } })
+  assert.equal(hero.stress, 0)
+  combatDie = 42
+  await (await board()).run('restart')
+}
+// A14. An impact belongs to the chosen NPC. Undo restores that token's damage.
+{
+  const original = foe.profile
+  foe.updateSource({ profile: 'elephant' })
+  await (await board()).run('siege', { kind: 'build', name: 'Gate', material: 0, barrier: 0 })
+  await (await board()).run('siege', { kind: 'avoid', id: 'foe', size: 2, avoidance: 'hit' })
+  assert.equal(foe.damage, 3)
+  assert.equal(hero.damage, 0)
+  await (await board()).run('undo')
+  assert.equal(foe.damage, 0)
+  foe.updateSource({ profile: original })
+  await (await board()).run('restart')
+}
+// GM review must use the same net Snags and the same die count as the player.
+hero.updateSource({
+  'conditions.Sick': true,
+  'conditions.Exhausted': true,
+  'conditions.Overencumbered': true,
+})
+for (const pc of ['hero', 'medic']) await (await board()).run('ready', pc)
+await assert.rejects((await board()).run('finish'), /remaining attacks/)
+game.user = player
+await (await board()).run({ ...hit, action: 'defend', pay: true })
+assert.equal(message.rolls[0].formula, '1d100')
+assert.equal(hero.stress, 0)
+await approveLatest()
+assert.equal(hero.stress, 1)
+await (await board()).run('undo')
+assert.equal(hero.stress, 0)
+flags.skirmish.guards = 0
+await (await board()).run('finish')
+assert.equal((await board()).f.units.find((u) => u.id === 'foe').spent, true)
+await (await board()).run('undo')
+assert.equal((await board()).f.units.find((u) => u.id === 'foe').spent, false)
+await (await board()).run('restart')
+// The built system debits the live actor once per shot and resets it on Undo and Replay.
+const bolt = { ...hit, pc: 'medic', distance: 6, action: 'weapon-crossbow' }
+const bolts = () => medic.stock.find((i) => i.id === 'bolts')?.quantity ?? 20
+// A4 and A15. Exercise the bundled inventory patch, sheet save, round and Undo.
+{
+  const keen = { id: 'keenness', source: 'medic', duration: '1 round', seconds: 5, amount: 1 }
+  medic.updateSource({ effects: [{ ...keen, item: 'bolts' }] })
+  await (await board()).run(bolt)
+  assert.equal(bolts(), 19)
+  assert.deepEqual(medic.effects, [])
+  await (await board()).run('undo')
+  assert.equal(bolts(), 20)
+  assert.equal(medic.effects[0].item, 'bolts')
+  sheet.actor.update = (patch) => {
+    medic.updateSource(core.utils.expandObject(patch).system)
+    return true
+  }
+  combatDie = 82
+  await sheet.test('weapon-crossbow', 'normal')
+  combatDie = 42
+  assert.equal(bolts(), 19)
+  assert.deepEqual(medic.effects, [])
+  await (await board()).run('restart')
+  medic.updateSource({
+    effects: [{ ...keen, item: 'spear-2h' }],
+    stock: [{ id: 'spear', name: 'Spear', quantity: 1, lb: 6 }],
+  })
+  for (const u of flags.skirmish.units) u.spent = true
+  await (await board()).run('round')
+  assert.equal(medic.stock[0].quantity, 0)
+  assert.deepEqual(medic.effects, [])
+  await (await board()).run('undo')
+  assert.equal(medic.stock[0].quantity, 1)
+  assert.equal(medic.effects[0].item, 'spear-2h')
+  await (await board()).run('restart')
+}
+await (await board()).run(bolt)
+assert.equal(bolts(), 19)
+assert.equal(
+  new Soldier(medic.toObject(), { strict: true }).stock.find((i) => i.id === 'bolts').quantity,
+  19,
+)
+await (await board()).run('undo')
+assert.equal(bolts(), 20)
+await (await board()).run(bolt)
+await (await board()).run('restart')
+assert.equal(bolts(), 20)
+// The same system must run with no samples, different token/actor IDs,
+// a civilian, a reinforcement and two tokens sharing a single base NPC.
+const squad = new core.utils.Collection()
+const scout = new Soldier(
+  {
+    enlistment: {
+      ...enlistment,
+      nickname: 'Ash',
+      feats: [{ id: 'stubborn', name: 'Stubborn', effect: 'Retry', choices: [] }],
+    },
+    skills: structuredClone(enlistment.skills),
+  },
+  { strict: true },
+)
+game.actors.set('ash', { ...game.actors.get('hero'), id: 'ash', name: 'Ash', system: scout })
+const sentry = new Enemy({ profile: 'guard' }, { strict: true })
+game.actors.set('guard', { id: 'guard', name: 'Guard', type: 'npc', system: sentry })
+for (const [number, k] of ['first', 'left', 'right', 'bystander', 'reserve'].entries()) {
+  const a = game.actors.get(k === 'first' ? 'ash' : 'guard')
+  squad.set(k, {
+    ...tokens.get('hero'),
+    name: a.name,
+    actorId: a.id,
+    actor: a,
+    id: k,
+    disposition: k === 'first' ? 1 : -1,
+    _source: { x: number * 60, y: 0 },
+  })
+}
+canvas.scene = {
+  ...canvas.scene,
+  id: 'mine',
+  name: 'Mine',
+  tokens: squad,
+  updateEmbeddedDocuments(type, rows) {
+    for (const row of rows) {
+      const token = squad.get(row._id)
+      if (row.actorLink === false) {
+        const local = new Enemy(token.actor.system.toObject(), { strict: true })
+        token.actor = {
+          ...token.actor,
+          system: local,
+          update: async (patch) => {
+            local.updateSource(core.utils.expandObject(patch).system)
+            return true
+          },
+        }
+        token.actorLink = false
+      }
+      if ('x' in row) Object.assign(token._source, { x: row.x, y: row.y })
+    }
+  },
+}
+const mine = element()
+mine.querySelector = () => null
+hooks.renderCombatTracker({}, { querySelector: () => mine })
+await mine.children[0].children[0].onclick()
+const form = (await ordersPanel._renderHTML()).props
+const options = {
+  roles: {
+    first: 'company',
+    left: 'opposition',
+    right: 'opposition',
+    bystander: 'exclude',
+    reserve: 'neutral',
+  },
+  objective: { name: 'Rescue the miners', detail: 'Find the key', rule: 'progress', result: '' },
+  goal: 3,
+}
+await assert.rejects(form.save(options), /independent/)
+assert.equal(squad.get('left').actorLink, true)
+await form.save({ ...options, unlink: true })
+game.combat = created
+assert.equal(created.combatants.size, 4)
+assert.equal((await board()).distances['first:right'], 2)
+assert.equal((await board()).r.names.right, 'Guard · 2')
+assert.equal(squad.get('bystander').actorLink, true)
+const stab = { ...hit, pc: 'first', foe: 'right', distance: 2 }
+const rolls = [92, 24]
+foundry.dice.Roll = class {
+  constructor(formula) {
+    this.formula = formula
+  }
+  evaluate() {
+    this.dice = [{ results: [{ result: rolls.shift() }] }]
+    return this
+  }
+}
+game.user = player
+await (await board()).run(stab)
+assert.equal(message.rolls.length, 2)
+assert.equal(message.getFlag('black-company', 'proposal').m.foe, 'right')
+assert.match(message.content, /Stubborn/)
+assert.equal(scout.stress, 0)
+assert.equal(squad.get('right').actor.system.damage, 0)
+await approveLatest()
+assert.equal(scout.stress, 1)
+assert.equal(squad.get('right').actor.system.damage, 2)
+assert.equal(squad.get('left').actor.system.damage, 0)
+assert.equal(sentry.damage, 0)
+assert.equal(created.combatants.get('right').defeated, true)
+assert.equal(created.combatants.get('left').defeated, false)
+assert.equal((await board()).f.hits, 0)
+await (await board()).run('undo')
+assert.equal(scout.stress, 0)
+assert.equal(squad.get('right').actor.system.damage, 0)
+assert.equal(created.combatants.get('right').defeated, false)
+await (await board()).run('award')
+await (await board()).run('Abandoned')
+assert.equal((await board()).f.objective.result, 'Abandoned')
+await (await board()).run('undo')
+assert.equal((await board()).f.objective.result, '')
+created.createEmbeddedDocuments = async (type, entries) =>
+  entries.map((c) => {
+    assert.equal(type, 'Combatant')
+    const doc = { ...c, id: c.tokenId, token: squad.get(c.tokenId) }
+    created.combatants.set(c.tokenId, doc)
+    return doc
+  })
+squad.set('late', {
+  ...squad.get('left'),
+  id: 'late',
+  name: 'Reinforcement',
+  actor: game.actors.get('guard'),
+  actorLink: true,
+})
+await (await board()).run('goal')
+const change = (await ordersPanel._renderHTML()).props
+await change.save({
+  ...options,
+  roles: { ...options.roles, reserve: 'company', late: 'opposition' },
+  unlink: true,
+})
+assert.equal(created.combatants.size, 5)
+assert.equal((await board()).f.hits, 1)
+assert.equal((await board()).f.units.find((u) => u.id === 'late').side, 'opposition')
+await (await board()).run('momentum', 'opposition')
+assert.equal((await board()).f.otherMomentum, true)
+assert.equal((await board()).f.momentum, false)
+await (await board()).run('momentum', 'company')
+assert.equal((await board()).f.momentum, true)
+await (await board()).run('restart')
+assert.equal((await board()).f.otherMomentum, false)
+assert.equal((await board()).f.momentum, false)
+assert.equal((await board()).f.alliedGuards, -1)
+assert.equal((await board()).f.objective.name, 'Rescue the miners')
+assert.equal((await board()).f.units.find((u) => u.id === 'late').side, 'reserve')
+assert.equal((await board()).f.units.find((u) => u.id === 'reserve').side, 'neutral')
+assert.equal((await board()).f.hits, 0)
+// Campaign actions run outside the second encounter. The medic rolls for a
+// different owner. Private treatment stays manual, public treatment needs the GM.
+sheet.actor = game.actors.get('hero')
+const remote = game.actors.get('medic')
+remote.isOwner = false
+remote.testUserPermission = (_user, level) => level === 'OBSERVER'
+medic.updateSource({ damage: 4, infection: true, stress: 1 })
+const session = async () => (await sheet._renderHTML()).props.campaign
+const treatment = {
+  type: 'field',
+  roller: 'hero',
+  move: { kind: 'aid', target: 'medic', participants: ['hero'], adjust: 0, context: [] },
+}
+const queue = []
+foundry.dice.Roll = class {
+  constructor(formula) {
+    this.formula = formula
+  }
+  evaluate() {
+    const nums = queue.shift()
+    assert.ok(nums, this.formula)
+    this.dice = [{ results: nums.map((result) => ({ result })) }]
+    return this
+  }
+  toMessage(data) {
+    return foundry.documents.ChatMessage.create({ ...data, rolls: [this] })
+  }
+}
+game.user = player
+visibility = 'blind'
+queue.push([24])
+await (await session()).run(treatment)
+assert.equal(medic.damage, 4)
+assert.match(message.content, /Private roll/)
+visibility = 'public'
+queue.push([24])
+await (await session()).run(treatment)
+assert.equal(medic.treated, false)
+assert.match(message.content, /Pending GM review/)
+await approveLatest()
+assert.equal(medic.treated, true)
+assert.equal(medic.scarPending, true)
+assert.equal(medic.damage, 3)
+assert.equal(medic.stress, 0)
+assert.equal(medic.infection, false)
+queue.push([18])
+await (await session()).run({ ...treatment, move: { ...treatment.move, kind: 'surgery' } })
+assert.equal(medic.scarPending, false)
+queue.push([98])
+await (
+  await session()
+).run({
+  type: 'field',
+  roller: 'hero',
+  move: {
+    kind: 'group',
+    participants: ['hero', 'medic'],
+    skill: 'lore',
+    second: '',
+    context: [],
+    adjust: 0,
+  },
+})
+assert.equal(hero.skills.lore.advancement, true)
+assert.equal(medic.skills.lore.advancement, false)
+queue.push([99], [4, 3], [10])
+await (await session()).run({ type: 'review', bonus: ['melee', '', ''] })
+assert.equal(hero.review.length, 2)
+assert.equal(hero.skills.lore.rating, 30)
+const review = new Soldier(hero.toObject(), { strict: true })
+assert.equal(review.review[0].gain, 7)
+assert.equal(review.review[1].gain, 0)
+await (await session()).run({ type: 'accept' })
+assert.equal(hero.skills.lore.rating, 37)
+assert.equal(hero.skills.lore.advancement, false)
+assert.equal(hero.sessions, 1)
+assert.equal(hero.enlistment.skills.lore.rating, 30)
+assert.deepEqual(hero.review, [])
+await (
+  await session()
+).run({ type: 'milestone', choice: { kind: 'Feat', value: 'Lucky', replace: -1, detail: '' } })
+assert.equal(new Soldier(hero.toObject(), { strict: true }).serviceFeats[1].name, 'Lucky')
+assert.equal(hero.enlistment.feats.length, 1)
+hero.updateSource({ stress: 4 })
+queue.push([99, 15])
+await (
+  await session()
+).run({
+  type: 'field',
+  roller: 'hero',
+  move: { kind: 'trauma', trauma: 'Terror', context: [], adjust: 0 },
+})
+assert.equal(hero.recovery, 'hour')
+assert.equal(hero.stress, 5)
+assert.equal(hero.panic, true)
+assert.deepEqual(queue, [])
+// A11. Strict documents retain the calendar and prohibit manual increases on the sheet.
+hero.updateSource({
+  seasoned: true,
+  serviceFlaws: [{ name: 'Weakened', id: 'weakened', effect: 'Weak', choices: [] }],
+  weakenedDays: 29,
+})
+assert.equal(new Soldier(hero.toObject(), { strict: true }).weakenedDays, 29)
+await assert.rejects(
+  sheet.save({ 'skills.strength.rating': hero.skills.strength.rating + 1 }),
+  /Weakened/,
+)
+{
+  // The squad record is independent of scenes, tokens and the current Combat.
+  game.combat = null
+  game.combats.clear()
+  game.user = gm
+  gm.id = 'gm'
+  const original = game.actors.get('hero')
+  Object.assign(player, {
+    id: 'player',
+    name: 'Player',
+    character: original,
+    async update({ character }) {
+      this.character = game.actors.get(character) ?? null
+      return this
+    },
+  })
+  game.users = new core.utils.Collection([
+    [gm.id, gm],
+    [player.id, player],
+  ])
+  game.actors = new core.utils.Collection([
+    ['hero', original],
+    ['medic', remote],
+    ['foe', game.actors.get('foe')],
+  ])
+  for (const actor of [original, remote]) {
+    actor.system.updateSource(
+      new Soldier(
+        {
+          enlistment: actor === original ? enlistment : caster,
+          skills: structuredClone(actor === original ? enlistment.skills : caster.skills),
+        },
+        { strict: true },
+      ).toObject(),
+    )
+    actor.ownership = { default: 0, player: actor === original ? 3 : 2 }
+    actor.testUserPermission = (user, level) =>
+      user.isGM || actor.ownership[user.id] >= core.CONST.DOCUMENT_OWNERSHIP_LEVELS[level]
+    actor.update = async (data) => {
+      const system = core.utils.expandObject(data).system
+      if (system) {
+        actor.system.updateSource(system)
+        return actor
+      }
+      if (Object.hasOwn(data, 'ownership.-=player')) delete actor.ownership.player
+      else actor.ownership.player = data['ownership.player']
+      actor.isOwner = actor.ownership.player === 3
+      return actor
+    }
+  }
+  const directoryHeader = element()
+  directoryHeader.querySelector = () => null
+  hooks.renderActorDirectory({}, { querySelector: () => directoryHeader })
+  await directoryHeader.children[0].children
+    .find((b) => b.textContent === 'Squad and field play')
+    .onclick()
+  const squad = async () => (await panel._renderHTML()).props
+  const order = async (o) => (await squad()).run(o)
+  assert.deepEqual(Object.keys((await squad()).party), ['hero', 'medic'])
+  const swap = { kind: 'handover', player: 'player', target: 'medic' }
+  foundry.applications.api.DialogV2.confirm = () => false
+  assert.equal(await order(swap), false)
+  assert.equal(player.character, original)
+  foundry.applications.api.DialogV2.confirm = () => true
+  failSquadSave = true
+  await assert.rejects(order(swap), /save failed/)
+  assert.equal(remote.ownership.player, 2)
+  assert.equal(player.character, original)
+  failSquadSave = false
+  await order(swap)
+  assert.equal(player.character, remote)
+  assert.equal(remote.ownership.player, 3)
+  assert.equal(original.ownership.player, 3)
+  await order({ ...swap, target: 'hero' })
+  assert.equal(remote.ownership.player, 2)
+  assert.deepEqual((await squad()).book.grants, [])
+  await order(swap)
+  await player.update({ character: 'hero' })
+  await order({ ...swap, target: '' })
+  assert.equal(remote.ownership.player, 2)
+  assert.equal(original.ownership.player, 3)
+  delete remote.ownership.player
+  await order(swap)
+  await order({ ...swap, target: '' })
+  assert.equal(player.character, null)
+  assert.equal(remote.ownership.player, undefined)
+  await order({ ...swap, target: 'hero' })
+  remote.ownership.player = 2
+  const oldView = await squad()
+  await order({ kind: 'duty', pc: 'medic' })
+  assert.deepEqual((await squad()).book.duty, ['medic'])
+  await assert.rejects(oldView.run({ kind: 'note', text: 'stale' }), /changed/)
+  await order({ kind: 'intel', text: 'The guide is lying.' })
+  await order({ kind: 'note', text: 'The guide offers a shortcut.' })
+  assert.equal((await squad()).intel, 'The guide is lying.')
+  assert.doesNotMatch(JSON.stringify((await squad()).book), /lying/)
+  await order({ kind: 'start', name: 'Find a way around', goal: 2 })
+  await order({ kind: 'approach', skill: 'lore', how: 'best' })
+  game.user = player
+  assert.equal((await squad()).intel, '')
+  await assert.rejects(order({ kind: 'duty', pc: 'medic' }), /Only the GM/)
+  const fieldMove = {
+    pc: 'hero',
+    participants: ['hero'],
+    skill: 'lore',
+    hazard: '',
+    edge: true,
+    armour: false,
+    pay: false,
+    adjust: 0,
+  }
+  const rollOrder = { kind: 'roll', move: fieldMove }
+  await assert.rejects(
+    order({ ...rollOrder, move: { ...fieldMove, participants: ['medic'], pc: 'medic' } }),
+    /control/,
+  )
+  visibility = 'blind'
+  await assert.rejects(order(rollOrder), /Public/)
+  visibility = 'public'
+  queue.push([20])
+  await order(rollOrder)
+  assert.equal((await squad()).book.objective.progress, 0)
+  assert.match(message.content, /Awaiting GM/)
+  game.user = gm
+  const fieldCard = element()
+  hooks.renderChatMessageHTML(message, fieldCard)
+  const approve = fieldCard.children.at(-1)
+  assert.equal(approve.textContent, 'Review field result')
+  await approve.onclick()
+  assert.equal((await squad()).book.objective.progress, 1)
+  assert.equal((await squad()).book.carry, 1)
+  await assert.rejects(approve.onclick(), /expired/)
+  queue.push([83, 86])
+  await order({ kind: 'roll', move: { ...fieldMove, hazard: 'fall10', skill: 'strength' } })
+  assert.equal(hero.damage, 2)
+  assert.equal(hero.infection, true)
+  assert.equal(hero.skills.strength.advancement, true)
+  assert.equal((await squad()).book.carry, 0)
+  assert.equal((await squad()).book.objective.progress, 1)
+  queue.push([50])
+  await order({ kind: 'luck' })
+  assert.match(message.content, /Success/)
+  const decision = { kind: 'awards', votes: [true, false, true], ids: ['hero', 'medic'] }
+  failSquadSave = true
+  await assert.rejects(order(decision), /save failed/)
+  assert.deepEqual(hero.sessionAwards, [])
+  assert.deepEqual(medic.sessionAwards, [])
+  failSquadSave = false
+  await order(decision)
+  assert.deepEqual(hero.sessionAwards, decision.votes)
+  assert.deepEqual(medic.sessionAwards, decision.votes)
+  await assert.rejects(order(decision), /current session/)
+  await assert.rejects(
+    (await session()).run({ type: 'review', bonus: ['', 'lore', ''] }),
+    /unanimous/,
+  )
+  await assert.rejects((await session()).run({ type: 'finishEmpty' }), /marked skills/)
+  queue.push([23], [23])
+  await (await session()).run({ type: 'review', bonus: ['lore', '', ''] })
+  assert.equal(hero.review.length, 2)
+  await (await session()).run({ type: 'accept' })
+  assert.deepEqual(hero.sessionAwards, [])
+  assert.deepEqual(medic.sessionAwards, decision.votes)
+  await order({ kind: 'awards', votes: [false, false, false], ids: ['hero'] })
+  await (await session()).run({ type: 'finishEmpty' })
+  assert.deepEqual(hero.sessionAwards, [])
+  assert.equal(hero.sessions, 2)
+  await order({ kind: 'approach', how: 'best', skill: 'lore' })
+  queue.push([14])
+  await order(rollOrder)
+  await order({ kind: 'progress', change: 'complete' })
+  assert.equal((await squad()).book.carry, 1)
+  await order({ kind: 'used' })
+  assert.equal((await squad()).book.carry, 0)
+  await assert.rejects(order({ kind: 'used' }), /Check/)
+  assert.deepEqual(queue, [])
+}
+const source = await readFile(join(pkg, 'company.mjs'), 'utf8')
+for (const term of [
+  'privateIdentity',
+  'black-company.backup',
+  'Private-only reminder',
+  'Kenna',
+  '/Users/',
+]) {
+  assert(
+    !source.includes(term) && !JSON.stringify([enlistment, caster]).includes(term),
+    'Unwanted content found in package',
+  )
+}
+console.log(
+  'Foundry',
+  globalThis.release.version,
+  'verified actors, visibility, player approval, treatment, trauma, group tests, advancement, supplies, equipment, ambush, restraint, pursuit, battles, sieges, spell approval, preparation, undo, replay, squad handover, objectives, hazards, shared awards and wider losses.',
+)

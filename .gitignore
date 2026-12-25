@@ -1,0 +1,41 @@
+# Generated files, local settings and private game data
+node_modules/
+dist/
+tmp/
+output/
+private/
+test-results/
+playwright-report/
+.env*
+*.pdf
+*.local
+.DS_Store
+*.zip
+*.log
+*.backup.json
+*.pem
+*.key
+.npmrc
+/.codex/
+/.agents/
+/Data/
+/worlds/
+/backups/
+/exports/
+/Black-Company-Codex.md
+
+# The separate local character creator shares the rules and soldier format.
+# Only the Foundry system and its dependencies belong in this repository.
+/CREATOR.md
+/RULEBOOK-AUDIT.md
+/VERIFICATION.md
+/index.html
+/playwright.config.ts
+/public/art/march.webp
+/scripts/forms.mjs
+/src/*.tsx
+/src/fields.json
+/src/pdf.ts
+/src/style.css
+/tests/pdf.test.ts
+/tests/stitch.spec.ts

@@ -1,0 +1,1143 @@
+import { lostTrauma, traumas } from './campaign'
+import { spells, rituals, focusRituals, spellIssue } from '../src/rules/spells'
+import { able, canRetry, grade, snags, resolveTest, type Live, type Mode } from './play'
+import {
+  strengthLocked,
+  featsOf,
+  flawsOf,
+  spellsOf,
+  addFlaw,
+  relieveStress,
+  count,
+  weaponKey,
+} from './service'
+import {
+  basic,
+  capacities,
+  magicTest,
+  resolveMagic,
+  plan,
+  interrupt,
+  type Choices,
+  type Patch,
+} from './sorcery'
+import {
+  endBoost,
+  exposure,
+  absorb,
+  crumble,
+  effectsOf,
+  enchant,
+  heldFast,
+  seconds,
+  tick,
+  distanceYards,
+  sick,
+  spellReduction,
+  mysticFields,
+  type Effect,
+} from './arcana'
+import { out, type Enemy } from './enemies'
+import {
+  turn,
+  captor,
+  captive,
+  unit,
+  losesAction,
+  skip,
+  spellWound,
+  applyBlast,
+  resolveFalls,
+  type Fight,
+  type Roster,
+  type Result,
+} from './skirmish'
+import { type Draw, report, impact, impacts } from './war'
+import { active, side } from './objectives'
+
+export type Cast = {
+  action:
+    | 'cast'
+    | 'prepare'
+    | 'release'
+    | 'stop'
+    | 'permanent'
+    | 'improve'
+    | 'end'
+    | 'focus'
+    | 'expire'
+    | 'sustain'
+    | 'study'
+    | 'guilt'
+    | 'prophecy'
+    | 'spirit'
+    | 'feed'
+    | 'recover'
+    | 'abjure'
+    | 'veil'
+    | 'sever'
+    | 'field'
+    | 'slots'
+    | 'refill'
+    | 'forfeit'
+    | 'trigger'
+    | 'item'
+    | 'finding'
+    | 'resist'
+  id: string
+  choices: Choices
+  index?: number
+  amount?: number
+  value?: string
+  slots?: string[]
+  risk?: boolean
+  target?: string
+  skill?: string
+}
+export type Field = { f: Fight; r: Roster; distances: Record<string, number>; combat: boolean }
+export type ArcaneView = Field & { self: string; gm: boolean; run: (m: Cast) => Promise<void> }
+type Changes = Result['changes']
+export const gifted = (s: Live) => featsOf(s).some((x) => ['Sorcerer', 'Initiate'].includes(x.name))
+export function learning(s: Live, sp: string, source: string) {
+  const magic = spells.find((x) => x.id === sp)
+  if (!magic) throw Error('Choose a spell.')
+  const why = spellIssue(magic, spellsOf(s))
+  if (why) throw Error(why)
+  if (!gifted(s) || s.severed) throw Error('Requires a sorcerer or initiate.')
+  return {
+    duration: (source === 'Experiment'
+      ? ['1 year', '6 months', '3 months', '1 month', '2 weeks']
+      : ['1 month', '15 days', '7 days', '3 days', '1 day'])[s.magnitude],
+    skill: s.skills.lore.rating <= s.skills.power.rating ? ('lore' as const) : ('power' as const),
+    edge: source === 'Both',
+  }
+}
+export const helperPoints = (n: number) => (n >= 5 ? 3 : n >= 2 ? 2 : n)
+export function assisted(r: Roster, self: string, c: Choices) {
+  const ids = c.assistants ?? []
+  if (!Array.isArray(ids) || new Set(ids).size !== ids.length)
+    throw Error('Choose distinct helpers.')
+  let bonus = 0
+  for (const id of ids) {
+    const s = r.pc[id]
+    if (
+      !s ||
+      id === self ||
+      s.severed ||
+      s.veiled ||
+      s.field === 'dead' ||
+      !gifted(s) ||
+      heldFast(s) ||
+      !able(s) ||
+      s.stress >= 4
+    )
+      throw Error('Choose other able sorcerers who can risk stress.')
+    bonus += s.magnitude
+  }
+  return { ...c, helpers: helperPoints(ids.length), assistanceBonus: bonus }
+}
+export function onField(field: Field, id: string) {
+  return (
+    Object.hasOwn(field.r.names, id) && (!field.combat || side(field.f, field.r, id) !== 'reserve')
+  )
+}
+export function spellArea(
+  field: Field,
+  self: string,
+  reach: string,
+  target: string,
+  c: Choices,
+  base = '',
+) {
+  const { r, distances, combat, f } = field
+  const rad = target.includes('radius') ? distanceYards(target) : 0
+  if (c.structure) {
+    const site = f.site
+    if (
+      !combat ||
+      base !== 'Blast' ||
+      c.target ||
+      !site ||
+      site.destroyed ||
+      c.structure !== site.name
+    )
+      throw Error('Choose a standing siege position for Blast.')
+    const d = c.distance
+    if (typeof d !== 'number' || !Number.isFinite(d) || d < 0)
+      throw Error('Enter the measured distance to the structure.')
+    if (d > distanceYards(reach)) throw Error('Outside spell range.')
+    // The position has no token. Include other victims only by explicit area selection.
+    const ids = rad ? [...new Set(c.targets ?? [])] : []
+    if (ids.some((id) => !onField(field, id)))
+      throw Error('Choose area targets on the field, outside reserve.')
+    return { center: '', d, ids }
+  }
+  const center = ['Self', 'None'].includes(reach) ? self : c.target || self
+  if (!Object.hasOwn(r.names, center)) throw Error('Choose a target.')
+  if (!onField(field, center)) throw Error('A combatant in reserve cannot be a target or centre.')
+  const d = combat ? distances[self + ':' + center] : (c.distance ?? 0)
+  if (!Number.isFinite(d) || d < 0) throw Error('Check distance.')
+  if (!['Self', 'None', 'Touch'].includes(reach) && d > distanceYards(reach))
+    throw Error('Outside spell range.')
+  if (combat && reach === 'Touch' && d > 1.5) throw Error('Move into touching distance.')
+  const ids = rad
+    ? combat
+      ? Object.keys(r.names).filter((k) => onField(field, k) && distances[center + ':' + k] <= rad)
+      : [center, ...(c.targets ?? [])]
+    : [center]
+  if (ids.some((k) => !Object.hasOwn(r.names, k))) throw Error('Unknown area target.')
+  return { center, d, ids: [...new Set(ids)] }
+}
+export function npcBudget(n: Enemy, index: number) {
+  if (!Number.isInteger(index) || index < 0 || index >= 4 + (n.magnitude ?? 0))
+    throw Error('Invalid spell slot.')
+  const ready = index < 2 + (n.magnitude ?? 0)
+  return {
+    ready,
+    points:
+      (ready ? 3 : 6) +
+      2 * (n.magnitude ?? 0) +
+      (n.field === 'enhancing' ? 1 : ['impeding', 'unstable'].includes(n.field ?? '') ? -1 : 0),
+  }
+}
+export function npcPlan(n: Enemy, index: number, c: Choices) {
+  const sp = spells.find((x) => x.id === n.slots?.[index])
+  if (!sp) throw Error('Choose a configured spell.')
+  const base = sp.name.split(' (')[0],
+    { points, ready } = npcBudget(n, index)
+  const fields = capacities(sp, base, rituals.includes(base), n.magnitude)
+  for (const k of ['anchor', 'blend', 'faster']) delete fields[k]
+  let used = 0
+  const effects: Record<string, string> = {}
+  for (const [k, v] of Object.entries(c.spend)) {
+    const opt = fields[k]?.options[v]
+    if (!opt) throw Error('Unknown spell option.')
+    if (v) effects[k] = opt.value
+    used += opt.cost
+  }
+  const reach = effects.range || sp.range,
+    target = effects.area ? effects.area + ' radius' : sp.target,
+    duration = effects.flash ? 'Instant' : effects.duration || sp.duration
+  const details = [reach, target, duration, ...Object.values(effects)].join(' · ')
+  return {
+    sp,
+    base,
+    used,
+    fields,
+    effects,
+    reach,
+    target,
+    duration,
+    details,
+    casting: ready ? '1 action' : '10 minutes',
+    points,
+    ready,
+  }
+}
+
+const actor = (r: Roster, k: string): Live | Enemy => r.pc[k] ?? r.npc[k]
+const key = (r: Roster, k: string) => r.refs?.[k] ?? k
+const focus = (a: Live | Enemy) => ('profile' in a ? a.magicFocus : a.focus.id)
+const patch = (changes: Changes, k: string, values: Patch & Partial<Enemy>) =>
+  Object.assign((changes[k] ??= {}), values)
+const after = (r: Roster, changes: Changes, k: string): Live | Enemy => ({
+  ...actor(r, k),
+  ...changes[k],
+})
+function endFocus(r: Roster, k: string, changes: Changes) {
+  const s = r.pc[k]
+  if (s) patch(changes, k, interrupt(s, changes[k]))
+  else patch(changes, k, { magicFocus: '' })
+}
+function dropEffect(r: Roster, k: string, e: Effect, changes: Changes) {
+  if (e.duration === 'Concentration') {
+    const owner = Object.keys(r.names).find((x) => key(r, x) === e.source)
+    if (owner && focus(actor(r, owner)) === e.id) endFocus(r, owner, changes)
+  }
+  patch(changes, k, {
+    effects: effectsOf(after(r, changes, k)).filter((x) => x.id !== e.id || x.source !== e.source),
+  })
+}
+// Reconcile both ends of links before capturing undo. Preserve effects from off-scene casters.
+export function settle(r: Roster, changes: Changes) {
+  const refs = new Map(Object.keys(r.names).map((k) => [key(r, k), k]))
+  // A real hit or stress ends all targets of a charm, including the caster's focus.
+  for (const [id, p] of Object.entries(changes)) {
+    const target = actor(r, id)
+    if ((p.damage ?? 0) <= target.damage && (!r.pc[id] || (p.stress ?? 0) <= r.pc[id].stress))
+      continue
+    for (const e of effectsOf(target))
+      if (['charm', 'compulsion'].includes(e.id)) {
+        const owner = refs.get(e.source)
+        if (owner && focus(after(r, changes, owner)) === e.id) endFocus(r, owner, changes)
+      }
+  }
+  for (const k of Object.keys(r.names)) {
+    const s = r.pc[k],
+      orig = actor(r, k)
+    const all = effectsOf(after(r, changes, k))
+    const kept = all.filter((e) => {
+      const caster = refs.get(e.source)
+      return e.duration !== 'Concentration' || !caster || focus(after(r, changes, caster)) === e.id
+    })
+    if (kept.length !== all.length) patch(changes, k, { effects: kept })
+    if (r.npc[k] && Number(changes[k]?.damage) > orig.damage) {
+      if (r.npc[k].magicFocus) patch(changes, k, { magicFocus: '' })
+      if (enchant(orig, 'protection'))
+        patch(changes, k, {
+          effects: kept
+            .map((e) => (e.id === 'protection' ? { ...e, amount: e.amount - 1 } : e))
+            .filter((e) => e.id !== 'protection' || e.amount > 0),
+        })
+    }
+    if (!s || !changes[k]) continue
+    const gone = effectsOf(orig).filter(
+      (e) => !kept.some((x) => x.id === e.id && x.source === e.source),
+    )
+    if (gone.length) patch(changes, k, crumble(s, gone, changes[k].stock))
+    absorb(s, changes[k])
+  }
+  return changes
+}
+function spend(f: Fight, r: Roster, k: string) {
+  const u = unit(f, k),
+    t = turn(f, r)
+  if (
+    !active(side(f, r, k)) ||
+    captor(f, r, k) ||
+    captive(f, r, k) ||
+    (t.reacting && t.volley) ||
+    u.follow ||
+    (r.pc[k]
+      ? t.reacting || !t.pcs.includes(k) || losesAction(r.pc[k], u)
+      : !t.reacting || !t.targets.includes(k))
+  )
+    throw Error('Choose an available action on this caster’s turn.')
+  f.opening ||= 'checked'
+  if (f.bonus === k) f.bonus = ''
+  else u.spent = true
+  if (f.pending === k) f.pending = ''
+  u.careful = u.nimble = false
+}
+// p. 58, indexed by 2d10 minus two.
+const taint = [
+  'Deathwish',
+  'Deathwish',
+  'Ailing',
+  'Bloodless',
+  'Nervous',
+  'Driven',
+  'Sour',
+  'Arrogant',
+  'Vindictive',
+  'Cavalier',
+  'Obsessive',
+  'Phobia',
+  'Unhinged',
+  'Hideous',
+  'Shy',
+  'Fearful',
+  'Bad Sight',
+  'Hateful',
+  'Weakened',
+]
+export async function weave(
+  field: Field,
+  k: string,
+  m: Cast,
+  draw: Draw,
+  save: () => Promise<boolean> = async () => false,
+  gm = true,
+  retry: (dice: number[]) => Promise<boolean> = async () => false,
+): Promise<Result> {
+  const { r, combat } = field,
+    f = structuredClone(field.f),
+    s = r.pc[k],
+    n = r.npc[k],
+    a = actor(r, k)
+  if (!a) throw Error('Choose a caster.')
+  if (
+    !Number.isInteger(m.index ?? 0) ||
+    (m.index ?? 0) < 0 ||
+    !Number.isInteger(m.amount ?? 0) ||
+    (m.amount ?? 0) < 0 ||
+    (m.action !== 'expire' && (m.amount ?? 0) > 4)
+  )
+    throw Error('Invalid option.')
+  if (
+    s &&
+    ['cast', 'prepare', 'release', 'permanent', 'improve'].includes(m.action) &&
+    (!gifted(s) || s.severed || s.veiled)
+  )
+    throw Error('Requires an active sorcerer.')
+  if (s && m.action === 'cast' && s.guilt)
+    throw Error('Resolve the pending guilt test before another casting.')
+  const changes: Changes = {},
+    lines: string[] = []
+  const finish = (outcome: string) => {
+    if (combat) resolveFalls(f, r, changes, lines)
+    return {
+      ...report(
+        f,
+        r.names[k] + ' · ' + (spells.find((x) => x.id === m.id)?.name || m.action),
+        outcome,
+        lines,
+        settle(r, changes),
+      ),
+      settled: true,
+    }
+  }
+  const update = (p: Patch & Partial<Enemy>) => patch(changes, k, p)
+  const action = () => {
+    if (combat) {
+      spend(f, r, k)
+      if (effectsOf(a).some((e) => e.boosted)) update(endBoost(a))
+    }
+  }
+  const i = m.index ?? 0,
+    amount = m.amount ?? 0
+  const selected = m.target || k
+  if (!Object.hasOwn(r.names, selected)) throw Error('Choose a participant.')
+  if (['item', 'abjure', 'sever'].includes(m.action) && !onField(field, selected))
+    throw Error('Choose a participant outside reserve.')
+  const onlyGM = () => {
+    if (!gm) throw Error('GM only.')
+  }
+  const downtime = () => {
+    if (combat) throw Error('Requires time outside combat.')
+  }
+  const test = async (
+    who: string,
+    skill: 'lore' | 'power' | 'agility' | 'insight' | 'alertness',
+    extra = 0,
+    cost = '',
+  ) => {
+    const x = { ...r.pc[who], ...changes[who] }
+    const net = extra + Number(x.battleEdge) - snags(x, skill, combat).length
+    const mode: Mode =
+      net < 0
+        ? 'snag'
+        : net >= 3
+          ? 'free'
+          : net > 0 && m.risk && !cost && x.stress < 4
+            ? 'edge'
+            : 'normal'
+    const dice = await draw(mode === 'normal' ? 1 : 2)
+    const v = resolveTest(
+      x,
+      {
+        skill,
+        id: m.action,
+        name: m.action,
+        detail: '',
+        rating: x.skills[skill].rating,
+        ...(cost === 'risk' ? { risk: m.action } : cost ? { take: m.action } : {}),
+      },
+      mode,
+      dice,
+    )
+    patch(changes, who, v.changes)
+    lines.push(
+      r.names[who] +
+        ' · ' +
+        skill +
+        ' ' +
+        dice.join(' / ') +
+        ' vs ' +
+        x.skills[skill].rating +
+        '% · ' +
+        v.outcome,
+    )
+    return v
+  }
+  if (m.action === 'field') {
+    onlyGM()
+    if (
+      !mysticFields.includes(m.value ?? '') ||
+      !Number.isInteger(amount) ||
+      amount < 0 ||
+      amount > 4
+    )
+      throw Error('Choose field and Magnitude.')
+    update({ field: m.value, magnitude: amount })
+    if (m.value === 'dead') {
+      endFocus(r, k, changes)
+      update({ effects: [], ...(s ? { prepared: [] } : {}) })
+    }
+    return finish('Field · ' + m.value + ' · Magnitude ' + amount)
+  }
+  if (m.action === 'veil' || m.action === 'sever') {
+    if (!s || !gifted(s) || a.severed || !able(s) || heldFast(s))
+      throw Error('Requires magical power.')
+    action()
+    endFocus(r, k, changes)
+    if (m.action === 'veil') {
+      update({ veiled: !a.veiled })
+      return finish(a.veiled ? 'Power restored' : 'Power set aside')
+    }
+    onlyGM()
+    if (
+      k === selected ||
+      s.veiled ||
+      !m.value ||
+      s.field === 'dead' ||
+      enchant(s, 'affliction') ||
+      flawsOf(s).some((x) => x.name === 'Mute')
+    )
+      throw Error('Confirm speaking another sorcerer’s true name.')
+    endFocus(r, selected, changes)
+    patch(changes, selected, { severed: true, ...(r.pc[selected] ? { prepared: [] } : {}) })
+    return finish(r.names[selected] + ' · Power severed')
+  }
+  if (m.action === 'stop') {
+    if (!focus(a)) throw Error('No spell to end.')
+    endFocus(r, k, changes)
+    return finish('Concentration ended')
+  }
+  if (m.action === 'end') {
+    const e = effectsOf(a)[i]
+    if (!e || e.id !== m.id) throw Error('Choose a current effect.')
+    if (e.source !== key(r, k)) onlyGM()
+    dropEffect(r, k, e, changes)
+    return finish('Effect ended')
+  }
+  if (m.action === 'focus') {
+    const e = effectsOf(a)[i]
+    if (
+      !s ||
+      !e ||
+      e.source !== key(r, k) ||
+      !e.seconds ||
+      s.focus.id ||
+      !spellsOf(s).some((sp) => sp.id === e.id)
+    )
+      throw Error('Choose your own fixed spell and end other focus first.')
+    update({ focus: { id: e.id, details: e.details } })
+    for (const id of Object.keys(r.names)) {
+      const rows = effectsOf(actor(r, id))
+      if (rows.some((x) => x.source === e.source && x.id === e.id))
+        patch(changes, id, {
+          effects: rows.map((x) =>
+            x.id === e.id && x.source === e.source
+              ? { ...x, duration: 'Concentration', seconds: 0 }
+              : x,
+          ),
+        })
+    }
+    return finish('Concentrating')
+  }
+  if (m.action === 'expire') {
+    if (![5, 60, 3600, 86400].includes(amount)) throw Error('Choose elapsed time.')
+    if (combat) throw Error('Rounds advance on the board.')
+    if (s && s.damage >= 4 && s.anchors.some((x) => !x.permanent)) onlyGM()
+    update(tick(a, amount))
+    return finish('Time passed · ' + amount + ' seconds')
+  }
+  if (m.action === 'sustain') {
+    const e = enchant(a, m.id)
+    if (m.id === 'protection' ? !e : focus(a) !== m.id) throw Error('No active spell.')
+    action()
+    if (m.id === 'protection') {
+      endFocus(r, k, changes)
+      update({ effects: effectsOf(a).map((x) => (x.id === m.id ? { ...x, boosted: true } : x)) })
+    } else if (m.id === 'pain')
+      for (const id of Object.keys(r.names)) {
+        if (combat && enchant(actor(r, id), 'pain')?.source === key(r, k)) skip(f, id)
+      }
+    return finish('Action spent maintaining ' + m.id)
+  }
+  if (n && ['slots', 'refill', 'forfeit'].includes(m.action)) {
+    onlyGM()
+    if (m.action === 'slots') {
+      if (
+        !m.slots ||
+        m.slots.length !== 4 + (n.magnitude ?? 0) ||
+        m.slots.some((id) => id && !spells.some((x) => x.id === id))
+      )
+        throw Error('Choose valid spells.')
+      update({ slots: m.slots })
+    } else if (m.action === 'refill') {
+      downtime()
+      update({ usedSlots: [] })
+    } else {
+      if (!n.slots?.[i] || n.usedSlots?.includes(i)) throw Error('Choose an unused spell.')
+      update({ usedSlots: [...(n.usedSlots ?? []), i] })
+    }
+    return finish(
+      m.action === 'refill'
+        ? 'New day'
+        : m.action === 'slots'
+          ? 'Daily list saved'
+          : 'Spell forfeited for stress',
+    )
+  }
+  if (m.action === 'study') {
+    downtime()
+    if (!['Tutor', 'Grimoire', 'Both', 'Experiment'].includes(m.value ?? ''))
+      throw Error('Choose a study method.')
+    const d = learning(s, m.id, m.value ?? '')
+    const roll = await test(k, d.skill, Number(d.edge), 'pay')
+    if (roll.ok) update({ learned: [...s.learned, m.id] })
+    return finish(d.duration + (roll.ok ? ' · learned' : ' · study again'))
+  }
+  if (m.action === 'guilt') {
+    if (!s || ![0, 1, 2, 3].includes(amount)) throw Error('Choose the scope of the act.')
+    const v = await test(k, traumas.Misery.skill, -amount)
+    update({ guilt: false })
+    if (!v.ok) {
+      if (s.stress === 4) {
+        update(lostTrauma(s, 'Misery', changes[k]))
+        lines.push(
+          'Lost to Misery · ' +
+            traumas.Misery.effect +
+            ' for one hour. Resolve the aftermath under Trauma.',
+        )
+      } else update({ stress: Math.min(4, (changes[k]?.stress ?? s.stress) + 2) })
+      if (v.critical) {
+        const name = flawsOf(s).some((x) => x.name === 'Tainted')
+          ? taint[(await draw(2, 10)).reduce((a, b) => a + b) - 2]
+          : 'Tainted'
+        if (!flawsOf(s).some((x) => x.name === name))
+          update(addFlaw(s, name, name === 'Phobia' ? 'Choose the source with the GM' : ''))
+        lines.push(name + ' · confirm any duplicate or choice with the GM.')
+      }
+    }
+    return finish(v.ok ? 'Guilt resisted' : 'Guilt · 2 stress')
+  }
+  if (m.action === 'prophecy') {
+    onlyGM()
+    if (s?.focus.id !== 'necromancy') throw Error('Requires Necromancy.')
+    const dice = await draw(snags(s, 'power').length ? 2 : 1)
+    const g = Math.min(...dice.map((x) => grade(x, s.skills.power.rating)))
+    lines.push('Secret Power · ' + dice.join(' / ') + ' vs ' + s.skills.power.rating + '%')
+    return finish(g === 3 ? 'True · reveal costs or dangers' : g === 2 ? 'True' : 'False')
+  }
+  if (m.action === 'finding') {
+    if (s?.focus.id !== 'finding') throw Error('Requires Finding.')
+    const skill =
+      m.skill === 'insight' ||
+      (m.skill === 'both' && s.skills.insight.rating < s.skills.alertness.rating)
+        ? 'insight'
+        : 'alertness'
+    const v = await test(k, skill, -amount)
+    return finish(v.ok ? 'Trace found' : 'Nothing discerned')
+  }
+  if (m.action === 'spirit') {
+    onlyGM()
+    if (!s || !['', 'Possession', 'Feeding', 'Attacking'].includes(m.value ?? ''))
+      throw Error('Choose a spirit condition.')
+    update({ spirit: m.value })
+    return finish(m.value || 'Freed')
+  }
+  if (m.action === 'resist') {
+    if (s?.focus.id !== 'psychic-projection') throw Error('Requires Psychic Projection.')
+    const v = await test(
+      k,
+      'power',
+      amount > s.magnitude ? -1 : 0,
+      amount >= s.magnitude + 2 || !m.risk ? 'pay' : 'risk',
+    )
+    update({ spirit: v.ok ? '' : 'Attacking' })
+    return finish(v.ok ? 'Spirit driven off' : 'Spirit attacks again')
+  }
+  if (m.action === 'feed' || m.action === 'recover') {
+    downtime()
+    if (!s || (m.action === 'feed' ? s.spirit !== 'Feeding' : !!s.spirit))
+      throw Error('Check the spirit condition.')
+    const dice = m.action === 'feed' ? await draw(2, 10) : [-1, -1]
+    for (const [j, skill] of (['power', 'strength'] as const).entries()) {
+      const stat = skill === 'power' ? 'drainedPower' : 'drainedStrength',
+        loss = Math.max(-s[stat], dice[j])
+      if (loss < 0 && skill === 'strength' && strengthLocked(s)) {
+        lines.push('Weakened prevents recovering drained Strength.')
+        continue
+      }
+      const rating = s.skills[skill].rating - loss
+      if (rating <= 0) update({ damage: 5 })
+      update({
+        [stat]: Math.min(99, s[stat] + loss),
+        ['skills.' + skill + '.rating']: Math.max(1, Math.min(99, rating)),
+      })
+    }
+    return finish(m.action === 'feed' ? 'One day of feeding' : 'One day of recovery')
+  }
+  if (m.action === 'abjure') {
+    if (s?.focus.id !== 'abjuration' || selected === k)
+      throw Error('Choose another host or spirit.')
+    if (amount > s.magnitude || m.choices.taglock) return finish('Spirit immune')
+    if (m.value === 'spirit') spellWound(f, r, selected, 1, changes, lines, combat)
+    if (amount === s.magnitude && !(await test(k, 'power')).ok) {
+      if (m.value === 'host') spellWound(f, r, selected, 1, changes, lines, combat)
+      if (m.risk && s.stress < 2) update({ stress: s.stress + 1 })
+      else spellWound(f, r, k, 1, changes, lines, combat)
+      endFocus(r, k, changes)
+      return finish('Spirit fought through')
+    }
+    if (m.value === 'host' && r.pc[selected]) patch(changes, selected, { spirit: '' })
+    return finish('Spirit driven away')
+  }
+
+  const anchor = s?.anchors[i]
+  if (
+    anchor &&
+    !anchor.permanent &&
+    !(anchor.days > 0) &&
+    ['permanent', 'improve', 'trigger', 'item'].includes(m.action)
+  )
+    throw Error('The anchor expired.')
+  if (m.action === 'permanent' || m.action === 'improve') {
+    downtime()
+    if (!anchor || anchor.id !== m.id || !able(s) || heldFast(s))
+      throw Error('Choose a current anchor and an able maker.')
+    const anchors = structuredClone(s.anchors)
+    if (m.action === 'permanent') {
+      onlyGM()
+      if (anchor.permanent) throw Error('Already permanent.')
+      const ids = [k, ...(m.choices.assistants ?? [])]
+      if (ids.length > 3 || new Set(ids).size !== ids.length)
+        throw Error('Choose up to two other contributors.')
+      for (const [j, x] of ids.entries()) {
+        const h = r.pc[x],
+          cost = Math.floor(10 / ids.length) + Number(j < 10 % ids.length)
+        if (!h || !gifted(h) || h.severed || h.skills.power.rating <= cost)
+          throw Error('Each contributor needs sufficient Power.')
+        patch(changes, x, { 'skills.power.rating': h.skills.power.rating - cost })
+        lines.push(r.names[x] + ' · −' + cost + ' Power')
+      }
+      anchors[i].permanent = true
+      if (anchors.filter((x) => !x.permanent).length >= 2 * s.magnitude)
+        update({ stress: relieveStress({ ...s, anchors }) })
+    } else {
+      const before = plan(s, m.id, anchor.choices)
+      const choices = { ...anchor.choices, spend: m.choices.spend }
+      const p = plan(s, m.id, choices)
+      if (
+        p.used !== before.used + 1 ||
+        Object.keys(anchor.choices.spend).some(
+          (x) => (choices.spend[x] ?? 0) < anchor.choices.spend[x],
+        ) ||
+        choices.spend.blend ||
+        choices.spend.anchor !== anchor.choices.spend.anchor
+      )
+        throw Error('Add exactly one effect point and retain the anchor duration.')
+      anchors[i].choices = choices
+      anchors[i].later++
+    }
+    update({ anchors })
+    return finish(m.action === 'permanent' ? 'Permanent anchor' : 'Anchor augmented')
+  }
+  if (!['cast', 'prepare', 'release', 'trigger', 'item'].includes(m.action))
+    throw Error('Unknown spell action.')
+  const triggering = m.action === 'item' || m.action === 'trigger',
+    release = m.action === 'release'
+  const held = s?.prepared.find((x) => x.id === m.id)
+  if (triggering && (!anchor || anchor.id !== m.id)) throw Error('Choose a current anchor.')
+  if (release && !held) throw Error('Spell not prepared.')
+  const stored = triggering
+    ? anchor.choices
+    : release && held?.formula
+      ? JSON.parse(held.formula)
+      : basic
+  const c: Choices =
+    triggering || release
+      ? {
+          ...stored,
+          target: m.choices.target,
+          structure: m.choices.structure,
+          targets: m.choices.targets,
+          distance: m.choices.distance,
+          unseen: m.choices.unseen,
+          item: m.choices.item || stored.item,
+          masks: m.choices.masks,
+          counterId: m.choices.counterId || stored.counterId,
+        }
+      : assisted(r, k, m.choices)
+  if (!triggering && !release) {
+    if (
+      typeof c.spend !== 'object' ||
+      !['auto', 'normal', 'edge', 'free', 'pay', 'snag'].includes(c.mode) ||
+      ['ingredient', 'exertion', 'exhaust', 'taglock', 'dark', 'expert'].some(
+        (x) => typeof c[x as keyof Choices] !== 'boolean',
+      )
+    )
+      throw Error('Invalid spell choices.')
+  }
+  const p = s ? plan(s, m.id, c, m.action === 'prepare') : npcPlan(n, i, c)
+  const { sp, base, reach, target, details } = p
+  const duration = base === 'Healing' ? '1 day' : p.duration
+  const v = c.spend
+  const power = p.used
+  const proxy = m.action === 'item' ? selected : k
+  if (combat && ['Charm', 'Compulsion'].includes(base) && !v.anchor)
+    throw Error('Charm and Compulsion have no effect in combat.')
+  if (combat && !release && !triggering && !['1 round', '1 action'].includes(p.casting))
+    throw Error('This takes ' + p.casting + '. Prepare before combat.')
+  const area = spellArea(field, proxy, reach, target, c, base)
+  if (!release && !triggering && c.assistants?.some((id) => !onField(field, id)))
+    throw Error('Choose assistants outside reserve.')
+  if (c.taglock && (!c.tag || !Object.hasOwn(r.names, c.tag)))
+    throw Error('Identify the owner of the taglock.')
+  if (['Dispel', 'Thaumaturgy'].includes(base) && !v.anchor) {
+    const effect = effectsOf(actor(r, area.center)).find((e) => e.id === c.counterId)
+    if (!effect || effect.source === key(r, k)) throw Error('Choose a spell cast by someone else.')
+    if (
+      base === 'Thaumaturgy' &&
+      (!effect.seconds || area.center === k || (s && !spellsOf(s).some((x) => x.id === effect.id)))
+    )
+      throw Error('Alter a known fixed spell on someone else.')
+  }
+  if (base === 'Keenness' && area.center !== k && (!c.item || c.item === 'unarmed'))
+    throw Error('Choose a weapon or ammunition for another soldier.')
+  if (
+    base === 'Keenness' &&
+    s &&
+    c.item &&
+    c.item !== 'unarmed' &&
+    r.pc[area.center] &&
+    !count(r.pc[area.center], c.item)
+  )
+    throw Error('Choose a carried weapon or ammunition.')
+  if (
+    base === 'Scrying' &&
+    v.contact &&
+    !r.pc[area.center]?.enlistment.spells.some((x) => x.id === 'scrying') &&
+    !r.pc[area.center]?.learned.includes('scrying') &&
+    !r.npc[area.center]?.slots?.includes('scrying')
+  )
+    throw Error('Choose another sorcerer who knows Scrying.')
+  if (base === 'Scrying' && v.contact && area.center === k)
+    throw Error('Choose a different observer.')
+  if (base === 'Conjuring' && c.note === 'Observed') throw Error('The object must be unseen.')
+  if (triggering) {
+    onlyGM()
+    if (!anchor.permanent) {
+      const anchors = s.anchors.filter((_, j) => j !== i)
+      update({
+        anchors,
+        ...(s.anchors.filter((x) => !x.permanent).length > 2 * s.magnitude
+          ? { stress: relieveStress({ ...s, anchors }) }
+          : {}),
+      })
+    }
+    if (m.action === 'item') {
+      const user = r.pc[proxy]
+      if (!user || user.stress >= 2 || !able(user))
+        throw Error('Choose a user who can take 1 stress.')
+      if (combat) spend(f, r, proxy)
+      patch(
+        changes,
+        proxy,
+        interrupt(user, { stress: (changes[proxy]?.stress ?? user.stress) + 1 }),
+      )
+    }
+    lines.push(anchor.condition, details)
+    if (duration === 'Concentration') update({ focus: { id: m.id, details } })
+  } else if (s) {
+    action()
+    const req = {
+      id: m.id,
+      choices: c,
+      action: release
+        ? ('release' as const)
+        : m.action === 'prepare'
+          ? ('prepare' as const)
+          : ('cast' as const),
+    }
+    const roll = magicTest(s, req)
+    let dice = roll.test ? await draw(['normal', 'pay'].includes(roll.mode) ? 1 : 2) : []
+    let first: number[] | undefined
+    if (roll.test && canRetry(s, roll.test, roll.mode, dice, c.exertion) && (await retry(dice))) {
+      first = dice
+      dice = await draw(first.length)
+    }
+    let magic = resolveMagic(s, req, dice, false, first)
+    if (magic.offer && (await save())) magic = resolveMagic(s, req, dice, true, first)
+    update(magic.changes)
+    lines.push(...magic.lines)
+    const idx =
+      dice.length === 2 &&
+      (grade(dice[1], s.skills.power.rating) - grade(dice[0], s.skills.power.rating)) *
+        (roll.mode === 'snag' ? -1 : 1) >
+        0
+        ? 1
+        : 0
+    if (!release) {
+      for (const id of c.assistants ?? []) {
+        const fail = !!first || dice[idx] > s.skills.power.rating
+        lines.push(r.names[id] + (fail ? ' · +1 stress' : ' · assisted'))
+        if (fail) patch(changes, id, { stress: r.pc[id].stress + 1 })
+      }
+      if (c.dark) update({ guilt: true })
+    }
+    if (magic.awry || (release && c.unseen && !['Self', 'None', 'Touch'].includes(reach))) {
+      return finish('Awry · GM decides the effect')
+    }
+    if (req.action === 'prepare' && magic.changes.prepared) return finish(magic.outcome)
+    if (v.anchor) {
+      if (s.anchors.filter((x) => !x.permanent).length >= 2 * s.magnitude)
+        update({ stress: Math.min(4, (changes[k].stress ?? s.stress) + 1) })
+      if (changes[k].focus?.id)
+        update({
+          focus: { id: '', details: '' },
+          resilientFocus: false,
+          ...(focusRituals.includes(base)
+            ? { stress: Math.max(1, (changes[k].stress ?? s.stress) - 1) }
+            : {}),
+        })
+      update({
+        anchors: [
+          ...s.anchors,
+          {
+            id: m.id,
+            choices: c,
+            condition: c.trigger!,
+            days: seconds(p.effects.anchor) / 86400,
+            permanent: false,
+            later: 0,
+          },
+        ],
+      })
+      return finish('Anchored · ' + c.trigger)
+    }
+    if (v.blend) {
+      const partner = Object.keys(r.pc).find((x) =>
+        r.pc[x].blends.some((b) => b.id === c.blendWith && b.choices.blendWith === m.id),
+      )
+      if (!partner) {
+        update({
+          blends: [
+            ...s.blends,
+            { id: m.id, choices: c, condition: '', days: 0, permanent: false, later: 0 },
+          ],
+        })
+        if (changes[k].focus?.id) update({ focus: { id: '', details: '' }, resilientFocus: false })
+        return finish('Awaiting ' + c.blendWith + ' · spend 1 point on each spell')
+      }
+      const partnerSpell = r.pc[partner].blends.find((x) => x.id === c.blendWith)!
+      patch(changes, partner, { blends: r.pc[partner].blends.filter((x) => x !== partnerSpell) })
+      lines.push(
+        r.names[partner] +
+          ' · ' +
+          partnerSpell.id +
+          ' · ' +
+          plan(r.pc[partner], partnerSpell.id, partnerSpell.choices).details,
+      )
+      return finish('Blended · GM resolves combined effect')
+    }
+  } else {
+    onlyGM()
+    if (
+      m.action !== 'cast' ||
+      n.veiled ||
+      n.severed ||
+      n.field === 'dead' ||
+      heldFast(n) ||
+      out(n) ||
+      n.usedSlots?.includes(i) ||
+      sp.id !== m.id ||
+      !('points' in p) ||
+      p.used !== p.points
+    )
+      throw Error('Select an unused slot and spend its exact allowance.')
+    if (enchant(n, 'affliction') && sp.components.includes('Words') && !v.words)
+      throw Error('Affliction prevents speech.')
+    action()
+    const usedSlots = [...(n.usedSlots ?? []), i]
+    if (focusRituals.includes(base)) {
+      const j = c.sacrificeSlot ?? -1
+      if (!n.slots?.[j] || usedSlots.includes(j))
+        throw Error('Forfeit another unused spell to pay stress.')
+      usedSlots.push(j)
+    }
+    update({ usedSlots, magicFocus: duration === 'Concentration' ? sp.id : '' })
+    lines.push(p.casting + ' · ' + details)
+    if (c.unseen && !['Self', 'None', 'Touch'].includes(reach)) return finish('Awry · GM decides')
+  }
+  // Recasting a concentration spell at another point ends the previous area.
+  if (duration === 'Concentration' && focus(a) === sp.id) {
+    for (const who of Object.keys(r.names)) {
+      const rows = effectsOf(after(r, changes, who))
+      const keep = rows.filter((e) => e.source !== key(r, k) || e.id !== sp.id)
+      if (keep.length !== rows.length) patch(changes, who, { effects: keep })
+    }
+  }
+  if (base === 'Blast' && area.d > 100) {
+    const [die] = await draw(1)
+    lines.push('Errancy · Luck ' + die)
+    if (die > 50)
+      return finish(
+        'Miss by ' +
+          (area.d / 10).toFixed(1) +
+          ' yd' +
+          (grade(die, 50) === 0 ? ' toward allies' : ''),
+      )
+  }
+  if (c.note) lines.push(c.note.slice(0, 180))
+  if (base === 'Blast' && c.structure && f.site) {
+    const site = f.site
+    const hit = impact(site.material, site.weak, Math.max(0, (v.damage ?? 0) - 4))
+    site.weak = hit.weak
+    site.destroyed = hit.destroyed
+    lines.push(
+      [
+        site.name,
+        area.d + ' yd',
+        impacts[hit.power],
+        hit.destroyed ? 'Destroyed' : hit.weak ? 'Weakened' : 'Standing',
+      ].join(' · '),
+    )
+  }
+  const targets = [
+    'Resistance',
+    'Abjuration',
+    'Sense',
+    'Finding',
+    'Scrying',
+    'Necromancy',
+    'Psychic Projection',
+  ].includes(base)
+    ? [k]
+    : area.ids
+  for (const id of targets) {
+    const a = after(r, changes, id)
+    const label = r.names[id] + ' · '
+    if (base === 'Blast') {
+      applyBlast(f, r, proxy, id, sp.id, c, power, changes, lines, combat)
+      continue
+    }
+    const counters = ['Dispel', 'Thaumaturgy'].includes(base)
+    const reduction = spellReduction(a, power, k === id || counters, c.taglock && c.tag === id)
+    if (reduction === null) {
+      lines.push(label + 'resisted')
+      continue
+    }
+    if (reduction)
+      lines.push(
+        label + 'Resistance removes ' + reduction + ' points · check secondary effects with GM.',
+      )
+    const effective = (x: number) => Math.max(0, (x || 0) - reduction)
+    if (
+      ['Charm', 'Compulsion'].includes(base) &&
+      k !== id &&
+      !c.willing &&
+      ((r.pc[id] && gifted(r.pc[id])) || r.npc[id]?.slots?.length) &&
+      (!c.skin || (a.magnitude ?? 0) >= (s?.magnitude ?? n?.magnitude ?? 0))
+    ) {
+      lines.push(label + 'immune')
+      continue
+    }
+    if (
+      base === 'Healing' &&
+      ('profile' in a ||
+        a.damage >= 3 ||
+        c.note === 'Magnitude wound' ||
+        (a.damage !== 2 && !sick(a)))
+    ) {
+      lines.push(label + 'ineligible for Healing')
+      continue
+    }
+    if (base === 'Affliction' && c.masks?.includes(id)) {
+      lines.push(label + 'masked')
+      continue
+    }
+    if (base === 'Fire Talent' && enchant(a, 'dampening-fire')) {
+      lines.push(label + 'energy dampened')
+      continue
+    }
+    if (base === 'Enervation') {
+      if ('profile' in a) patch(changes, id, a.exhausted ? { sick: true } : { exhausted: true })
+      else patch(changes, id, exposure(a, 'Exhausted', changes[id]))
+      lines.push(label + 'exposure')
+      continue
+    }
+    if (base === 'Fire Talent' && c.note === 'Ignite') {
+      let hit = 2 + effective(v.fire)
+      if (r.pc[id]) {
+        const g = await test(id, 'agility')
+        hit += g.ok ? (g.critical ? -2 : -1) : Number(g.critical)
+      }
+      if (hit) spellWound(f, r, id, hit, changes, lines, combat)
+    }
+    if (base === 'Dispel' || base === 'Thaumaturgy') {
+      const e = effectsOf(a).find((x) => x.id === c.counterId)!
+      if (base === 'Dispel') {
+        if (e.power > effective(v.counter)) lines.push(label + 'Dispel insufficient')
+        else {
+          dropEffect(r, id, e, changes)
+          lines.push(label + e.name + ' dispelled')
+        }
+      } else {
+        const options = 1 + effective(v.options)
+        if (c.alteration === 'dispel') {
+          if (e.power >= options) throw Error('Remove all remaining augmentations first.')
+          dropEffect(r, id, e, changes)
+        } else {
+          const delta =
+            c.alteration === 'add'
+              ? options
+              : c.alteration === 'change'
+                ? 0
+                : -Math.min(options, e.power)
+          patch(changes, id, {
+            effects: effectsOf(a).map((x) =>
+              x === e
+                ? {
+                    ...x,
+                    note: c.note || x.note,
+                    power: x.power + delta,
+                    amount: ['protection', 'keenness'].includes(x.id)
+                      ? Math.max(1, x.amount + delta)
+                      : x.amount,
+                    details: x.details + ' · Thaumaturgy ' + delta,
+                  }
+                : x,
+            ),
+          })
+        }
+        lines.push(label + 'Thaumaturgy · ' + e.name)
+      }
+      continue
+    }
+    if (base === 'Light Talent' && v.flash === 1) {
+      if (combat) skip(f, id)
+      else if (r.pc[id]) patch(changes, id, { panic: true })
+      lines.push(label + 'dazed · lose next action')
+      continue
+    }
+    const blind = base === 'Light Talent' && v.flash > 1 ? v.flash - 1 : 0
+    if (duration === 'Instant' && !blind) {
+      lines.push(label + sp.effects)
+      continue
+    }
+    const amount =
+      base === 'Keenness'
+        ? 1 + effective(v.keen)
+        : base === 'Protection'
+          ? 1 + effective(v.protect)
+          : base === 'Resistance'
+            ? v.counter || 0
+            : blind
+    const e: Effect = {
+      source: key(r, k),
+      caster: r.names[k],
+      name: sp.name,
+      id: sp.id,
+      power: Math.max(0, power - reduction),
+      duration: blind ? blind + ' rounds' : duration,
+      seconds: blind * 5 || seconds(duration),
+      amount,
+      item: base === 'Keenness' ? weaponKey(c.item || 'unarmed') : c.item || '',
+      details,
+      note: c.note || '',
+      muted: !!v.mute,
+      boosted: false,
+    }
+    patch(changes, id, { effects: [...effectsOf(a).filter((x) => x.id !== sp.id), e] })
+    if (base === 'Pain' && combat) skip(f, id)
+    if (['Charm', 'Compulsion'].includes(base)) lines.push('End on any threat of harm or stress.')
+    if (base === 'Compulsion' && c.note === 'Sleep' && r.pc[id])
+      patch(changes, id, interrupt(r.pc[id], { unconscious: true }, true))
+    lines.push(label + sp.name + ' · ' + e.duration)
+  }
+  return finish('Cast · ' + sp.name)
+}

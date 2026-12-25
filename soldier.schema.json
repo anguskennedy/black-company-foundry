@@ -1,0 +1,688 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "string",
+      "const": "black-company.soldier"
+    },
+    "schemaVersion": {
+      "type": "number",
+      "const": 1
+    },
+    "rulesVersion": {
+      "type": "string",
+      "const": "3.1-20261109"
+    },
+    "soldierId": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+    },
+    "exportedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+    },
+    "purpose": {
+      "type": "string",
+      "const": "share"
+    },
+    "codes": {
+      "type": "object",
+      "properties": {
+        "background": {
+          "$ref": "#/$defs/__schema0"
+        },
+        "veteran": {
+          "$ref": "#/$defs/__schema0"
+        },
+        "site": {
+          "$ref": "#/$defs/__schema0"
+        },
+        "highlight": {
+          "$ref": "#/$defs/__schema0"
+        },
+        "assignment": {
+          "$ref": "#/$defs/__schema0"
+        }
+      },
+      "required": [
+        "background",
+        "veteran",
+        "site",
+        "highlight",
+        "assignment"
+      ],
+      "additionalProperties": false
+    },
+    "nickname": {
+      "$ref": "#/$defs/__schema1"
+    },
+    "rank": {
+      "$ref": "#/$defs/__schema2"
+    },
+    "platoon": {
+      "$ref": "#/$defs/__schema2"
+    },
+    "service": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20
+    },
+    "age": {
+      "type": "integer",
+      "minimum": 22,
+      "maximum": 50
+    },
+    "site": {
+      "$ref": "#/$defs/__schema1"
+    },
+    "background": {
+      "$ref": "#/$defs/__schema1"
+    },
+    "veteran": {
+      "$ref": "#/$defs/__schema1"
+    },
+    "highlight": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "outcomes": {
+          "maxItems": 2,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema1"
+          }
+        },
+        "story": {
+          "$ref": "#/$defs/__schema1"
+        }
+      },
+      "required": [
+        "name",
+        "outcomes",
+        "story"
+      ],
+      "additionalProperties": false
+    },
+    "assignment": {
+      "$ref": "#/$defs/__schema1"
+    },
+    "complaint": {
+      "$ref": "#/$defs/__schema1"
+    },
+    "motivation": {
+      "$ref": "#/$defs/__schema1"
+    },
+    "languages": {
+      "minItems": 1,
+      "maxItems": 6,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema1"
+      }
+    },
+    "appearance": {
+      "$ref": "#/$defs/__schema2"
+    },
+    "scars": {
+      "$ref": "#/$defs/__schema2"
+    },
+    "friends": {
+      "$ref": "#/$defs/__schema2"
+    },
+    "enemies": {
+      "$ref": "#/$defs/__schema2"
+    },
+    "publicNotes": {
+      "$ref": "#/$defs/__schema2"
+    },
+    "skills": {
+      "type": "object",
+      "properties": {
+        "agility": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "alertness": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "command": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "craft": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "guile": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "insight": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "lore": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "power": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "stealth": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "strength": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "melee": {
+          "$ref": "#/$defs/__schema3"
+        },
+        "shooting": {
+          "$ref": "#/$defs/__schema3"
+        }
+      },
+      "required": [
+        "agility",
+        "alertness",
+        "command",
+        "craft",
+        "guile",
+        "insight",
+        "lore",
+        "power",
+        "stealth",
+        "strength",
+        "melee",
+        "shooting"
+      ],
+      "additionalProperties": false
+    },
+    "luck": {
+      "type": "number",
+      "const": 50
+    },
+    "feats": {
+      "minItems": 1,
+      "maxItems": 2,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema4"
+      }
+    },
+    "flaws": {
+      "minItems": 1,
+      "maxItems": 2,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema4"
+      }
+    },
+    "items": {
+      "minItems": 1,
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema5"
+      }
+    },
+    "weightLb": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "armour": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "medium"
+            },
+            "name": {
+              "$ref": "#/$defs/__schema1"
+            },
+            "shield": {
+              "type": "boolean"
+            },
+            "equipped": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "name",
+            "shield",
+            "equipped"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "none"
+            },
+            "name": {
+              "type": "string",
+              "const": ""
+            },
+            "shield": {
+              "type": "boolean"
+            },
+            "equipped": {
+              "type": "boolean",
+              "const": false
+            }
+          },
+          "required": [
+            "type",
+            "name",
+            "shield",
+            "equipped"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "weapons": {
+      "minItems": 3,
+      "maxItems": 6,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema8"
+      }
+    },
+    "coins": {
+      "type": "object",
+      "properties": {
+        "cp": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "sp": {
+          "$ref": "#/$defs/__schema7"
+        },
+        "gp": {
+          "$ref": "#/$defs/__schema7"
+        }
+      },
+      "required": [
+        "cp",
+        "sp",
+        "gp"
+      ],
+      "additionalProperties": false
+    },
+    "spells": {
+      "maxItems": 10,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema9"
+      }
+    },
+    "state": {
+      "type": "object",
+      "properties": {
+        "stress": {
+          "type": "string",
+          "const": "No stress"
+        },
+        "damage": {
+          "type": "string",
+          "const": "No damage"
+        },
+        "conditions": {
+          "$ref": "#/$defs/__schema10"
+        },
+        "injuries": {
+          "$ref": "#/$defs/__schema10"
+        },
+        "infection": {
+          "type": "boolean",
+          "const": false
+        },
+        "treated": {
+          "type": "boolean",
+          "const": false
+        },
+        "dyingSuccess": {
+          "type": "number",
+          "const": 0
+        },
+        "dyingFailure": {
+          "type": "number",
+          "const": 0
+        }
+      },
+      "required": [
+        "stress",
+        "damage",
+        "conditions",
+        "injuries",
+        "infection",
+        "treated",
+        "dyingSuccess",
+        "dyingFailure"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "format",
+    "schemaVersion",
+    "rulesVersion",
+    "soldierId",
+    "exportedAt",
+    "purpose",
+    "codes",
+    "nickname",
+    "rank",
+    "platoon",
+    "service",
+    "age",
+    "site",
+    "background",
+    "veteran",
+    "highlight",
+    "assignment",
+    "complaint",
+    "motivation",
+    "languages",
+    "appearance",
+    "scars",
+    "friends",
+    "enemies",
+    "publicNotes",
+    "skills",
+    "luck",
+    "feats",
+    "flaws",
+    "items",
+    "weightLb",
+    "armour",
+    "weapons",
+    "coins",
+    "spells",
+    "state"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "__schema0": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]{1,90}$"
+    },
+    "__schema1": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240
+    },
+    "__schema2": {
+      "type": "string",
+      "maxLength": 3000
+    },
+    "__schema3": {
+      "type": "object",
+      "properties": {
+        "rating": {
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 99
+        },
+        "advancement": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "rating",
+        "advancement"
+      ],
+      "additionalProperties": false
+    },
+    "__schema4": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/__schema0"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "effect": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "choices": {
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema1"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "effect",
+        "choices"
+      ],
+      "additionalProperties": false
+    },
+    "__schema5": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/__schema0"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "quantity": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "weightLb": {
+          "$ref": "#/$defs/__schema7"
+        },
+        "equipped": {
+          "type": "boolean"
+        },
+        "notes": {
+          "$ref": "#/$defs/__schema2"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "quantity",
+        "weightLb",
+        "equipped"
+      ],
+      "additionalProperties": false
+    },
+    "__schema6": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "__schema7": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "__schema8": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/__schema0"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "quantity": {
+          "$ref": "#/$defs/__schema6"
+        },
+        "skill": {
+          "type": "string",
+          "enum": [
+            "agility",
+            "alertness",
+            "command",
+            "craft",
+            "guile",
+            "insight",
+            "lore",
+            "power",
+            "stealth",
+            "strength",
+            "melee",
+            "shooting"
+          ]
+        },
+        "damage": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "critical": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "range": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "ammunition": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/__schema0"
+                },
+                "name": {
+                  "$ref": "#/$defs/__schema1"
+                },
+                "quantity": {
+                  "$ref": "#/$defs/__schema6"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "quantity"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "notes": {
+          "$ref": "#/$defs/__schema2"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "quantity",
+        "skill",
+        "damage",
+        "critical",
+        "range",
+        "ammunition",
+        "notes"
+      ],
+      "additionalProperties": false
+    },
+    "__schema9": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/__schema0"
+        },
+        "name": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "root": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "energy": {
+          "$ref": "#/$defs/__schema2"
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 43,
+          "maximum": 56
+        },
+        "casting": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "range": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "target": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "duration": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "effects": {
+          "$ref": "#/$defs/__schema1"
+        },
+        "components": {
+          "maxItems": 2,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__schema1"
+          }
+        },
+        "augmentations": {
+          "$ref": "#/$defs/__schema7"
+        },
+        "magnitude": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "prepared": {
+          "type": "boolean"
+        },
+        "outOfIngredients": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "root",
+        "energy",
+        "page",
+        "casting",
+        "range",
+        "target",
+        "duration",
+        "effects",
+        "components",
+        "augmentations",
+        "magnitude",
+        "prepared",
+        "outOfIngredients"
+      ],
+      "additionalProperties": false
+    },
+    "__schema10": {
+      "minItems": 0,
+      "maxItems": 0,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/__schema11"
+      }
+    },
+    "__schema11": {
+      "type": "string"
+    }
+  }
+}

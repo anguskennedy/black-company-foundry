@@ -1,0 +1,754 @@
+import { useState } from 'react'
+import { spells, spellIssue, focusRituals } from '../src/rules/spells'
+import { actions } from './play'
+import { spellsOf } from './service'
+import { profileFor } from './enemies'
+import {
+  spellArea,
+  onField,
+  helperPoints,
+  npcPlan,
+  npcBudget,
+  gifted,
+  learning,
+  type Cast,
+  type ArcaneView,
+} from './weave'
+import { basic, type Choices, type Spell } from './sorcery'
+import { effectsOf, mysticFields, magnitudeSense } from './arcana'
+
+const options: Record<string, string[]> = {
+  'Fire Talent': ['Shape or extinguish', 'Ignite'],
+  Charm: ['Calm cooperation', 'Friendly interest', 'Disinterest', 'Distraction'],
+  Compulsion: ['Aversion', 'Command', 'Confusion', 'Fear', 'Sleep'],
+  'Animal Charm': ['Number', 'Direction and health', 'Panic', 'Approach', 'Go', 'Train for a day'],
+  'Earth Talent': ['Move', 'Loosen'],
+  Elements: ['Earth', 'Fire', 'Light', 'Water', 'Wind'],
+  'Water Talent': ['Flow', 'Condense', 'Evaporate', 'Fog'],
+  Illusion: ['Two senses', 'Nullify', 'Isolate', 'Amplify', 'Speech', 'Overwhelming'],
+  Healing: ['Ordinary harm', 'Magnitude wound'],
+  Conjuring: ['Unseen', 'Observed'],
+}
+const names = (v: ArcaneView) =>
+  Object.keys(v.r.names)
+    .filter((k) => onField(v, k))
+    .map((k) => (
+      <option key={k} value={k}>
+        {v.r.names[k]}
+      </option>
+    ))
+const choices = (list: string[]) =>
+  list.map((k) => (
+    <option key={k} value={k}>
+      {k}
+    </option>
+  ))
+type Control = { v: ArcaneView; send: (m: Cast) => void; disabled: boolean }
+type TargetProps = {
+  v: ArcaneView
+  p: { reach: string; target: string; base: string; sp: Spell }
+  c: Choices
+  change: (x: Partial<Choices>) => void
+  disabled: boolean
+}
+export function Targeting({ v, p, c, change, disabled }: TargetProps) {
+  const { r, self } = v,
+    fixed = ['Self', 'None'].includes(p.reach),
+    target = fixed ? self : c.target || self,
+    site = v.combat && p.base === 'Blast' && !v.f.site?.destroyed ? v.f.site : null,
+    structure = !!c.structure
+  let area,
+    warning = ''
+  try {
+    area = spellArea(v, self, p.reach, p.target, c, p.base)
+  } catch (e) {
+    warning = (e as Error).message
+  }
+  const ids = Object.keys(r.names).filter((k) => onField(v, k)),
+    pc = r.pc[target],
+    npc = r.npc[target]
+  const list = options[p.base]
+  const multi = (key: 'targets' | 'assistants' | 'masks', keys: string[]) =>
+    keys.map((k) => {
+      const current = c[key] ?? [],
+        checked = current.includes(k)
+      return (
+        <label className="bc-check" key={k}>
+          <input
+            type="checkbox"
+            disabled={disabled}
+            checked={checked}
+            onChange={() => {
+              const next = checked ? current.filter((x) => x !== k) : [...current, k]
+              change({
+                [key]: next,
+                ...(key === 'assistants'
+                  ? {
+                      helpers: helperPoints(next.length),
+                      assistanceBonus: next.reduce((n, id) => n + r.pc[id].magnitude, 0),
+                    }
+                  : {}),
+              })
+            }}
+          />
+          {r.names[k]}
+        </label>
+      )
+    })
+  const help = Object.keys(r.pc).filter((k) => k !== self && onField(v, k) && gifted(r.pc[k]))
+  const gear = pc
+    ? [
+        ...new Map(
+          actions(pc).attacks.map((a) => [
+            a.weapon!.ammunition?.id ?? a.weapon!.id,
+            a.weapon!.ammunition?.name ?? a.name,
+          ]),
+        ).entries(),
+      ]
+    : npc
+      ? profileFor(npc).weapons.map((w) => [w.name, w.name])
+      : []
+  return (
+    <div className="bc-arcana">
+      <div className="bc-line">
+        {!fixed && (
+          <label>
+            Target or centre
+            <select
+              value={structure ? '@site' : target}
+              onChange={(e) => {
+                const position = e.target.value === '@site'
+                change({
+                  target: position ? '' : e.target.value,
+                  structure: position ? site?.name : undefined,
+                  ...(position || structure ? { distance: undefined, targets: [] } : {}),
+                  item: '',
+                  counterId: '',
+                })
+              }}
+            >
+              {!structure && !onField(v, target) && (
+                <option disabled value={target}>
+                  Choose a target
+                </option>
+              )}
+              {names(v)}
+              {site && <option value="@site">Structure · {site.name}</option>}
+            </select>
+          </label>
+        )}
+        {(!v.combat || structure) && !fixed && p.reach !== 'Touch' && (
+          <label>
+            {structure ? 'Distance to structure · yd' : 'Distance · yd'}
+            <input
+              type="number"
+              min={0}
+              value={c.distance ?? (structure ? '' : 0)}
+              onChange={(e) =>
+                change({ distance: e.target.value === '' ? undefined : +e.target.value })
+              }
+            />
+          </label>
+        )}
+        {list && (
+          <label>
+            Intent
+            <select value={c.note || list[0]} onChange={(e) => change({ note: e.target.value })}>
+              {choices(list)}
+            </select>
+          </label>
+        )}
+        {p.base === 'Keenness' && (
+          <label>
+            Weapon
+            <select value={c.item || 'unarmed'} onChange={(e) => change({ item: e.target.value })}>
+              <option value="unarmed">Unarmed</option>
+              {gear
+                .filter(([x]) => x !== 'unarmed')
+                .map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+            </select>
+          </label>
+        )}
+      </div>
+      {!structure && target === self && p.base === 'Blast' && (
+        <small role="alert">
+          Blast is centred on the caster. Select another target to direct it away.
+        </small>
+      )}
+      {warning ? (
+        <small role="alert">{warning}</small>
+      ) : (
+        <small>
+          {v.combat ? (structure ? 'Entered' : 'Measured') + ' · ' + area?.d + ' yd · ' : ''}
+          Affected ·{' '}
+          {[c.structure, ...(area?.ids ?? []).map((k) => r.names[k])].filter(Boolean).join(', ')}
+        </small>
+      )}
+      {(!v.combat || structure) && p.target.includes('radius') && (
+        <div className="bc-line">
+          Also in area{' '}
+          {multi(
+            'targets',
+            ids.filter((k) => structure || k !== target),
+          )}
+        </div>
+      )}
+      {p.base === 'Affliction' && (
+        <div className="bc-line">Protected by mask {multi('masks', area?.ids ?? [])}</div>
+      )}
+      {['Dispel', 'Thaumaturgy'].includes(p.base) && (
+        <div className="bc-line">
+          <label>
+            Active spell
+            <select
+              value={c.counterId || ''}
+              onChange={(e) => change({ counterId: e.target.value })}
+            >
+              <option value="">Choose…</option>
+              {effectsOf(pc ?? npc).map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.name} · {e.power}
+                </option>
+              ))}
+            </select>
+          </label>
+          {p.base === 'Thaumaturgy' && (
+            <label>
+              Alteration
+              <select
+                value={c.alteration || 'remove'}
+                onChange={(e) => change({ alteration: e.target.value })}
+              >
+                {choices(['remove', 'add', 'change', 'dispel'])}
+              </select>
+            </label>
+          )}
+        </div>
+      )}
+      {['Charm', 'Compulsion'].includes(p.base) && (
+        <>
+          <small>Ends on danger. No effect in combat. Confirm sleepiness for Sleep.</small>
+          <label className="bc-check">
+            <input
+              type="checkbox"
+              checked={!!c.willing}
+              onChange={() => change({ willing: !c.willing })}
+            />
+            Willing sorcerer
+          </label>
+        </>
+      )}
+      {c.taglock && (
+        <label>
+          Taglock owner
+          <select value={c.tag || ''} onChange={(e) => change({ tag: e.target.value })}>
+            <option value="">Choose…</option>
+            {names(v)}
+          </select>
+        </label>
+      )}
+      {!!c.spend.anchor && (
+        <label>
+          Object or place · trigger
+          <input
+            type="text"
+            value={c.trigger || ''}
+            placeholder="Confirm contact and describe the condition"
+            onChange={(e) => change({ trigger: e.target.value })}
+          />
+        </label>
+      )}
+      {!!c.spend.blend && (
+        <label>
+          Paired spell
+          <select value={c.blendWith || ''} onChange={(e) => change({ blendWith: e.target.value })}>
+            <option value="">Choose…</option>
+            {spells
+              .filter((x) => x.id !== p.sp.id)
+              .map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
+      {!list && (
+        <input
+          type="text"
+          aria-label="Spell intent"
+          value={c.note || ''}
+          placeholder="Describe the effect or question"
+          onChange={(e) => change({ note: e.target.value })}
+        />
+      )}
+      {help.length > 0 && r.pc[self] && (
+        <details>
+          <summary>Assistants · +{c.helpers + (c.assistanceBonus ?? 0)}</summary>
+          <div className="bc-line">{multi('assistants', help)}</div>
+          <small>Each risks 1 stress on the control test.</small>
+        </details>
+      )}
+    </div>
+  )
+}
+
+export function Arcana({ v, send, disabled }: Control) {
+  const { r, self, gm, combat } = v,
+    s = r.pc[self],
+    a = s ?? r.npc[self]
+  const [level, setLevel] = useState(a.magnitude ?? 0),
+    [field, setField] = useState(a.field ?? 'ordinary')
+  const [pick, setPick] = useState(''),
+    [method, methodSet] = useState('Tutor'),
+    [risk, setRisk] = useState(false)
+  const [power, powerSet] = useState(0),
+    [target, choose] = useState(self),
+    [study, select] = useState('both')
+  const [confirm, confirmSet] = useState(false)
+  const learned = s ? spellsOf(s) : [],
+    available = spells.filter((x) => !spellIssue(x, learned))
+  const id = available.find((x) => x.id === pick)?.id || available[0]?.id
+  const act = (action: Cast['action'], extra: Partial<Cast> = {}) =>
+    send({ action, id: s?.focus.id || '', choices: basic, risk, target, ...extra })
+  const testRisk = (
+    <label className="bc-check">
+      <input type="checkbox" checked={risk} onChange={() => setRisk(!risk)} />
+      Risk stress when eligible
+    </label>
+  )
+  const powerChoice = (
+    <label>
+      Spirit Magnitude
+      <select value={power} onChange={(e) => powerSet(+e.target.value)}>
+        {choices(['0', '1', '2', '3', '4'])}
+      </select>
+    </label>
+  )
+  const victim = (
+    <label>
+      Subject
+      <select value={target} onChange={(e) => choose(e.target.value)}>
+        {names(v)}
+      </select>
+    </label>
+  )
+  return (
+    <fieldset disabled={disabled} className="bc-arcana">
+      {!!r.npc[self]?.magicFocus && (
+        <button type="button" onClick={() => act('stop')}>
+          End {r.npc[self].magicFocus}
+        </button>
+      )}
+      {s?.battleEdge && <b>Company victory · Edge on next test</b>}
+      {effectsOf(a).map((e, index) => (
+        <section key={e.id} className="bc-held">
+          <b>
+            {e.name} · {e.caster} · {e.power} aug.
+          </b>
+          <small>
+            {e.details} {e.note} {e.amount ? ' · ' + e.amount + ' steps' : ''}
+          </small>
+          <div className="bc-line">
+            <span>
+              {e.seconds
+                ? e.seconds >= 3600
+                  ? +(e.seconds / 3600).toFixed(2) + ' hr'
+                  : e.seconds + ' sec'
+                : e.duration}
+            </span>
+            {(gm || e.source === (r.refs?.[self] ?? self)) && (
+              <button type="button" onClick={() => act('end', { index, id: e.id })}>
+                End effect
+              </button>
+            )}
+            {s && !!e.seconds && e.source === (r.refs?.[self] ?? self) && !s.focus.id && (
+              <button type="button" onClick={() => act('focus', { index, id: e.id })}>
+                Convert to focus
+              </button>
+            )}
+            {e.id === 'protection' && (
+              <button type="button" onClick={() => act('sustain', { id: e.id })}>
+                Focus · +1 until next action
+              </button>
+            )}
+          </div>
+        </section>
+      ))}
+      {!combat &&
+        (effectsOf(a).some((x) => x.seconds) || s?.anchors.some((x) => !x.permanent)) &&
+        (gm || !s || s.damage < 4 || !s.anchors.some((x) => !x.permanent)) && (
+          <div className="bc-line">
+            Elapsed{s?.anchors.some((x) => !x.permanent) ? ' · effects and anchors ' : ' '}
+            {['1 round', '1 minute', '1 hour', '1 day'].map((x, i) => (
+              <button
+                key={x}
+                type="button"
+                onClick={() => act('expire', { amount: [5, 60, 3600, 86400][i] })}
+              >
+                {x}
+              </button>
+            ))}
+          </div>
+        )}
+      {s?.focus.id && (
+        <div className="bc-line">
+          <button type="button" onClick={() => act('sustain')}>
+            Maintain {s.focus.id} · 1 action
+          </button>
+          {s.focus.id === 'necromancy' && gm && (
+            <button type="button" onClick={() => act('prophecy')}>
+              Secret answer · GM only
+            </button>
+          )}
+          {s.focus.id === 'finding' && (
+            <>
+              <select value={study} onChange={(e) => select(e.target.value)}>
+                {choices(['both', 'alertness', 'insight'])}
+              </select>
+              <button type="button" onClick={() => act('finding', { skill: study })}>
+                Trace
+              </button>
+              <button type="button" onClick={() => act('finding', { skill: study, amount: 1 })}>
+                Years old · Snag
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {s && gifted(s) && !s.severed && id && (
+        <details>
+          <summary>Study a spell</summary>
+          <div className="bc-line">
+            <label>
+              Eligible spells
+              <select value={id} onChange={(e) => setPick(e.target.value)}>
+                {available.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Source
+              <select value={method} onChange={(e) => methodSet(e.target.value)}>
+                {choices(['Tutor', 'Grimoire', 'Both', 'Experiment'])}
+              </select>
+            </label>
+          </div>
+          <small>
+            Lower of Lore and Power · {learning(s, id, method).skill} · 1 stress. Both sources give
+            an Edge against Snags.
+          </small>
+          <button
+            type="button"
+            disabled={combat || s.stress >= 2}
+            onClick={() => act('study', { id, value: method })}
+          >
+            After {learning(s, id, method).duration} · test to learn
+          </button>
+        </details>
+      )}
+      {gm && s && gifted(s) && v.combat && (
+        <details>
+          <summary>GM · psychic senses</summary>
+          <small>
+            Check barriers, line of sight and subtle signs. Psychic senses cannot aim an attack.
+            Projection reaches ten times further by day and a hundred times further at night.
+          </small>
+          {Object.keys(r.names)
+            .filter((k) => k !== self)
+            .map((k) => {
+              const x = r.pc[k] ?? r.npc[k],
+                d = v.distances[self + ':' + k]
+              const wizard =
+                (r.pc[k] ? gifted(r.pc[k]) : r.npc[k].slots?.some(Boolean)) &&
+                !x.veiled &&
+                !x.severed
+              const spells = effectsOf(x).filter((e) => !e.muted)
+              return (
+                <small key={k}>
+                  {r.names[k]} · {d} yd ·{' '}
+                  {wizard
+                    ? 'Magnitude ' +
+                      x.magnitude +
+                      ' within ' +
+                      magnitudeSense(s.magnitude, x.magnitude ?? 0)
+                    : 'Mundane'}{' '}
+                  ·{' '}
+                  {effectsOf(x).some((e) => e.id === 'obscurement')
+                    ? 'Obscured from Sense'
+                    : spells.map((e) => e.name + ' (' + e.power + ')').join(', ') ||
+                      'No visible spells'}
+                </small>
+              )
+            })}
+        </details>
+      )}
+      {s && gifted(s) && (
+        <details open={s.guilt || !!s.spirit || undefined}>
+          <summary>
+            Power, guilt & spirits {s.guilt ? ' · guilt due' : ''} {s.spirit}
+          </summary>
+          <small>
+            Psychic range against Magnitudes 0–IV ·{' '}
+            {[0, 1, 2, 3, 4].map((n) => magnitudeSense(s.magnitude, n)).join(' / ')}. Resilience{' '}
+            {s.resilience} of {s.magnitude} marked.
+          </small>
+          {testRisk}
+          <div className="bc-line">
+            <button type="button" disabled={a.severed} onClick={() => act('veil')}>
+              {a.severed ? 'Severed' : a.veiled ? 'Regain power' : 'Set aside power'}
+            </button>
+            <small>Guilt · Power against Misery</small>
+            {[0, 1, 2, 3].map((amount) => (
+              <button type="button" key={amount} onClick={() => act('guilt', { amount })}>
+                Guilt {amount ? '−' + amount : ''}
+              </button>
+            ))}
+          </div>
+          <div className="bc-line">
+            {victim}
+            {powerChoice}
+            {s.focus.id === 'abjuration' &&
+              ['spirit', 'host'].map((value) => (
+                <button
+                  type="button"
+                  key={value}
+                  onClick={() => act('abjure', { amount: power, value })}
+                >
+                  Abjure · {value}
+                </button>
+              ))}
+            {s.focus.id === 'psychic-projection' && (
+              <button type="button" onClick={() => act('resist', { amount: power })}>
+                Resist spirit
+              </button>
+            )}
+          </div>
+          {gm && (
+            <div className="bc-line">
+              {['Attacking', 'Feeding', 'Possession', ''].map((value) => (
+                <button type="button" key={value} onClick={() => act('spirit', { value })}>
+                  {value || 'Freed'}
+                </button>
+              ))}
+            </div>
+          )}
+          {s.spirit === 'Feeding' && (
+            <button type="button" onClick={() => act('feed')}>
+              One day · drain 2d10
+            </button>
+          )}
+          {!s.spirit && !!(s.drainedPower + s.drainedStrength) && (
+            <button type="button" onClick={() => act('recover')}>
+              One day · recover ratings
+            </button>
+          )}
+          {gm && (
+            <>
+              <label className="bc-check">
+                <input type="checkbox" checked={confirm} onChange={() => confirmSet(!confirm)} />
+                True name spoken · permanent loss of magic
+              </label>
+              <button
+                type="button"
+                disabled={!confirm || self === target}
+                onClick={() => act('sever', { value: 'confirmed' })}
+              >
+                Sever {r.names[target]}’s power
+              </button>
+            </>
+          )}
+        </details>
+      )}
+      {gm && (
+        <details>
+          <summary>
+            GM · {a.field} field · Magnitude {a.magnitude}
+          </summary>
+          <div className="bc-line">
+            <label>
+              Field
+              <select value={field} onChange={(e) => setField(e.target.value)}>
+                {choices(mysticFields)}
+              </select>
+            </label>
+            <label>
+              Magnitude
+              <select value={level} onChange={(e) => setLevel(+e.target.value)}>
+                {choices(['0', '1', '2', '3', '4'])}
+              </select>
+            </label>
+            <button type="button" onClick={() => act('field', { amount: level, value: field })}>
+              Apply
+            </button>
+          </div>
+          <small>
+            A dead field ends spells and preparations. In an unstable field the GM assigns the two
+            bonus effects on an odd control roll.
+          </small>
+        </details>
+      )}
+    </fieldset>
+  )
+}
+export function NPCMagic({
+  v,
+  disabled,
+  error,
+}: {
+  v: ArcaneView
+  disabled: boolean
+  error: (e: unknown) => void
+}) {
+  const n = v.r.npc[v.self],
+    [busy, setBusy] = useState(false),
+    [list, edit] = useState(n.slots ?? []),
+    [slot, setSlot] = useState(0),
+    [c, set] = useState(basic)
+  const slots = Array.from({ length: 4 + (n.magnitude ?? 0) }, (_, i) => list[i] || '')
+  const send = async (m: Cast) => {
+    if (busy) return
+    setBusy(true)
+    try {
+      await v.run(m)
+      set(basic)
+    } catch (e) {
+      error(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const spell = n.slots?.[slot]
+  const p = spell && slot < slots.length ? npcPlan(n, slot, c) : null
+  return (
+    <>
+      <Arcana v={v} send={send} disabled={disabled || busy} />
+      {v.gm && (
+        <details className="bc-arcana">
+          <summary>NPC sorcery · {n.usedSlots?.length || 0} used</summary>
+          <fieldset className="bc-arcana" disabled={disabled || busy}>
+            {slots.map((id, i) => (
+              <div className="bc-line" key={i}>
+                <label>
+                  {npcBudget(n, i).ready ? 'Ready' : 'Strenuous'} · {npcBudget(n, i).points} points
+                  <select
+                    value={id}
+                    onChange={(e) => edit(slots.map((x, j) => (j === i ? e.target.value : x)))}
+                  >
+                    <option value="">Empty</option>
+                    {spells.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  disabled={!n.slots?.[i] || n.usedSlots?.includes(i)}
+                  onClick={() => {
+                    setSlot(i)
+                    set(basic)
+                  }}
+                >
+                  Plan
+                </button>
+                <button
+                  type="button"
+                  disabled={!n.slots?.[i] || n.usedSlots?.includes(i)}
+                  onClick={() => send({ action: 'forfeit', index: i, choices: basic, id })}
+                >
+                  Forfeit
+                </button>
+              </div>
+            ))}
+            <div className="bc-line">
+              <button
+                type="button"
+                onClick={() => {
+                  set(basic)
+                  send({ action: 'slots', id: '', choices: basic, slots })
+                }}
+              >
+                Save daily spells
+              </button>
+              <button
+                type="button"
+                disabled={v.combat}
+                onClick={() => send({ action: 'refill', id: '', choices: basic })}
+              >
+                New day
+              </button>
+            </div>
+            {p && (
+              <>
+                <h3>
+                  {p.sp.name} · {p.used} / {p.points} · {p.casting}
+                </h3>
+                <Targeting
+                  v={v}
+                  p={p}
+                  c={c}
+                  change={(x) => set({ ...c, ...x })}
+                  disabled={disabled}
+                />
+                {Object.entries(p.fields).map(([key, x]) => (
+                  <label key={key}>
+                    {x.label}
+                    <select
+                      value={c.spend[key] ?? 0}
+                      onChange={(e) => set({ ...c, spend: { ...c.spend, [key]: +e.target.value } })}
+                    >
+                      {x.options.map((opt, i) => (
+                        <option value={i} key={i}>
+                          {opt.value} · {opt.cost}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+                {focusRituals.includes(p.base) && (
+                  <label>
+                    Forfeit for stress
+                    <select
+                      value={c.sacrificeSlot ?? -1}
+                      onChange={(e) => set({ ...c, sacrificeSlot: +e.target.value })}
+                    >
+                      <option value="-1">Choose a slot</option>
+                      {slots.map((x, j) => (
+                        <option
+                          key={j}
+                          value={j}
+                          disabled={!x || j === slot || n.usedSlots?.includes(j)}
+                        >
+                          {x}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <button
+                  type="button"
+                  className="bc-primary"
+                  disabled={
+                    p.used !== p.points || n.usedSlots?.includes(slot) || (v.combat && !p.ready)
+                  }
+                  onClick={() => send({ action: 'cast', id: p.sp.id, choices: c, index: slot })}
+                >
+                  Cast {p.sp.name}
+                </button>
+              </>
+            )}
+          </fieldset>
+        </details>
+      )}
+    </>
+  )
+}

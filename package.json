@@ -1,0 +1,42 @@
+{
+  "name": "company-annals",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:foundry": "tsc --noEmit && node foundry/build.mjs",
+    "test:foundry": "npm run build:foundry && vitest run tests/foundry.test.ts tests/sorcery.test.ts tests/skirmish.test.ts tests/encounters.test.ts tests/campaign.test.ts tests/war-magic.test.ts tests/tactics.test.ts tests/field.test.ts && node foundry/verify-core.mjs",
+    "forms": "node scripts/forms.mjs",
+    "dev": "npm run forms && vite",
+    "build": "node scripts/build.mjs",
+    "build:creator": "npm run forms && tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "schema": "node scripts/schema.mjs"
+  },
+  "dependencies": {
+    "@fontsource/cinzel": "^5.3.1",
+    "@fontsource/eb-garamond": "^5.3.1",
+    "@fontsource/ibm-plex-sans": "^5.3.1",
+    "@fontsource/im-fell-english": "^5.3.1",
+    "@radix-ui/react-dialog": "^1.3.6",
+    "lucide-react": "^1.96.0",
+    "pdf-lib": "^1.17.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "prettier": "^3.10.3",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

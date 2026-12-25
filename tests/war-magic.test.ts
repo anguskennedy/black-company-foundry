@@ -1,0 +1,1035 @@
+import { expect, test } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { shared } from '../src/files'
+import { example } from './fixtures'
+import { spells } from '../src/rules/spells'
+import { newSoldier, actions, incoming, sheetPlan, snags } from '../foundry/play'
+import { arcanaDefaults, tick } from '../foundry/arcana'
+import {
+  start,
+  unit,
+  turn,
+  resolve,
+  advance,
+  move,
+  preview,
+  referee,
+  options,
+  type Roster,
+  type Result,
+} from '../foundry/skirmish'
+import { basic, plan, resolveMagic, type Choices } from '../foundry/sorcery'
+import {
+  war,
+  battle,
+  battleOdds,
+  pressure,
+  casualties,
+  siege,
+  impact,
+  impactPlan,
+  capturePlan,
+  type SiegeOrder,
+  type Draw,
+} from '../foundry/war'
+import { settle, weave, learning, npcPlan, assisted, type Cast, type Field } from '../foundry/weave'
+import { Arcana, NPCMagic, Targeting } from '../foundry/magic-panel'
+import { WarPanel } from '../foundry/war-panel'
+import {
+  nextDay,
+  advancement,
+  recoverLost,
+  consequence,
+  firstAid,
+  fieldPlan,
+  fieldResult,
+  initialField,
+  marked,
+} from '../foundry/campaign'
+import { count, relieveStress } from '../foundry/service'
+const dice =
+  (...rolls: number[][]): Draw =>
+  async (n, faces = 100) => {
+    const row = rolls.shift()
+    if (!row || row.length !== n || row.some((x) => x < 1 || x > faces))
+      throw Error('Expected ' + n + 'd' + faces + ' got ' + row)
+    return row
+  }
+function field(combat = true): Field {
+  const caster = newSoldier(shared(example(true))),
+    friend = newSoldier(shared(example()))
+  caster.enlistment.spells = structuredClone(spells)
+  const r: Roster = {
+    names: { a: 'Caster', b: 'Friend', x: 'Enemy' },
+    pc: { a: caster, b: friend },
+    npc: { x: { profile: 'regular', damage: 0, retreated: false, notes: '', ...arcanaDefaults() } },
+  }
+  const f = start(r)
+  f.objective = { rule: 'attacks', result: '', name: 'Secure the gate', detail: '' }
+  const distances: Record<string, number> = {}
+  for (const [k, x] of Object.entries({ a: 0, b: 3, x: 4 }))
+    for (const [l, y] of Object.entries({ a: 0, b: 3, x: 4 }))
+      distances[k + ':' + l] = Math.abs(x - y)
+  return { f, r, combat, distances }
+}
+const cast = (id: string, c: Partial<Choices> = {}, action: Cast['action'] = 'cast'): Cast => ({
+  action,
+  id,
+  choices: { ...basic, ...c },
+})
+const apply = (v: Field, result: Result) => {
+  v.f = result.fight
+  for (const [id, patch] of Object.entries(result.changes)) {
+    for (const [path, value] of Object.entries(patch)) {
+      const keys = path.split('.'),
+        leaf = keys.pop()!
+      const obj = keys.reduce((x, k) => x[k], (v.r.pc[id] ?? v.r.npc[id]) as any)
+      obj[leaf] = value
+    }
+  }
+}
+const front = { kind: 'assault', id: 'a', dodge: true, risk: false, profile: 'regular' } as const
+test('severe pressure, real defences, win a round, one Edge per soldier and spend it on a test', async () => {
+  const v = field(),
+    r = v.r
+  v.f.war = { ...war(), outnumbered: true, training: 1 }
+  for (const u of v.f.units) u.spent = true
+  expect(() => advance(v.f, r)).toThrow('Company')
+  await expect(battle(v.f, r, { kind: 'roll' }, dice())).rejects.toThrow('attacks')
+  for (const id of ['a', 'b'])
+    for (const left of [1, 0]) {
+      const res = await battle(v.f, r, { ...front, id }, dice([25]))
+      apply(v, res)
+      expect(pressure(v.f, r, id)).toBe(left)
+      expect(v.f.units.length).toBe(3)
+    }
+  apply(v, await battle(v.f, r, { kind: 'roll' }, dice([80, 21])))
+  expect(r.pc.a.battleEdge).toBe(true)
+  expect(v.f.war?.wins).toBe(1)
+  await expect(battle(v.f, r, { kind: 'roll' }, dice())).rejects.toThrow('already')
+  apply(v, advance(v.f, r))
+  const m = { ...move, pc: 'a', foe: 'x', action: 'task', skill: 'lore' }
+  expect(preview(v.f, r, m).mode).toBe('edge')
+  apply(v, resolve(v.f, r, m, [13, 80]))
+  expect(r.pc.a.battleEdge).toBe(false)
+  expect(r.pc.b.battleEdge).toBe(true)
+  expect(pressure(v.f, r, 'a')).toBe(2)
+})
+test('tracked attacks, enemy reply, retreat and capture lead to divergent results and exact casualties', async () => {
+  const v = field(),
+    r = v.r
+  v.f.war = war()
+  apply(
+    v,
+    referee(v.f, r, { actor: 'b', target: 'x', action: 'miss', piercing: false, severity: 1 }),
+  )
+  apply(
+    v,
+    referee(v.f, r, { actor: 'a', target: 'x', action: 'hit', piercing: false, severity: 1 }),
+  )
+  expect(battleOdds(v.f, r)).toMatchObject({ net: 1, hit: 1, miss: 1 })
+  r.pc.b.damage = 4
+  v.f.hits = v.f.goal
+  apply(v, await battle(v.f, r, { kind: 'roll' }, dice([91, 33], [88, 94])))
+  expect(v.f.war?.captures).toEqual([{ id: 'b', escaped: false }])
+  apply(v, await battle(v.f, r, { kind: 'final' }, dice([89, 65], [4])))
+  expect(turn(v.f, r).result).toBe('Victory')
+  expect(v.f.war?.final).toMatchObject({ won: false, rate: 17, reason: 'Enemy reinforcements' })
+  expect(casualties(3).rate).toBe(3)
+  expect(casualties(100).rate).toBe(20)
+  expect(casualties(90).rate).toBe(19)
+  apply(v, await battle(v.f, r, { kind: 'casualty', id: 'x', tough: true }, dice([7])))
+  expect(r.npc.x.damage).toBe(1)
+  await expect(battle(v.f, r, { kind: 'casualty', id: 'x', tough: true }, dice())).rejects.toThrow()
+})
+test('a prepared contribution uses the action and a single stress, replacing Luck with Power', async () => {
+  const v = field(),
+    r = v.r
+  v.f.war = war()
+  r.pc.a.prepared = [{ id: 'sense', details: '', focused: true }]
+  apply(
+    v,
+    await battle(
+      v.f,
+      r,
+      { kind: 'back', id: 'a', spell: 'sense', description: 'Locate the ambush' },
+      dice(),
+    ),
+  )
+  expect(unit(v.f, 'a').spent).toBe(true)
+  expect(r.pc.a).toMatchObject({ stress: 1, prepared: [] })
+  v.f.hits = v.f.goal
+  apply(v, await battle(v.f, r, { kind: 'roll' }, dice([56])))
+  expect(v.f.war?.wins).toBe(1)
+})
+test('barriers, weakened structures, enemy crews and indestructible metal', async () => {
+  const v = field()
+  const m: SiegeOrder = {
+    kind: 'build',
+    id: 'a',
+    name: 'Gate',
+    barrier: 0,
+    material: 1,
+    tool: 2,
+    crew: 'enemy',
+    size: 0,
+    risk: false,
+    engine: 1,
+  }
+  const go = async (kind: SiegeOrder['kind'], ...rolls: number[][]) =>
+    apply(v, await siege(v.f, v.r, { ...m, kind }, dice(...rolls)))
+  await go('build')
+  await go('break')
+  expect(v.f.site?.breached).toBe(true)
+  await go('fire', [11])
+  expect(v.f.site?.broken).toBe(true)
+  await expect(go('fire')).rejects.toThrow()
+  await go('repair')
+  await go('fire', [85])
+  expect(v.f.site?.weak).toBe(true)
+  await go('fire', [82])
+  expect(v.f.site).toMatchObject({ destroyed: true, day: 3 })
+  expect(impact(3, true, 4)).toMatchObject({ destroyed: false, power: 4 })
+  await go('avoid', [95])
+  expect(v.r.pc.a.damage).toBe(5)
+})
+test('mass and duration scales, omitted components, exposure and precise spending across the catalogue', () => {
+  const s = field().r.pc.a
+  for (const [id, key, n, value] of [
+    ['animation', 'mass', 3, '2 lb'],
+    ['earth-talent', 'mass', 6, '3 tons'],
+    ['shaping', 'mass', 3, '50 lb'],
+    ['vitality', 'duration', 3, '1 week'],
+    ['healing', 'area', 2, '2 yd'],
+    ['necromancy', 'future', 3, '6 months'],
+    ['water-talent', 'volume', 3, '30 gallons'],
+  ] as const) {
+    const p = plan(s, id, { ...basic, time: n + Number(id === 'healing'), spend: { [key]: n } })
+    expect(p.effects[key]).toBe(value)
+    expect(p.errors).toEqual([])
+  }
+  for (const sp of spells) expect(plan(s, sp.id).errors).toEqual([])
+  expect(plan(s, 'keenness', { ...basic, time: 2, spend: { keen: 1 } }).used).toBe(2)
+  expect(
+    plan(s, 'light-talent', { ...basic, time: 3, spend: { flash: 2, duration: 1 } }).errors.join(),
+  ).toContain('instant')
+})
+test('allies inside a Blast share its effects. Interrupted and unarmed victims keep no false focus', async () => {
+  const v = field()
+  const q = cast('blast-fire', {
+    target: 'x',
+    ingredient: true,
+    exertion: true,
+    spend: { area: 1 },
+  })
+  const result = await weave(v, 'a', q, dice([35]))
+  apply(v, result)
+  expect(v.r.pc.b.damage).toBe(1)
+  expect(v.r.npc.x.damage).toBe(1)
+  expect(v.r.pc.a.damage).toBe(0)
+  expect(v.r.pc.a.spent).toEqual(['blast-fire'])
+  expect(unit(v.f, 'a').spent).toBe(true)
+  await expect(weave(v, 'a', cast('sense'), dice())).rejects.toThrow('turn')
+})
+test('prepared choice is retained, released once and obeys visibility and range', async () => {
+  const v = field(false)
+  apply(
+    v,
+    await weave(
+      v,
+      'a',
+      cast('blast-fire', { ingredient: true, spend: { damage: 1 } }, 'prepare'),
+      dice([20]),
+    ),
+  )
+  expect(v.r.pc.a.stress).toBe(1)
+  v.combat = true
+  const m = cast('blast-fire', { target: 'x' }, 'release')
+  v.distances['a:x'] = 20
+  await expect(weave(v, 'a', m, dice())).rejects.toThrow('range')
+  v.distances['a:x'] = 4
+  apply(v, await weave(v, 'a', m, dice()))
+  expect(v.r.npc.x.damage).toBe(2)
+  expect(v.r.pc.a).toMatchObject({ stress: 0, prepared: [], spent: ['blast-fire'] })
+})
+test('Hold, Affliction and friendly fire end without erasing an existing condition', async () => {
+  const v = field(),
+    r = v.r
+  apply(v, await weave(v, 'a', cast('hold', { target: 'b' }), dice()))
+  expect(options(v.f, r, 'b', 'x').map((x) => x.key)).toEqual(['held'])
+  const hit = incoming(r.pc.a, 2, true)
+  const changes = settle(r, { a: { ...hit.changes, focus: { id: '', details: '' } } })
+  expect(changes.b.effects).toEqual([])
+  v.combat = false
+  apply(v, await weave(v, 'a', cast('affliction', { target: 'b' }), dice()))
+  expect(snags(r.pc.b, 'craft')).toContain('Affliction')
+  r.pc.b.conditions.Sick = true
+  apply(v, await weave(v, 'a', cast('sense'), dice()))
+  expect(r.pc.b.effects).toEqual([])
+  expect(r.pc.b.conditions.Sick).toBe(true)
+})
+test('Protection stops piercing and erodes on penetration. Keenness changes actual damage and crumbles one weapon', async () => {
+  const v = field(false),
+    s = v.r.pc.a
+  apply(
+    v,
+    await weave(
+      v,
+      'a',
+      cast('protection', { ingredient: true, spend: { protect: 1 } }),
+      dice([17]),
+    ),
+  )
+  expect(incoming(s, 2, true).after).toBe(0)
+  expect(incoming(s, 4, true).changes.effects?.[0].amount).toBe(1)
+  expect(tick(s, 5).effects).toEqual([])
+  apply(v, await weave(v, 'a', cast('keenness', { target: 'b', item: 'sword' }), dice()))
+  const friend = v.r.pc.b
+  expect(count(friend, 'sword')).toBe(1)
+  expect(
+    preview(v.f, v.r, { ...move, pc: 'b', foe: 'x', action: 'weapon-sword' }).inflict(false),
+  ).toBeGreaterThan(3)
+  apply(v, await weave(v, 'b', { ...cast('', {}, 'expire'), amount: 5 }, dice()))
+  expect(count(friend, 'sword')).toBe(0)
+})
+test('Resistance, linked taglocks and Dispel reconcile ritual stress on the right actor', async () => {
+  const v = field(false),
+    s = v.r.pc.a
+  v.r.pc.b = structuredClone(s)
+  apply(v, await weave(v, 'b', cast('resistance'), dice()))
+  apply(v, await weave(v, 'a', cast('blast-fire', { target: 'b' }), dice()))
+  expect(v.r.pc.b.damage).toBe(0)
+  apply(v, await weave(v, 'a', cast('dispel', { target: 'b', counterId: 'resistance' }), dice()))
+  expect(v.r.pc.b).toMatchObject({ effects: [], stress: 0, focus: { id: '' } })
+  apply(v, await weave(v, 'b', cast('resistance', { time: 2, spend: { counter: 2 } }), dice([25])))
+  apply(
+    v,
+    await weave(
+      v,
+      'a',
+      cast('blast-fire', { target: 'b', taglock: true, tag: 'b', spend: { damage: 2 } }),
+      dice([34]),
+    ),
+  )
+  expect(v.r.pc.b.damage).toBe(3)
+})
+test('Healing shortens rest and Vitality gives the Dying test an Edge', async () => {
+  const v = field(false),
+    s = v.r.pc.b
+  s.damage = 2
+  apply(v, await weave(v, 'a', cast('healing', { target: 'b' }), dice()))
+  expect(nextDay(s)).toMatchObject({ restReady: true, effects: [] })
+  apply(v, await weave(v, 'a', cast('vitality'), dice()))
+  v.r.pc.a.damage = 4
+  expect(sheetPlan(v.r.pc.a, actions(v.r.pc.a).specials[0]).plus).toContain('Vitality')
+})
+test('study gates matching energies, applies time, learning costs, resilience and Power advancement', async () => {
+  const v = field(false),
+    s = v.r.pc.a
+  s.enlistment.spells = []
+  expect(() => learning(s, 'dampening-cold', 'Tutor')).toThrow('Blast')
+  s.magnitude = 2
+  expect(learning(s, 'blast-cold', 'Experiment').duration).toBe('3 months')
+  apply(v, await weave(v, 'a', { ...cast('blast-cold', {}, 'study'), value: 'Tutor' }, dice([18])))
+  expect(s).toMatchObject({ learned: ['blast-cold'], resilience: 1, stress: 0 })
+  expect(learning(s, 'dampening-cold', 'Tutor').duration).toBe('7 days')
+  expect(advancement(s, 'power', 17, []).gain).toBe(2)
+})
+test('named help is verified, rolls only once and charges each helper on failure', async () => {
+  const v = field(false),
+    s = v.r.pc.a
+  expect(() => assisted(v.r, 'a', { ...basic, assistants: ['b'] })).toThrow('sorcerers')
+  v.r.pc.b = structuredClone(s)
+  const result = await weave(
+    v,
+    'a',
+    cast('blast-fire', { target: 'x', assistants: ['b'], spend: { damage: 1 } }),
+    dice([87]),
+  )
+  expect(result.changes.b.stress).toBe(1)
+  expect(result.changes.x).toBeUndefined()
+  expect(result.outcome).toContain('Awry')
+})
+test('NPC ready spells and strenuous allowances, daily stress forfeiture, combat restrictions', async () => {
+  const v = field(),
+    n = v.r.npc.x
+  n.slots = ['blast-fire', 'hold', 'resistance', 'vitality']
+  const c = { ...basic, target: 'a', spend: { damage: 3 } }
+  expect(npcPlan(n, 0, c)).toMatchObject({ points: 3, ready: true })
+  for (const k of ['a', 'b']) unit(v.f, k).spent = true
+  await expect(
+    weave(v, 'x', { ...cast('resistance', { spend: { counter: 6 } }), index: 2 }, dice()),
+  ).rejects.toThrow('10 minutes')
+  apply(v, await weave(v, 'x', { ...cast('blast-fire', c), index: 0 }, dice()))
+  expect(v.r.pc.a.damage).toBe(4)
+  expect(n.usedSlots).toEqual([0])
+  v.combat = false
+  await expect(weave(v, 'x', { ...cast('blast-fire', c), index: 0 }, dice())).rejects.toThrow(
+    'unused',
+  )
+  apply(
+    v,
+    await weave(
+      v,
+      'x',
+      { ...cast('resistance', { spend: { counter: 6 }, sacrificeSlot: 1 }), index: 2 },
+      dice(),
+    ),
+  )
+  expect(n.usedSlots).toEqual([0, 2, 1])
+  apply(v, await weave(v, 'x', cast('', {}, 'refill'), dice()))
+  expect(n.usedSlots).toEqual([])
+})
+test('anchoring delays the effect, floors stress and can trigger after the caster dies', async () => {
+  const v = field(false),
+    s = v.r.pc.a
+  apply(
+    v,
+    await weave(
+      v,
+      'a',
+      cast('blast-fire', {
+        target: 'x',
+        ingredient: true,
+        trigger: 'Door opens',
+        spend: { anchor: 1 },
+      }),
+      dice([42]),
+    ),
+  )
+  expect(s.anchors).toHaveLength(1)
+  expect(v.r.npc.x.damage).toBe(0)
+  s.damage = 5
+  apply(v, await weave(v, 'a', cast('blast-fire', { target: 'x' }, 'trigger'), dice()))
+  expect(s.anchors).toHaveLength(0)
+  expect(s.stress).toBe(0)
+  expect(v.r.npc.x.damage).toBe(1)
+})
+test('secret answers, dark acts and psychic projection are separate from spell control', async () => {
+  const v = field(false),
+    s = v.r.pc.a
+  apply(v, await weave(v, 'a', cast('necromancy'), dice()))
+  await expect(
+    weave(v, 'a', cast('', {}, 'prophecy'), dice([90]), undefined, false),
+  ).rejects.toThrow('GM')
+  expect((await weave(v, 'a', cast('', {}, 'prophecy'), dice([90]))).outcome).toBe('False')
+  apply(v, await weave(v, 'a', cast('', {}, 'guilt'), dice([99])))
+  expect(s.stress).toBe(3)
+  expect(s.serviceFlaws.some((x) => x.name === 'Tainted')).toBe(true)
+})
+test('spell and battle controls render with a fresh roster and no optional flags', () => {
+  const v = field(),
+    props = {
+      v: { ...v, gm: true, self: 'a', run: async () => {} },
+      disabled: false,
+      send: () => {},
+    }
+  expect(renderToStaticMarkup(createElement(Arcana, props))).toContain('Power, guilt')
+  expect(
+    renderToStaticMarkup(
+      createElement(NPCMagic, { ...props, v: { ...props.v, self: 'x' }, error: () => {} }),
+    ),
+  ).toContain('NPC sorcery')
+  expect(
+    renderToStaticMarkup(
+      createElement(WarPanel, { ...v, gm: true, busy: false, submit: () => {} }),
+    ),
+  ).toContain('Major battle')
+})
+
+test('a rout with no rounds won gives final Luck a Snag and rolls a reason for defeat', async () => {
+  const v = field(),
+    r = v.r
+  v.f.war = war()
+  apply(
+    v,
+    referee(v.f, r, { actor: 'b', target: '', action: 'retreat', severity: 0, piercing: false }),
+  )
+  apply(
+    v,
+    referee(v.f, r, { actor: 'a', target: '', action: 'retreat', severity: 0, piercing: false }),
+  )
+  expect(turn(v.f, r).result).toBe('Defeat')
+  apply(v, await battle(v.f, r, { kind: 'roll' }, dice([62])))
+  apply(v, await battle(v.f, r, { kind: 'final' }, dice([19, 80], [10])))
+  expect(v.f.war?.final).toMatchObject({ won: false, rate: 18 })
+})
+test('Magnitude contributions count toward the objective. Opposing spell slots subtract once', async () => {
+  const v = field(),
+    r = v.r
+  v.f.war = war()
+  r.pc.a.magnitude = 2
+  r.pc.a.prepared = [{ id: 'sense', details: '', focused: true }]
+  apply(
+    v,
+    await battle(
+      v.f,
+      r,
+      { kind: 'back', id: 'a', spell: 'sense', description: 'Watch flanks' },
+      dice(),
+    ),
+  )
+  expect(v.f.hits).toBe(2)
+  unit(v.f, 'b').spent = true
+  Object.assign(r.npc.x, { magnitude: 1, slots: ['sense'] })
+  apply(v, await battle(v.f, r, { kind: 'opposition', id: 'x', slot: 0 }, dice()))
+  expect(v.f.hits).toBe(1)
+  expect(r.npc.x.usedSlots).toEqual([0])
+})
+test('fire, masks, flares and exhaustion resolve separately per participant', async () => {
+  const v = field(),
+    r = v.r
+  apply(v, await weave(v, 'a', cast('fire-talent', { target: 'x', note: 'Ignite' }), dice([11])))
+  expect(r.pc.b.damage).toBe(0)
+  expect(r.npc.x.damage).toBe(2)
+  v.combat = false
+  apply(v, await weave(v, 'a', cast('affliction', { target: 'b', masks: ['b'] }), dice()))
+  expect(r.pc.b.effects).toEqual([])
+  r.pc.b.conditions.Exhausted = true
+  apply(v, await weave(v, 'a', cast('enervation', { target: 'b' }), dice()))
+  expect(r.pc.b.conditions.Sick).toBe(true)
+  apply(
+    v,
+    await weave(
+      v,
+      'a',
+      cast('light-talent', { target: 'b', ingredient: true, spend: { flash: 1 } }),
+      dice([20]),
+    ),
+  )
+  expect(r.pc.b.panic).toBe(true)
+})
+test('long-range Blast checks actual distance and errancy once, before applying damage', async () => {
+  const v = field(false)
+  const m = cast('blast-fire', { target: 'x', distance: 200, time: 4, spend: { range: 4 } })
+  const result = await weave(v, 'a', m, dice([25], [77]))
+  expect(result.outcome).toContain('20.0 yd toward allies')
+  expect(result.changes.x).toBeUndefined()
+  await expect(
+    weave(v, 'a', cast('blast-fire', { target: 'x', distance: 11 }), dice()),
+  ).rejects.toThrow('range')
+})
+test('re-aiming a field clears the previous victims and leaves the latest focus', async () => {
+  const v = field(false)
+  apply(v, await weave(v, 'a', cast('hold', { target: 'x' }), dice()))
+  apply(v, await weave(v, 'a', cast('hold', { target: 'b' }), dice()))
+  expect(v.r.npc.x.effects).toEqual([])
+  expect(v.r.pc.b.effects[0].id).toBe('hold')
+  apply(v, await weave(v, 'a', cast('', {}, 'stop'), dice()))
+  expect(v.r.pc.b.effects).toEqual([])
+})
+test('dead fields, suppressed power, combat restrictions and severance are enforced', async () => {
+  const v = field(false)
+  v.r.pc.b = structuredClone(v.r.pc.a)
+  apply(v, await weave(v, 'a', cast('', {}, 'veil'), dice()))
+  await expect(weave(v, 'a', cast('sense'), dice())).rejects.toThrow('active')
+  apply(v, await weave(v, 'a', cast('', {}, 'veil'), dice()))
+  apply(v, await weave(v, 'a', cast('hold', { target: 'b' }), dice()))
+  apply(v, await weave(v, 'a', { ...cast('', {}, 'field'), value: 'dead' }, dice()))
+  expect(v.r.pc.b.effects).toEqual([])
+  await expect(weave(v, 'a', cast('sense'), dice())).rejects.toThrow()
+  apply(
+    v,
+    await weave(v, 'b', { ...cast('', {}, 'sever'), value: 'confirmed', target: 'a' }, dice()),
+  )
+  expect(v.r.pc.a.severed).toBe(true)
+  v.combat = true
+  await expect(weave(v, 'b', cast('charm'), dice())).rejects.toThrow('combat')
+})
+test('matching blends pay both costs while ordinary sleep and triggering do not recast them', async () => {
+  const v = field(false)
+  const c = { ingredient: true, spend: { blend: 1 } }
+  apply(v, await weave(v, 'a', cast('sense', { ...c, blendWith: 'blast-fire' }), dice([32])))
+  expect(v.r.pc.a.blends).toHaveLength(1)
+  const res = await weave(
+    v,
+    'a',
+    cast('blast-fire', { ...c, blendWith: 'sense', target: 'b' }),
+    dice([30]),
+  )
+  expect(res.outcome).toContain('Blended')
+  apply(v, res)
+  expect(v.r.pc.a.blends).toEqual([])
+  expect(v.r.pc.a.spent).toEqual(['sense', 'blast-fire'])
+})
+test('Thaumaturgy cannot change a concentration effect, and a fixed ward can be strengthened', async () => {
+  const v = field(false)
+  v.r.pc.b = structuredClone(v.r.pc.a)
+  apply(v, await weave(v, 'b', cast('protection'), dice()))
+  apply(
+    v,
+    await weave(
+      v,
+      'a',
+      cast('thaumaturgy', { target: 'b', counterId: 'protection', alteration: 'add' }),
+      dice(),
+    ),
+  )
+  expect(v.r.pc.b.effects[0]).toMatchObject({ amount: 2, power: 1 })
+  apply(v, await weave(v, 'b', { ...cast('protection', {}, 'focus'), index: 0 }, dice()))
+  await expect(
+    weave(v, 'a', cast('thaumaturgy', { target: 'b', counterId: 'protection' }), dice()),
+  ).rejects.toThrow('fixed')
+})
+test('a permanent anchor costs ten Power split once, requires a GM and survives use', async () => {
+  const v = field(false),
+    s = v.r.pc.a
+  v.r.pc.b = structuredClone(s)
+  apply(
+    v,
+    await weave(
+      v,
+      'a',
+      cast('blast-fire', { ingredient: true, trigger: 'Cross the gate', spend: { anchor: 1 } }),
+      dice([22]),
+    ),
+  )
+  const m = cast('blast-fire', { assistants: ['b'] }, 'permanent')
+  await expect(weave(v, 'a', m, dice(), undefined, false)).rejects.toThrow('GM')
+  apply(v, await weave(v, 'a', m, dice()))
+  expect(s.skills.power.rating).toBe(55)
+  expect(v.r.pc.b.skills.power.rating).toBe(55)
+  expect(s.stress).toBe(0)
+  apply(v, await weave(v, 'a', cast('blast-fire', { target: 'x' }, 'trigger'), dice()))
+  expect(s.anchors[0].permanent).toBe(true)
+  expect(nextDay(s).anchors?.length).toBe(1)
+})
+
+const quickBlast = {
+  ...move,
+  pc: 'a',
+  foe: 'x',
+  distance: 4,
+  action: 'maim',
+  blastId: 'blast-fire',
+}
+const aimedBlast = cast('blast-fire', {
+  target: 'x',
+  ingredient: true,
+  exertion: true,
+  spend: { damage: 2 },
+})
+function blastControls(v: Field, c: Choices) {
+  return renderToStaticMarkup(
+    createElement(Targeting, {
+      v: { ...v, self: 'a', gm: true, run: async () => {} },
+      p: plan(v.r.pc.a, 'blast-fire', c),
+      c,
+      change: () => {},
+      disabled: false,
+    }),
+  )
+}
+
+test('A5, A9 · Blast presets agree with Spells on wards, immunity and dead fields', async () => {
+  for (const [ward, expected] of [
+    ['none', 3],
+    ['partial', 2],
+    ['full', 0],
+    ['dead', 0],
+    ['magnitude', 0],
+    ['fire', 0],
+  ] as const) {
+    const v = field(false),
+      n = v.r.npc.x
+    if (ward === 'dead') n.field = 'dead'
+    if (ward === 'magnitude') n.magnitude = 2
+    if (['full', 'partial', 'fire'].includes(ward)) {
+      const fire = ward === 'fire'
+      const id = fire ? 'dampening-fire' : 'resistance'
+      n.slots = [id, 'sense']
+      const counter = ward === 'full' ? 2 : 1
+      const c = cast(id, {
+        spend: fire ? { other: 3 } : { counter, other: 3 - counter },
+        sacrificeSlot: 1,
+        target: 'x',
+      })
+      apply(v, await weave(v, 'x', c, dice()))
+    }
+    v.combat = true
+    const preset = resolve(v.f, v.r, quickBlast, [25])
+    const planned = await weave(v, 'a', aimedBlast, dice([25]))
+    for (const res of [preset, planned]) {
+      expect(res.changes.x?.damage ?? 0, ward).toBe(expected)
+      expect(unit(res.fight, 'a').spent).toBe(true)
+      expect(unit(res.fight, 'x').spent).toBe(expected > 0)
+    }
+  }
+})
+
+test('A6 · only an explicit in-range structure target takes Crushing impact', async () => {
+  const v = field()
+  v.r.pc.a.magnitude = 4
+  apply(
+    v,
+    await siege(
+      v.f,
+      v.r,
+      {
+        kind: 'build',
+        id: 'a',
+        name: 'Gate',
+        barrier: 0,
+        material: 0,
+        tool: 0,
+        crew: 'soldier',
+        size: 0,
+        risk: false,
+        engine: 0,
+      },
+      dice(),
+    ),
+  )
+  const blast = (c: Partial<Choices>) => cast('blast-fire', { ...c, spend: { damage: 6 } })
+  const soldier = await weave(v, 'a', blast({ target: 'x' }), dice([25]))
+  expect(soldier.changes.x.damage).toBe(5)
+  expect(soldier.fight.site).toMatchObject({ destroyed: false, weak: false })
+  await expect(weave(v, 'a', blast({ structure: 'Gate', distance: 11 }), dice())).rejects.toThrow(
+    'range',
+  )
+  await expect(
+    weave(v, 'a', blast({ structure: 'Old gate', distance: 1 }), dice()),
+  ).rejects.toThrow('position')
+  const aimed = blast({ structure: 'Gate', distance: 8 })
+  const controls = blastControls(v, aimed.choices)
+  expect(controls).toContain('Structure · Gate')
+  expect(controls).toContain('Distance to structure')
+  const gate = await weave(v, 'a', aimed, dice([25]))
+  expect(gate.fight.site?.destroyed).toBe(true)
+  expect(gate.changes.x).toBeUndefined()
+  expect(gate.lines.join()).toContain('Crushing')
+})
+
+test('A18 · direct casts, area centres and prepared releases exclude reserves but allow neutrals', async () => {
+  const v = field(false)
+  apply(v, await weave(v, 'a', cast('blast-fire', {}, 'prepare'), dice([24])))
+  v.combat = true
+  unit(v.f, 'x').side = 'reserve'
+  const release = cast('blast-fire', { target: 'x' }, 'release')
+  expect(blastControls(v, aimedBlast.choices)).not.toContain('>Enemy</option>')
+  for (const m of [
+    aimedBlast,
+    cast('blast-fire', { target: 'x', ingredient: true, exertion: true, spend: { area: 1 } }),
+    release,
+  ])
+    await expect(weave(v, 'a', m, dice())).rejects.toThrow('reserve')
+  expect(v.r.pc.a.prepared).toHaveLength(1)
+  unit(v.f, 'x').side = 'neutral'
+  expect(blastControls(v, aimedBlast.choices)).toContain('>Enemy</option>')
+  expect((await weave(v, 'a', release, dice())).changes.x.damage).toBe(1)
+})
+
+test('A10 · each fall affects one surviving Unsteady ally and chains Fearful retreats', async () => {
+  const v = field()
+  for (const id of ['y', 'u', 'w', 'z', 'f', 'g', 'reserve', 'ally']) {
+    v.r.npc[id] = { ...v.r.npc.x, profile: ['f', 'g'].includes(id) ? 'rioter' : 'watch' }
+    v.r.names[id] = id
+    v.distances['x:' + id] = id === 'y' ? 0.5 : 8
+  }
+  v.f.units = start(v.r).units
+  unit(v.f, 'reserve').side = 'reserve'
+  unit(v.f, 'ally').side = 'company'
+  for (const one of [
+    resolve(v.f, v.r, quickBlast, [25]),
+    await weave(v, 'a', aimedBlast, dice([25])),
+  ]) {
+    expect(one.changes.y.retreated).toBe(true)
+    expect(one.changes.u).toBeUndefined()
+    expect(one.changes.g.retreated).toBe(true)
+  }
+  v.r.pc.a.magnitude = 2
+  const many = await weave(
+    v,
+    'a',
+    cast('blast-fire', { target: 'x', spend: { area: 1, damage: 2 } }),
+    dice([25]),
+  )
+  expect(many.changes.y.damage).toBe(3)
+  expect(many.changes.y.retreated).toBeUndefined()
+  for (const id of ['u', 'w', 'f', 'g']) expect(many.changes[id].retreated).toBe(true)
+  for (const id of ['z', 'reserve', 'ally']) expect(many.changes[id]).toBeUndefined()
+})
+
+test('A4, A15 · Keenness affects one shot and a single shared spear stack', async () => {
+  for (const die of [25, 82, 99]) {
+    const v = field(false),
+      s = v.r.pc.a
+    apply(v, await weave(v, 'a', cast('keenness', { target: 'a', item: 'bolts' }), dice()))
+    const shot = { ...quickBlast, action: 'weapon-crossbow' }
+    const boosted = preview(v.f, v.r, shot).inflict(false)
+    const res = resolve(v.f, v.r, shot, [die, die])
+    settle(v.r, res.changes)
+    apply(v, res)
+    expect(count(s, 'bolts')).toBe(19)
+    expect(s.effects).toEqual([])
+    const next = field()
+    next.r.pc.a = s
+    expect(preview(next.f, next.r, shot).inflict(false)).toBe(boosted - 1)
+  }
+  const v = field(false)
+  v.r.pc.b = newSoldier(shared(example(false, { special: 'Spear' })))
+  for (const [id, item] of [
+    ['a', 'bolts'],
+    ['b', 'spear-2h'],
+  ]) {
+    const s = v.r.pc[id]
+    apply(v, await weave(v, 'a', cast('keenness', { target: id, item }), dice()))
+    const before = count(s, item)
+    Object.assign(s, settle(v.r, { [id]: tick(s, 5) })[id])
+    expect(count(s, item)).toBe(before - 1)
+  }
+  expect(actions(v.r.pc.b).attacks.some((t) => t.id.includes('spear'))).toBe(false)
+})
+
+const careParty = (v: Field) =>
+  Object.fromEntries(
+    Object.entries(v.r.pc).map(([k, s]) => [k, { s, combat: false, name: k, owned: true }]),
+  )
+test('A2 · Affliction prevents healing, stress relief and marks, while lifesaving aid remains legal', async () => {
+  const v = field(false),
+    b = v.r.pc.b
+  Object.assign(b, { damage: 2, stress: 2, restReady: true })
+  apply(v, await weave(v, 'a', cast('affliction', { target: 'b' }), dice()))
+  expect(firstAid(b, { ok: true, critical: true })).not.toHaveProperty('damage')
+  expect(relieveStress(b)).toBe(2)
+  expect(() => marked(b, ['craft', '', ''])).toThrow()
+  expect(() => fieldPlan(careParty(v), 'b', { ...initialField, kind: 'rest' })).toThrow('sickness')
+  const failed = fieldResult(
+    careParty(v),
+    'b',
+    { ...initialField, kind: 'group', skill: 'lore', participants: ['b'] },
+    [91, 92],
+  )
+  expect(failed.changes.b?.['skills.lore.advancement']).toBeUndefined()
+  b.damage = 4
+  const aid = firstAid(b, { ok: true, critical: true })
+  expect(aid).toMatchObject({ damage: 3, scarPending: true })
+  expect(aid.stress).toBeUndefined()
+  b.conditions.Sick = true
+  apply(v, await weave(v, 'a', cast('affliction', {}, 'stop'), dice()))
+  expect(b.effects).toEqual([])
+  expect(b.conditions.Sick).toBe(true)
+})
+
+test('A3 · failed guilt from Broken interrupts focus, paralyses and offers only Misery consequences', async () => {
+  const v = field(false),
+    s = v.r.pc.a
+  Object.assign(s, { stress: 4, guilt: true, focus: { id: 'sense', details: '' } })
+  const lost = await weave(v, 'a', cast('', {}, 'guilt'), dice([81, 82]))
+  expect(lost.lines.join()).toMatch(/power.*Paralysis/)
+  apply(v, lost)
+  expect(s).toMatchObject({
+    stress: 5,
+    trauma: 'Misery',
+    recovery: 'hour',
+    guilt: false,
+    focus: { id: '' },
+  })
+  Object.assign(s, recoverLost(s, 'Misery'))
+  expect(s).toMatchObject({ stress: 3, recovery: 'power' })
+  const follow = fieldResult(careParty(v), 'a', { ...initialField, kind: 'follow' }, [81, 82])
+  Object.assign(s, follow.changes.a)
+  expect(() => consequence(s, 'Cavalier')).toThrow('matching')
+  expect(consequence(s, 'Bloodless').serviceFlaws?.at(-1)?.name).toBe('Bloodless')
+})
+
+test('A7 · preparing, cancelling, releasing and ending a ritual return only stress actually paid', async () => {
+  for (const resilience of [0, 1]) {
+    const v = field(false),
+      s = v.r.pc.a
+    Object.assign(s, { magnitude: 1, resilience, stress: 1 })
+    apply(
+      v,
+      await weave(v, 'a', cast('resistance', { spend: { faster: 2 } }, 'prepare'), dice([25])),
+    )
+    expect(s.stress).toBe(1 + resilience)
+    const cancelled = resolveMagic(s, { action: 'cancel', id: 'resistance', choices: basic })
+    expect({ ...s, ...cancelled.changes }).toMatchObject({
+      prepared: [],
+      stress: 1,
+      focus: { id: '' },
+    })
+    apply(v, await weave(v, 'a', cast('resistance', {}, 'release'), dice()))
+    expect(s).toMatchObject({ prepared: [], stress: 1 + resilience, focus: { id: 'resistance' } })
+    apply(v, await weave(v, 'a', cast('resistance', {}, 'stop'), dice()))
+    expect(s.stress).toBe(1)
+    await expect(weave(v, 'a', cast('resistance', {}, 'stop'), dice())).rejects.toThrow('No spell')
+  }
+})
+test('A8 · elapsed hours and Care expire temporary anchors even after death, without healing the maker', async () => {
+  const v = field(false),
+    s = v.r.pc.a
+  apply(
+    v,
+    await weave(
+      v,
+      'a',
+      cast('blast-fire', {
+        target: 'x',
+        ingredient: true,
+        trigger: 'Crossing',
+        spend: { anchor: 1 },
+      }),
+      dice([42]),
+    ),
+  )
+  s.damage = 5
+  const expires = structuredClone(v)
+  const permanent = { ...s.anchors[0], condition: 'Other door', permanent: true }
+  s.anchors.push(permanent)
+  const day = nextDay(s)
+  expect(day).toEqual({ anchors: [permanent] })
+  const hour = { ...cast('', {}, 'expire'), amount: 3600 }
+  for (let i = 0; i < 23; i++) apply(v, await weave(v, 'a', hour, dice()))
+  expect(s.anchors).toHaveLength(2)
+  const trigger = cast('blast-fire', { target: 'x' }, 'trigger')
+  expect((await weave(v, 'a', trigger, dice())).changes.x.damage).toBe(1)
+  apply(v, await weave(v, 'a', hour, dice()))
+  expect(s.anchors).toEqual([permanent])
+  expect(s.damage).toBe(5)
+  apply(expires, await weave(expires, 'a', { ...hour, amount: 86400 }, dice()))
+  expect(expires.r.pc.a.anchors).toHaveLength(0)
+  await expect(weave(expires, 'a', trigger, dice())).rejects.toThrow('anchor')
+})
+
+test('A12 · the remaining arm can use a shield or a sword and healing restores the combination', () => {
+  const v = field(),
+    s = (v.r.pc.b = newSoldier(shared(example(false, { special: 'Shield', shield: 'Ready it' }))))
+  Object.assign(s, { damage: 3, injuries: ['Left arm'], shield: true })
+  const sword = { ...move, pc: 'b', foe: 'x', distance: 1, action: 'weapon-sword' }
+  expect(preview(v.f, v.r, sword).errors.join()).toMatch(/shield/)
+  s.shield = false
+  expect(preview(v.f, v.r, sword).errors).toEqual([])
+  s.shield = true
+  for (const id of ['a', 'b']) unit(v.f, id).spent = true
+  const defence = { ...sword, action: 'defend' }
+  expect(preview(v.f, v.r, defence).reasons.join()).toContain('Shield')
+  s.injuries.push('Right arm')
+  expect(preview(v.f, v.r, defence).reasons.join()).not.toContain('Shield')
+  s.damage = 2
+  expect(preview(v.f, v.r, defence).reasons.join()).toContain('Shield')
+  unit(v.f, 'b').spent = false
+  const recovered = preview(v.f, v.r, sword)
+  expect(recovered.errors).toEqual([])
+  expect(recovered.reasons.join()).toContain('Shield')
+})
+
+test('A13 · Enervation resolves the cost first, then exposes each person in the area once', async () => {
+  const v = field(false)
+  apply(
+    v,
+    await weave(
+      v,
+      'a',
+      cast('enervation', {
+        exhaust: true,
+        spend: { range: 1 },
+        target: 'a',
+        targets: ['a', 'b', 'x'],
+      }),
+      dice([25]),
+    ),
+  )
+  expect(v.r.pc.a.conditions).toMatchObject({ Exhausted: true, Sick: true })
+  expect(v.r.pc.b.conditions).toMatchObject({ Exhausted: true, Sick: false })
+  expect(v.r.npc.x.exhausted).toBe(true)
+  expect(v.r.npc.x.sick).not.toBe(true)
+})
+
+test('A16 · Hold stops a medic and physical group tasks, while the patient and passive tests remain eligible', async () => {
+  const v = field(false)
+  apply(v, await weave(v, 'a', cast('hold', { target: 'b' }), dice()))
+  const party = careParty(v)
+  v.r.pc.a.damage = 2
+  v.r.pc.b.damage = 2
+  for (const kind of ['aid', 'stitches', 'medicine', 'surgery'] as const)
+    expect(() => fieldPlan(party, 'b', { ...initialField, kind, target: 'a' })).toThrow('Held')
+  expect(() =>
+    fieldPlan(party, 'a', {
+      ...initialField,
+      kind: 'group',
+      participants: ['a', 'b'],
+      skill: 'stealth',
+    }),
+  ).toThrow('Held')
+  expect(
+    fieldPlan(party, 'b', { ...initialField, kind: 'trauma', trauma: 'Misery' }).test.skill,
+  ).toBe('power')
+  expect(
+    fieldResult(party, 'a', { ...initialField, kind: 'aid', target: 'b' }, [11]).changes.b.damage,
+  ).toBe(0)
+})
+
+test('A14 · siege impact names and damages the exposed participant, including heavy, huge and custom NPCs', async () => {
+  const v = field(),
+    n = v.r.npc.x
+  const order: SiegeOrder = {
+    kind: 'build',
+    id: 'a',
+    name: 'Wall',
+    material: 2,
+    barrier: 0,
+    tool: 0,
+    crew: 'soldier',
+    size: 0,
+    risk: false,
+    engine: 0,
+  }
+  apply(v, await siege(v.f, v.r, order, dice()))
+  const avoid = { ...order, kind: 'avoid' as const, id: 'x', size: 2 }
+  n.profile = 'elephant'
+  const view = renderToStaticMarkup(
+    createElement(WarPanel, { ...v, gm: true, busy: false, submit: () => {} }),
+  )
+  expect(view).toContain('Exposed participant')
+  expect(view).toContain('>Enemy</option>')
+  const hit = await siege(v.f, v.r, avoid, dice([84]))
+  expect(hit.title).toContain(v.r.names.x)
+  expect(hit.outcome).toBe('Maimed')
+  expect(hit.changes.x.damage).toBe(3)
+  expect(hit.changes.a).toBeUndefined()
+  expect((await siege(v.f, v.r, { ...avoid, avoidance: 'escaped' }, dice())).changes).toEqual({})
+  await expect(siege(v.f, v.r, { ...avoid, id: 'a' }, dice())).rejects.toThrow(/size/)
+  expect(impactPlan(v.r, 'a', 2).next).toBe(5)
+  n.profile = 'bear'
+  expect(
+    (await siege(v.f, v.r, { ...avoid, size: 1, avoidance: 'hit' }, dice())).changes.x.damage,
+  ).toBe(4)
+  n.customName = 'Great boar'
+  n.customWeapons = [{ name: 'Tusks', hit: 2, crit: 3 }]
+  expect(impactPlan(v.r, 'x', 2)).toMatchObject({ custom: true, next: 3 })
+  unit(v.f, 'x').side = 'reserve'
+  await expect(siege(v.f, v.r, avoid, dice())).rejects.toThrow('target')
+})
+
+test('A17 · personal capture offers Lucky, charges failure only, and leaves Company rolls independent', async () => {
+  const v = field(),
+    s = (v.r.pc.b = newSoldier(shared(example(false, { feat: 46, special: 'Crossbow' }))))
+  v.f.war = war()
+  s.damage = 4
+  v.f.hits = v.f.goal
+  const roll = (take: boolean, ...rows: number[][]) =>
+    battle(v.f, v.r, { kind: 'roll', captureRisk: { b: take } }, dice(...rows))
+  const view = renderToStaticMarkup(
+    createElement(WarPanel, { ...v, gm: true, busy: false, submit: () => {} }),
+  )
+  expect(view).toContain('Risk 1 stress for Lucky')
+  expect(capturePlan(s, false).mode).toBe('edge')
+  const escaped = await roll(true, [81], [81, 24])
+  expect(escaped.fight.war).toMatchObject({ losses: 1, captures: [{ id: 'b', escaped: true }] })
+  expect(escaped.changes.b?.stress).toBeUndefined()
+  expect(escaped.changes.b?.dyingSuccess).toBeUndefined()
+  const caught = await roll(true, [81], [81, 91])
+  expect(caught.changes.b.stress).toBe(1)
+  expect(unit(caught.fight, 'b').side).toBe('reserve')
+  const declined = await roll(false, [81], [81])
+  expect(declined.changes.b?.stress).toBeUndefined()
+  expect(unit(declined.fight, 'b').side).toBe('reserve')
+  s.stress = 4
+  expect(capturePlan(s, true).mode).toBe('normal')
+  expect((await roll(true, [23], [81])).changes.b?.stress).toBeUndefined()
+  s.stress = 0
+  s.battleEdge = true
+  expect((await roll(true, [81], [81, 24])).changes.b.battleEdge).toBe(false)
+})
