@@ -60,6 +60,7 @@ export function serviceDefaults(): Service {
   }
 }
 export const featsOf = (s: Live): Feature[] => (s.seasoned ? s.serviceFeats : s.enlistment.feats)
+export const gifted = (s: Live) => featsOf(s).some((x) => ['Sorcerer', 'Initiate'].includes(x.name))
 export const flawsOf = (s: Live): Feature[] => (s.seasoned ? s.serviceFlaws : s.enlistment.flaws)
 export const strengthLocked = (s: Live) => flawsOf(s).some((x) => x.name === 'Weakened')
 export const spellsOf = (s: Live) => [

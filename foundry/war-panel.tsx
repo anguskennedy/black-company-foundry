@@ -5,6 +5,8 @@ import { profiles, type Profile } from './enemies'
 import {
   war,
   battleOdds,
+  battleCasters,
+  enemyBattleCaster,
   captureDue,
   capturePlan,
   impactTargets,
@@ -35,6 +37,7 @@ export function WarPanel({ f, r, gm, busy, submit }: Props) {
     [note, describe] = useState(''),
     [tough, toggle] = useState(false)
   const { hit, miss, net, finalNet, remaining, squad } = battleOdds({ ...f, war: w }, r)
+  const casters = battleCasters(f, r, t)
   const [risks, setRisks] = useState<Record<string, boolean>>({})
   const [siege, edit] = useState<SiegeOrder>({
     kind: 'build',
@@ -160,7 +163,7 @@ export function WarPanel({ f, r, gm, busy, submit }: Props) {
                 <>
                   {t.reacting &&
                     t.targets
-                      .filter((k) => r.npc[k].magnitude && unit(f, k).side !== 'company')
+                      .filter((k) => enemyBattleCaster(f, r, k))
                       .flatMap((k) =>
                         r.npc[k].slots?.slice(0, 2 + r.npc[k].magnitude!).map(
                           (spell, slot) =>
@@ -177,38 +180,33 @@ export function WarPanel({ f, r, gm, busy, submit }: Props) {
                             ),
                         ),
                       )}
-                  {!t.result &&
-                    !w.caster &&
-                    !t.reacting &&
-                    t.pcs.some((k) => r.pc[k].prepared.length) && (
-                      <>
-                        <input
-                          type="text"
-                          placeholder="How does the prepared spell help?"
-                          value={note}
-                          onChange={(e) => describe(e.target.value)}
-                        />
-                        <div className="bc-line">
-                          {t.pcs
-                            .filter((k) => squad.includes(k))
-                            .flatMap((k) =>
-                              r.pc[k].prepared.map((sp) => (
-                                <button
-                                  type="button"
-                                  key={k + sp.id}
-                                  disabled={busy || !note.trim()}
-                                  onClick={() =>
-                                    submit({ kind: 'back', id: k, spell: sp.id, description: note })
-                                  }
-                                >
-                                  {r.names[k]} · commit {spells.find((a) => a.id === sp.id)?.name} ·
-                                  1 stress
-                                </button>
-                              )),
-                            )}
-                        </div>
-                      </>
-                    )}
+                  {casters.length > 0 && (
+                    <>
+                      <input
+                        type="text"
+                        placeholder="How does the prepared spell help?"
+                        value={note}
+                        onChange={(e) => describe(e.target.value)}
+                      />
+                      <div className="bc-line">
+                        {casters.flatMap((k) =>
+                          r.pc[k].prepared.map((sp) => (
+                            <button
+                              type="button"
+                              key={k + sp.id}
+                              disabled={busy || !note.trim()}
+                              onClick={() =>
+                                submit({ kind: 'back', id: k, spell: sp.id, description: note })
+                              }
+                            >
+                              {r.names[k]} · commit {spells.find((a) => a.id === sp.id)?.name} · 1
+                              stress
+                            </button>
+                          )),
+                        )}
+                      </div>
+                    </>
+                  )}
                   {!t.result && (
                     <div className="bc-line">
                       <label>

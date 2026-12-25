@@ -1,6 +1,7 @@
 import { skills, type Skill } from '../src/rules/tables'
 import {
   able,
+  activeInjuries,
   blocked,
   confirmDying,
   dyingComplete,
@@ -104,14 +105,18 @@ export function fieldPlan(
       others.some((k) => !party[k] || !able(party[k].s))
     )
       throw Error('Choose participating soldiers who can act, including the roller.')
-    if (
-      !situation?.passive &&
-      others.some((k) => heldFast(party[k].s)) &&
-      [m.skill, m.second].some((x) =>
-        ['agility', 'stealth', 'craft', 'melee', 'shooting', 'strength'].includes(x),
-      )
-    )
-      throw Error('Held participants cannot perform physical tasks.')
+    // Both skills and every participant are required, even if a substitute rolls.
+    for (const k of others) {
+      const participant = party[k].s
+      if (!situation?.passive && heldFast(participant))
+        throw Error('Held by magic. ' + party[k].name + ' cannot participate.')
+      if (activeInjuries(participant).includes('Head')) {
+        if ([m.skill, m.second].includes('shooting'))
+          throw Error('Head injury prevents ' + party[k].name + ' from shooting.')
+        if ([m.skill, m.second].some((skill) => skill === 'lore' || skill === 'alertness'))
+          notes.push(party[k].name + ' · Head injury prevents reading and standing watch.')
+      }
+    }
     const minima = others.map((k) => minimum(party[k].s, m.skill, m.second))
     const lowest = Math.min(...minima.map((x) => x.rating))
     const own = minimum(s, m.skill, m.second)

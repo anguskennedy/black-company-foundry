@@ -949,6 +949,9 @@ export function CompanySheet({
               </label>
             )}
             <small>{reason ?? advice[mode]}</small>
+            {active.includes('Head') && ['lore', 'alertness'].includes(chosen.skill) && (
+              <small>Head injury prevents reading and standing watch.</small>
+            )}
           </div>
         </div>
       )}

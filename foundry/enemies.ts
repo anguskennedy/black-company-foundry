@@ -153,6 +153,23 @@ export function profileFor(n: Enemy) {
   )
   return { name: n.customName, traits, weapons }
 }
+// Keep the selected slot stable for pending rolls and Undo. The token's
+// encounter state changes how the knight uses the lance, not the actor's kit.
+export function combatArms(n: Enemy, unhorsed = false): Arm[] {
+  const profile = profileFor(n)
+  if (!unhorsed || profile !== profiles.knight) return profile.weapons
+  return profile.weapons.map((w) =>
+    w.name === 'Lance'
+      ? {
+          name: 'Pike',
+          hit: 3,
+          crit: 5,
+          pierce: false,
+          notes: 'Unhorsed · use the lance as a pike. Reach.',
+        }
+      : w,
+  )
+}
 export const has = (n: Enemy, trait: Quality) => profileFor(n).traits.includes(trait)
 export const down = (n: Enemy) => n.damage >= (has(n, 'Blooded') ? 3 : 2)
 export const out = (n: Enemy) => n.retreated || down(n)

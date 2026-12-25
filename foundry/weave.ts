@@ -3,7 +3,7 @@ import { spells, rituals, focusRituals, spellIssue } from '../src/rules/spells'
 import { able, canRetry, grade, snags, resolveTest, type Live, type Mode } from './play'
 import {
   strengthLocked,
-  featsOf,
+  gifted,
   flawsOf,
   spellsOf,
   addFlaw,
@@ -97,7 +97,7 @@ export type Cast = {
 export type Field = { f: Fight; r: Roster; distances: Record<string, number>; combat: boolean }
 export type ArcaneView = Field & { self: string; gm: boolean; run: (m: Cast) => Promise<void> }
 type Changes = Result['changes']
-export const gifted = (s: Live) => featsOf(s).some((x) => ['Sorcerer', 'Initiate'].includes(x.name))
+export { gifted }
 export function learning(s: Live, sp: string, source: string) {
   const magic = spells.find((x) => x.id === sp)
   if (!magic) throw Error('Choose a spell.')

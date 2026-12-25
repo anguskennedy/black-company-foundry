@@ -1,6 +1,17 @@
 # The Black Company for Foundry
 
-Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 0.8.0
+Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 0.8.1
+
+See the [0.8.0 rulebook audit](RULEBOOK-AUDIT-080.md) for known issues, suggested rulings and GM workarounds.
+
+## Changes in 0.8.1
+
+- **Hold.** A held soldier cannot give orders, lead a patrol, take a voluntary skill action or help on a group task. Use the hazard or trauma controls for forced tests such as poison, falling and terror.
+- **Head wounds.** After waking with a Maimed head, a soldier cannot use Shooting from the sheet, an objective, a group test or the combat board. This ends at Wounded or better. The GM still distinguishes reading and watch duty from other Lore and Alertness tasks.
+- **Major battles.** Both sides of a restraint are occupied. A prepared spell remains available after release if the caster still has an action and can cast.
+- **Casting feats.** Losing the last Sorcerer or Initiate feat preserves known spells but prevents casting, including quick Blast, preparations and battle support. The GM can restore eligibility through a later milestone.
+- **Enemy called shots.** Exhaustion, sickness, impairing magic, long range or an explicit enemy Snag rule out a called shot. A shield on the defender alone does not.
+- **Unhorsed knights.** After Hooked pulls a knight down, the mounted lance slot becomes a pike for attacks and counterattacks. Ordinary armour applies. Undo restores the mounted weapon.
 
 ## Squad and field play in 0.8.0
 

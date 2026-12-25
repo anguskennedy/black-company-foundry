@@ -15,7 +15,7 @@ globalThis.release = { ...release, version: release.generation + '.' + release.b
 globalThis.getDocumentClass = (name) => core.documents['Base' + name]
 const system = new core.packages.BaseSystem(await json(join(pkg, 'system.json')), { strict: true })
 assert.equal(system.availability, core.CONST.PACKAGE_AVAILABILITY_CODES.VERIFIED)
-assert.equal(system.version, '0.8.0')
+assert.equal(system.version, '0.8.1')
 const cover = system.media.find((entry) => entry.type === 'setup')
 const coverPath = cover?.thumbnail || cover?.url
 assert.equal(coverPath, `systems/${system.id}/company-cover.webp`)
@@ -503,6 +503,13 @@ for (const damage of [4, 5]) {
 }
 await sheet.save({ damage: 3 })
 await sheet.save({ injuries: ['Head', 'Right arm'] })
+hero.updateSource({ unconscious: false })
+await assert.rejects(sheet.test('shooting', 'normal'), /Head injury/)
+await assert.rejects(
+  (await board()).run({ ...hit, action: 'task', skill: 'shooting' }),
+  /Head injury/,
+)
+hero.updateSource({ unconscious: true })
 await sheet.save({ damage: 2 })
 assert.deepEqual(hero.injuries, [])
 assert.deepEqual(hero.injuryHistory, ['Head', 'Right arm'])
@@ -553,6 +560,12 @@ const approveLatest = async () => {
   hooks.renderChatMessageHTML(message, card)
   await card.children[0].children[0].onclick()
 }
+// A feat trade between the player's Blast and approval invalidates the old choice.
+medic.updateSource({ seasoned: true, serviceFeats: [] })
+await assert.rejects(approveLatest(), /available action/)
+assert.deepEqual(medic.spent, ['blast-fire'])
+assert.equal(foe.damage, 0)
+medic.updateSource({ seasoned: false })
 await approveLatest()
 assert.deepEqual(medic.spent, ['blast-fire', 'blast-cold'])
 assert.equal(foe.damage, 2)
@@ -693,6 +706,15 @@ await (await board()).run('restart')
   assert.equal(await held(), 'hero')
   await (await board()).run('restart')
   assert.equal(await held(), undefined)
+  const mounted = foe.profile
+  foe.updateSource({ profile: 'knight' })
+  hero.updateSource({ stock: [{ id: 'halberd', name: 'Halberd', lb: 6, quantity: 1 }] })
+  const unhorsed = async () => (await board()).f.units.find((u) => u.id === 'foe').unhorsed
+  await (await board()).run({ ...hit, action: 'weapon-halberd', hook: true })
+  assert.equal(await unhorsed(), true)
+  await (await board()).run('undo')
+  assert.ok(!(await unhorsed()))
+  foe.updateSource({ profile: mounted })
   hero.updateSource({
     armourId: 'full-plate',
     worn: true,
@@ -720,6 +742,22 @@ await (await board()).run('restart')
 }
 await (await board()).run('war', { kind: 'configure', training: 0, support: 0, outnumbered: false })
 assert.equal((await board()).f.war.wins, 0)
+{
+  const support = { kind: 'back', id: 'medic', spell: 'sense', description: 'Watch the flank' }
+  const caster = flags.skirmish.units.find((u) => u.id === 'medic')
+  medic.updateSource({ prepared: [{ id: 'sense', details: 'Test', focused: true }] })
+  caster.heldBy = 'foe'
+  await assert.rejects((await board()).run('war', support), /ready sorcerer/)
+  assert.equal(medic.prepared.length, 1)
+  assert.equal(medic.stress, 0)
+  assert.equal((await board()).f.war.caster, '')
+  delete caster.heldBy
+  await (await board()).run('war', support)
+  assert.equal((await board()).f.war.caster, 'medic')
+  await (await board()).run('undo')
+  assert.equal(medic.prepared.length, 1)
+  medic.updateSource({ prepared: [] })
+}
 await (await board()).run('Victory')
 await (await board()).run('war', { kind: 'roll' })
 assert.equal((await board()).f.war.wins, 1)
@@ -779,6 +817,12 @@ hero.updateSource({
 })
 for (const pc of ['hero', 'medic']) await (await board()).run('ready', pc)
 await assert.rejects((await board()).run('finish'), /remaining attacks/)
+foe.updateSource({ exhausted: true })
+await assert.rejects(
+  (await board()).run({ ...hit, action: 'defend', stance: 'called' }),
+  /existing Snag/,
+)
+foe.updateSource({ exhausted: false })
 game.user = player
 await (await board()).run({ ...hit, action: 'defend', pay: true })
 assert.equal(message.rolls[0].formula, '1d100')
@@ -1224,6 +1268,11 @@ await assert.rejects(
   hooks.renderChatMessageHTML(message, fieldCard)
   const approve = fieldCard.children.at(-1)
   assert.equal(approve.textContent, 'Review field result')
+  // A Hold applied after the player rolled must also block GM approval.
+  hero.updateSource({ effects: [{ id: 'hold', source: 'medic', duration: 'Concentration' }] })
+  await assert.rejects(approve.onclick(), /Held by magic/)
+  assert.equal((await squad()).book.objective.progress, 0)
+  hero.updateSource({ effects: [] })
   await approve.onclick()
   assert.equal((await squad()).book.objective.progress, 1)
   assert.equal((await squad()).book.carry, 1)

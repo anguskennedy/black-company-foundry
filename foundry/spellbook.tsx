@@ -8,6 +8,7 @@ import { castingNote, focusRituals } from '../src/rules/spells'
 import { modes, type Live } from './play'
 import {
   basic,
+  castingBlock,
   concentrating,
   psychicBlocked,
   plan,
@@ -37,6 +38,7 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
   const active = concentrating(s)
   const spent = s.spent.includes(id)
   const held = s.prepared.find((h) => h.id === id)
+  const releaseBlock = held && castingBlock(s)
   const others = s.prepared.filter((h) => h.id !== id)
   const dull = psychicBlocked(s)
   const note = castingNote(sp.name)
@@ -314,7 +316,7 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
                 <button
                   type="button"
                   className="bc-primary"
-                  disabled={disabled}
+                  disabled={disabled || !!releaseBlock}
                   onClick={() => act('release')}
                 >
                   Release
@@ -325,6 +327,7 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
               </div>
             </div>
             <small>
+              {releaseBlock && <strong>{releaseBlock} </strong>}
               {preparedDetails} ·{' '}
               {held.absorbed
                 ? 'Resilience paid for this preparation.'

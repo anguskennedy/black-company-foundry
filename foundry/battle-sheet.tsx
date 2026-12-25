@@ -35,6 +35,7 @@ import {
 } from 'lucide-react'
 import {
   armLabel,
+  combatArms,
   profiles,
   profileFor,
   qualities,
@@ -44,6 +45,7 @@ import {
   type Arm,
 } from './enemies'
 import { canRoll, damage, stresses, modes } from './play'
+import { castingBlock } from './sorcery'
 import {
   move,
   ambushing,
@@ -433,7 +435,7 @@ export function BattleSheet({
   const action = available.find((a) => a.key === pick.action)?.key ?? available[0]?.key
   const s = r.pc[pc],
     n = r.npc[foe]
-  const arms = n ? profileFor(n).weapons : []
+  const arms = n ? combatArms(n, unit(f, foe).unhorsed) : []
   const patients = Object.keys(r.pc).filter((k) => k !== pc && side(f, r, k) === side(f, r, pc))
   const patient = patients.includes(pick.patient)
     ? pick.patient
@@ -747,6 +749,8 @@ export function BattleSheet({
                 )}
                 {!t.reacting &&
                   s &&
+                  !castingBlock(s) &&
+                  !losesAction(s, unit(f, pc)) &&
                   !captor(f, r, pc) &&
                   !captive(f, r, pc) &&
                   (s.enlistment.spells.length > 0 || s.learned.length > 0) && (
@@ -877,7 +881,11 @@ export function BattleSheet({
                     >
                       <option value="ordinary">Ordinary</option>
                       {p.attack && <option value="careful">Careful · −1 both ways</option>}
-                      <option value="called">Called · +1, ignore armour</option>
+                      <option value="called" disabled={p.enemyShotBlocked}>
+                        {p.enemyShotBlocked
+                          ? 'Called · blocked by enemy Snag'
+                          : 'Called · +1, ignore armour'}
+                      </option>
                     </select>
                   </label>
                 )}

@@ -47,7 +47,7 @@ import {
   initialField,
   marked,
 } from '../foundry/campaign'
-import { count, relieveStress } from '../foundry/service'
+import { count, featsOf, gifted, milestone, relieveStress, spellsOf } from '../foundry/service'
 const dice =
   (...rolls: number[][]): Draw =>
   async (n, faces = 100) => {
@@ -454,6 +454,85 @@ test('a rout with no rounds won gives final Luck a Snag and rolls a reason for d
   apply(v, await battle(v.f, r, { kind: 'roll' }, dice([62])))
   apply(v, await battle(v.f, r, { kind: 'final' }, dice([19, 80], [10])))
   expect(v.f.war?.final).toMatchObject({ won: false, rate: 18 })
+})
+test('B3 · Battle support checks both ends of a restraint before spending a preparation', async () => {
+  const v = field(false)
+  apply(v, await weave(v, 'a', cast('blast-fire', {}, 'prepare'), dice([21])))
+  const { f, r } = v
+  f.war = war()
+  const support = () =>
+    battle(
+      f,
+      r,
+      { kind: 'back', id: 'a', spell: 'blast-fire', description: 'Break the line' },
+      dice(),
+    )
+  const panel = () =>
+    renderToStaticMarkup(createElement(WarPanel, { f, r, gm: true, busy: false, submit: () => {} }))
+  const commit = 'How does the prepared spell help?'
+  expect(panel()).toContain(commit)
+  for (const [prisoner, holder] of [
+    ['a', 'x'],
+    ['x', 'a'],
+  ]) {
+    unit(f, prisoner).heldBy = holder
+    const before = structuredClone(v)
+    expect(panel()).not.toContain(commit)
+    await expect(support()).rejects.toThrow(/ready sorcerer/)
+    expect(v).toEqual(before)
+    delete unit(f, prisoner).heldBy
+  }
+  expect(panel()).toContain(commit)
+  const backed = await support()
+  expect(backed.fight.war?.caster).toBe('a')
+  expect(unit(backed.fight, 'a').spent).toBe(true)
+  expect(backed.changes.a).toMatchObject({ prepared: [], stress: r.pc.a.stress + 1 })
+})
+test('B3 · A captive enemy cannot spend a battle spell slot', async () => {
+  const { f, r } = field()
+  f.war = war()
+  unit(f, 'a').spent = unit(f, 'b').spent = true
+  Object.assign(r.npc.x, { magnitude: 1, slots: ['sense'] })
+  unit(f, 'x').heldBy = 'a'
+  await expect(battle(f, r, { kind: 'opposition', id: 'x', slot: 0 }, dice())).rejects.toThrow(
+    /enemy sorcerer/,
+  )
+  expect(unit(f, 'x').spent).toBe(false)
+  expect(r.npc.x.usedSlots ?? []).toEqual([])
+})
+test('B4 · Losing the final casting feat disables quick, direct, prepared and battle spells', async () => {
+  const v = field(false)
+  const { f, r } = v,
+    s = r.pc.a
+  const quick = { ...move, pc: 'a', foe: 'x', distance: 4, action: 'stun', blastId: 'blast-fire' }
+  const trade = (value: string) => {
+    const replace = featsOf(s).findIndex((feat) => feat.name === 'Sorcerer')
+    expect(replace).toBeGreaterThanOrEqual(0)
+    Object.assign(s, milestone(s, { kind: 'Feat', value, replace, detail: '' }))
+  }
+  trade('Lucky')
+  expect(gifted(s)).toBe(true)
+  expect(resolve(f, r, quick, []).changes.x.damage).toBe(1)
+  s.prepared = [{ id: 'sense', details: '', focused: true }]
+  trade('Resilient')
+  expect(gifted(s)).toBe(false)
+  expect(spellsOf(s).some((sp) => sp.id === 'blast-fire')).toBe(true)
+  expect(options(f, r, 'a', 'x').map((o) => o.key)).not.toContain('stun')
+  expect(() => resolve(f, r, quick, [])).toThrow(/action/)
+  expect(plan(s, 'blast-fire').errors.join()).toContain('Sorcerer')
+  for (const action of ['cast', 'prepare', 'release'] as const)
+    expect(() => resolveMagic(s, { action, id: 'sense', choices: basic })).toThrow(/Sorcerer/)
+  await expect(weave(v, 'a', cast('blast-fire', { target: 'x' }), dice())).rejects.toThrow(
+    /sorcerer/,
+  )
+  f.war = war()
+  await expect(
+    battle(f, r, { kind: 'back', id: 'a', spell: 'sense', description: 'Watch the flank' }, dice()),
+  ).rejects.toThrow(/sorcerer/)
+  expect(s.prepared).toHaveLength(1)
+  Object.assign(s, milestone(s, { kind: 'Feat', value: 'Initiate', replace: -1, detail: '' }))
+  expect(gifted(s)).toBe(true)
+  expect(resolve(f, r, quick, []).changes.x.damage).toBe(1)
 })
 test('Magnitude contributions count toward the objective. Opposing spell slots subtract once', async () => {
   const v = field(),

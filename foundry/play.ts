@@ -279,17 +279,21 @@ export const usesShield = (s: Live) => s.shield && !trait(s, 'One Arm') && usabl
 export function physicalLimits(s: Live, t: Test) {
   const errors: string[] = []
   const injuries = activeInjuries(s)
+  // Sheet skill buttons are deliberate actions. Forced tests (trauma, exposure,
+  // resistance and Dying) have their own IDs and must still be resolved.
   if (
     heldFast(s) &&
     (t.weapon ||
-      ['dodge', 'aid', 'stitches', 'surgery', 'medicine', 'siege', 'study'].includes(t.id) ||
-      ['agility', 'stealth', 'craft', 'melee', 'shooting'].includes(t.id) ||
-      (t.skill === 'strength' && (t.id === 'strength' || t.risk === 'Runner')) ||
-      t.daily === 'Cook')
+      (t.id === t.skill && t.skill !== 'luck') ||
+      (t.id.startsWith('feat-') && !t.exposure) ||
+      ['dodge', 'aid', 'stitches', 'surgery', 'medicine', 'siege', 'study', 'scrounge'].includes(
+        t.id,
+      ))
   )
-    errors.push('Magic prevents movement and defence.')
+    errors.push('Held by magic. Cannot act or defend.')
   if (t.id === 'dodge' && noDodge(s)) errors.push('Injury prevents dodging.')
-  if (t.ranged && injuries.includes('Head')) errors.push('Head injury prevents shooting.')
+  if ((t.ranged || t.skill === 'shooting') && injuries.includes('Head'))
+    errors.push('Head injury prevents shooting.')
   if (t.weapon && t.weapon.id !== 'unarmed') {
     const hands = usableArms(s) - Number(usesShield(s))
     if (quality(t.weapon.id, 'Two hands')) {

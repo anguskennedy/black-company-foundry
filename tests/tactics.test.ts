@@ -200,6 +200,65 @@ test('light armour reads the kept roll, and called shots bypass even full plate'
   a.armourId = 'full-plate'
   expect(resolve(f, r, { ...dodge, adjust: 0, stance: 'called' }, [86]).changes.a.damage).toBe(3)
 })
+test('B2 · A combat task cannot bypass a head wound by selecting Shooting', () => {
+  const { f, r, a } = field()
+  a.damage = 3
+  a.injuries = ['Head']
+  const task = { ...act, action: 'task', skill: 'shooting' as const }
+  expect(preview(f, r, task).errors).toContain('Head injury prevents shooting.')
+  expect(() => resolve(f, r, task, [21])).toThrow(/Head/)
+  expect(preview(f, r, { ...task, skill: 'lore' }).errors).toEqual([])
+  a.damage = 2
+  expect(preview(f, r, task).errors).toEqual([])
+})
+test('B5 · A prior enemy Snag blocks called shots even against an undefended target', () => {
+  const { f, r, x } = field()
+  unit(f, 'a').spent = true
+  const called = { ...act, action: 'defend', stance: 'called' as const }
+  expect(preview(f, r, called).called).toBe(true)
+  for (const condition of ['exhausted', 'sick'] as const) {
+    x[condition] = true
+    expect(preview(f, r, called)).toMatchObject({ called: false, enemyShotBlocked: true })
+    expect(() => resolve(f, r, called, [83])).toThrow(/existing Snag/)
+    expect(() => resolve(f, r, { ...called, action: 'take' })).toThrow(/existing Snag/)
+    expect(preview(f, r, { ...act, action: 'defend' }).errors).toEqual([])
+    x[condition] = false
+  }
+  expect(preview(f, r, { ...called, enemySnag: true }).called).toBe(false)
+  expect(preview(f, r, { ...called, arm: 1, distance: 81 }).called).toBe(false)
+  expect(preview(f, r, { ...called, arm: 1, distance: 80 }).called).toBe(true)
+  x.profile = 'shock'
+  x.exhausted = true
+  expect(preview(f, r, called).called).toBe(false)
+  x.exhausted = false
+  x.profile = 'regular'
+  expect(preview(f, r, called).called).toBe(true)
+})
+test('B6 · Unhorsing replaces the mounted lance for replies and separate attacks only in this fight', () => {
+  const { a, b, f, r, x } = field(true)
+  x.profile = 'knight'
+  give(a, 'halberd')
+  const melee = { ...act, pc: 'b', arm: 1 }
+  expect(preview(f, r, melee).enemyPierce).toBe(true)
+  const hit = resolve(f, r, { ...act, action: 'weapon-halberd', hook: true }, [24])
+  Object.assign(x, hit.changes.x)
+  unit(hit.fight, 'b').spent = true
+  const next = advance(hit.fight, r)
+  Object.assign(x, next.changes.x)
+  expect(preview(next.fight, r, melee)).toMatchObject({
+    reply: true,
+    errors: [],
+    arm: { name: 'Pike', hit: 3, crit: 5 },
+    enemyPierce: false,
+  })
+  expect(preview(next.fight, r, { ...melee, arm: 0 }).arm.name).toBe('Poleaxe')
+  unit(next.fight, 'a').spent = unit(next.fight, 'b').spent = true
+  b.worn = true
+  const take = { ...melee, action: 'take' }
+  expect(preview(next.fight, r, take).enemyPierce).toBe(false)
+  expect(resolve(next.fight, r, take).changes.b.damage).toBe(2)
+  expect(preview(f, r, melee)).toMatchObject({ arm: { name: 'Lance' }, enemyPierce: true })
+})
 test('NPC armour grades keep the original heavy plate key and distinguish piercing from bypass', () => {
   const { x } = field()
   x.customName = 'Officer'

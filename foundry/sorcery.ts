@@ -1,5 +1,5 @@
 import { enchant, heldFast, sick, exposure } from './arcana'
-import { featsOf, flawsOf, spellsOf, relieveStress } from './service'
+import { featsOf, flawsOf, gifted, spellsOf, relieveStress } from './service'
 import { focusRituals, rituals } from '../src/rules/spells'
 import {
   able,
@@ -264,6 +264,7 @@ export function capacities(sp: Spell, base: string, ritual: boolean, magnitude =
 }
 
 export const psychicBlocked = (s: Live) =>
+  !gifted(s) ||
   s.veiled ||
   s.severed ||
   s.field === 'dead' ||
@@ -271,6 +272,15 @@ export const psychicBlocked = (s: Live) =>
   s.conditions.Exhausted ||
   s.damage >= 3 ||
   s.stress >= 4
+// A soldier can keep learned and prepared spells after a change of feats.
+// Recheck the current soldier whenever a spell would actually be used.
+export function castingBlock(s: Live) {
+  if (!gifted(s)) return 'Casting requires Sorcerer or Initiate.'
+  if (s.severed || s.veiled || s.field === 'dead') return 'Power is unavailable.'
+  if (heldFast(s)) return 'Held by magic.'
+  if (!able(s)) return 'Incapacitated.'
+  if (activeInjuries(s).includes('Head')) return 'Head injury prevents casting.'
+}
 const spellById = (s: Live, id: string) => {
   const sp = spellsOf(s).find((p) => p.id === id)
   if (!sp) throw Error('Choose a learned spell.')
@@ -394,8 +404,8 @@ export function plan(s: Live, id: string, c: Choices = basic, prepare = false) {
   const risk = check && (mode === 'edge' || mode === 'pay')
   const unseen = c.unseen && range.includes(reach) && !(base === 'Scrying' && (c.link || c.taglock))
   const errors: string[] = []
-  if (s.severed || s.veiled || s.field === 'dead') errors.push('Power is unavailable.')
-  if (heldFast(s)) errors.push('Held by magic.')
+  const block = castingBlock(s)
+  if (block) errors.push(block)
   if (effects.flash && effects.duration) errors.push('Flash is instant.')
   if (effects.fog && effects.volume) errors.push('Choose either fog or liquid.')
   if (
@@ -411,8 +421,6 @@ export function plan(s: Live, id: string, c: Choices = basic, prepare = false) {
   if (effects.conduit && !c.helpers) errors.push('Casting through Scrying requires help.')
   if (components.includes('Words') && enchant(s, 'affliction'))
     errors.push('Affliction prevents speech.')
-  if (!able(s)) errors.push('Incapacitated.')
-  if (activeInjuries(s).includes('Head')) errors.push('Head injury prevents casting.')
   if (c.ingredient && s.spent.includes(id)) errors.push('Scrounge for this ingredient first.')
   if (c.expert && !expert) errors.push('Spell Expert required.')
   if (earned !== used)
@@ -477,13 +485,16 @@ export function magicTest(s: Live, req: Request): { test?: Test; mode: Mode } {
   const { id, action, choices: c } = req
   if (!able(s) && !['sleep', 'end'].includes(action))
     throw Error(s.unconscious ? 'Unconscious.' : 'Incapacitated.')
+  if (action === 'release') {
+    const block = castingBlock(s)
+    if (block) throw Error(block)
+  }
   if (
-    ['cast', 'prepare', 'release', 'sense'].includes(action) &&
-    (s.severed || s.veiled || s.field === 'dead' || heldFast(s))
+    action === 'sense' &&
+    (!gifted(s) || s.severed || s.veiled || s.field === 'dead' || heldFast(s))
   )
     throw Error('Magic is unavailable.')
-  if (action === 'release' && activeInjuries(s).includes('Head'))
-    throw Error('Head injury prevents casting.')
+  if (action === 'scrounge' && heldFast(s)) throw Error('Held by magic.')
   const sp = spellById(s, id)
   if (action === 'cast' || action === 'prepare') {
     const p = plan(s, id, c, action === 'prepare')

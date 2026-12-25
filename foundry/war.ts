@@ -12,13 +12,15 @@ import {
   type Mode,
   type Live,
 } from './play'
-import { interrupt } from './sorcery'
+import { castingBlock, interrupt } from './sorcery'
 import { brief, side } from './objectives'
 import { profiles, type Profile } from './enemies'
 import {
   start,
   resolveFalls,
   ambushing,
+  captor,
+  captive,
   turn,
   unit,
   resolve,
@@ -63,6 +65,37 @@ export function war(): War {
 }
 export const soldiers = (f: Fight, r: Roster) =>
   Object.keys(r.pc).filter((k) => side(f, r, k) === 'company')
+// Committing a preparation spends the same action as casting on the board.
+// Both the captive and the soldier maintaining the restraint are occupied.
+export function battleCasters(f: Fight, r: Roster, t = turn(f, r)) {
+  if (!f.war || t.result || f.war.caster || t.reacting || ambushing(f)) return []
+  return t.pcs.filter((k) => {
+    const s = r.pc[k],
+      u = unit(f, k)
+    return (
+      side(f, r, k) === 'company' &&
+      s.prepared.length > 0 &&
+      s.stress < 2 &&
+      !u.follow &&
+      !losesAction(s, u) &&
+      !captor(f, r, k) &&
+      !captive(f, r, k) &&
+      !castingBlock(s)
+    )
+  })
+}
+export function enemyBattleCaster(f: Fight, r: Roster, k: string) {
+  const n = r.npc[k]
+  return (
+    !!n?.magnitude &&
+    side(f, r, k) === 'opposition' &&
+    !captor(f, r, k) &&
+    !captive(f, r, k) &&
+    !n.severed &&
+    !n.veiled &&
+    n.field !== 'dead'
+  )
+}
 export const pressure = (f: Fight, r: Roster, k: string) =>
   f.war && able(r.pc[k])
     ? Math.max(0, 1 + Number(f.war.outnumbered) - (unit(f, k).attacksFaced ?? 0))
@@ -210,22 +243,18 @@ export async function battle(f: Fight, r: Roster, m: WarOrder, draw: Draw): Prom
     const n = r.npc[m.id],
       u = unit(next, m.id)
     if (
-      !n?.magnitude ||
+      !enemyBattleCaster(f, r, m.id) ||
       !n.slots?.[m.slot] ||
-      m.slot >= 2 + n.magnitude ||
+      m.slot >= 2 + (n.magnitude ?? 0) ||
       n.usedSlots?.includes(m.slot) ||
-      side(f, r, m.id) !== 'opposition' ||
       !t.reacting ||
-      !t.targets.includes(m.id) ||
-      n.severed ||
-      n.veiled ||
-      n.field === 'dead'
+      !t.targets.includes(m.id)
     )
       throw Error('Choose an enemy sorcerer with a ready spell and an action.')
     u.spent = true
     if (next.pending === m.id) next.pending = ''
     changes[m.id] = { usedSlots: [...(n.usedSlots ?? []), m.slot], magicFocus: '' }
-    next.hits = Math.max(0, next.hits - n.magnitude)
+    next.hits = Math.max(0, next.hits - (n.magnitude ?? 0))
     return report(
       next,
       r.names[m.id] + ' · ' + n.slots[m.slot],
@@ -238,18 +267,9 @@ export async function battle(f: Fight, r: Roster, m: WarOrder, draw: Draw): Prom
     const s = r.pc[m.id],
       u = unit(next, m.id)
     if (
-      !squad.includes(m.id) ||
-      !t.pcs.includes(m.id) ||
-      t.reacting ||
-      u.follow ||
-      losesAction(s, u) ||
-      w.caster ||
+      !battleCasters(f, r, t).includes(m.id) ||
       !m.description.trim() ||
-      !s.prepared.some((x) => x.id === m.spell) ||
-      s.stress >= 2 ||
-      s.severed ||
-      s.veiled ||
-      s.field === 'dead'
+      !s.prepared.some((x) => x.id === m.spell)
     )
       throw Error('Choose a ready sorcerer with a prepared spell, a plan and room for stress.')
     w.caster = m.id

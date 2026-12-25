@@ -3,8 +3,22 @@ import { example } from './fixtures'
 import { addFlaw } from '../foundry/service'
 import { shared } from '../src/files'
 import { skills } from '../src/rules/tables'
-import { newSoldier, diceCount, movementLimit } from '../foundry/play'
-import { accept, marked, type Party } from '../foundry/campaign'
+import {
+  actions,
+  newSoldier,
+  diceCount,
+  movementLimit,
+  resolveTest,
+  testBlock,
+} from '../foundry/play'
+import {
+  accept,
+  fieldPlan,
+  fieldResult,
+  initialField,
+  marked,
+  type Party,
+} from '../foundry/campaign'
 import {
   newBook,
   approach,
@@ -236,8 +250,8 @@ test('automatic hazard traits cannot be counted twice, and situational flaws rem
   expect(danger('swim', 21).lines.join()).toContain('Can’t Swim')
   expect(() => danger('swim', 21, { context: ['Landwise'] })).toThrow()
 })
-test('a held soldier still resists a toxin but cannot march or swim', () => {
-  const { a, danger } = setup()
+test('B1 · Hold blocks deliberate actions and participation, preserving forced tests', () => {
+  const { a, party, m, book, danger } = setup()
   a.effects = [
     {
       id: 'hold',
@@ -258,6 +272,49 @@ test('a held soldier still resists a toxin but cannot march or swim', () => {
   expect(danger('poison', 81).patch['conditions.Sick']).toBe(true)
   expect(() => danger('march', 21)).toThrow(/Held/)
   expect(() => danger('swim', 21)).toThrow(/movement/)
+  expect(() => danger('patrol', 21)).toThrow(/Held/)
+  expect(() => danger('forage', 21)).toThrow(/Held/)
+  expect(() => planAttempt(book, party, { ...m, skill: 'command' })).toThrow(/Held/)
+  expect(() =>
+    planAttempt(book, party, { ...m, pc: 'b', participants: ['b', 'a'], skill: 'lore' }),
+  ).toThrow(/Held/)
+  for (const t of actions(a).checks) {
+    if (t.skill === 'luck') expect(testBlock(a, t, 'normal')).toBeUndefined()
+    else expect(testBlock(a, t, 'normal')).toMatch(/Held/)
+  }
+  expect(danger('fall10', 81).patch.damage).toBe(2)
+  expect(
+    fieldResult(party, 'a', { ...initialField, kind: 'trauma', trauma: 'Terror' }, [21]).roll.ok,
+  ).toBe(true)
+  a.effects = []
+  expect(danger('patrol', 21).summary).toContain('Success')
+})
+test('B2 · Head injury blocks Shooting for the roller and helpers until healed', () => {
+  const { a, party, m, book } = setup()
+  a.damage = 3
+  a.injuries = ['Head']
+  const shooting = actions(a).checks.find((t) => t.skill === 'shooting')!
+  const shot = { ...m, skill: 'shooting' as const }
+  expect(() => resolveTest(a, shooting, 'normal', [21])).toThrow(/Head/)
+  expect(() => planAttempt(book, party, shot)).toThrow(/Head/)
+  expect(() =>
+    fieldPlan(party, 'b', {
+      ...initialField,
+      skill: 'lore',
+      second: 'shooting',
+      participants: ['b', 'a'],
+    }),
+  ).toThrow(/Head/)
+  expect(
+    fieldPlan(party, 'a', {
+      ...initialField,
+      skill: 'alertness',
+      participants: ['a'],
+    }).notes.join(),
+  ).toContain('standing watch')
+  a.damage = 2
+  expect(resolveTest(a, shooting, 'normal', [21]).ok).toBe(true)
+  expect(attempt(book, party, shot, [21]).book.objective?.progress).toBe(1)
 })
 function battle() {
   const { a } = setup()

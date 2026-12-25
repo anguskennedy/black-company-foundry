@@ -1,10 +1,10 @@
 # The Black Company for Foundry VTT
 
-Development source for a Foundry VTT game system based on **The Black Company RPG Playtest 3.1**. The current build is **0.8.0**, tested against **Foundry 14 Stable 13, build 371**.
+Development source for a Foundry VTT game system based on **The Black Company RPG Playtest 3.1**. The current build is **0.8.1**, tested against **Foundry 14 Stable 13, build 371**.
 
 Use the system to manage a squad, resolve field objectives and hazards, run encounters and major battles, and track sorcery, injuries, supplies and advancement. Stitch and Flint are optional sample soldiers. The system works with your own characters and scenes.
 
-[Playing guide](foundry/README.md) · [Soldier import format](FORMAT.md) · [Rulebook audit](foundry/RULEBOOK-AUDIT-060.md)
+[Playing guide](foundry/README.md) · [Soldier import format](FORMAT.md) · [Rulebook audit](foundry/RULEBOOK-AUDIT-080.md)
 
 ## Build a local copy
 
@@ -29,7 +29,7 @@ There is no published release or installation URL yet. The manifest in `foundry/
 
 - `npm test` runs the portable rules and system tests in a fresh checkout.
 - `npm run test:foundry` rebuilds the package and runs the Foundry tests plus an integration check against an installed copy of Foundry 14.371. Set `FOUNDRY_APP` to the application directory containing `common/server.mjs` and `package.json` if you use a different location from the default Mac install.
-- `node foundry/playtests/rule-checks-060.mjs` compares selected outcomes with the playtest rules.
+- `node foundry/playtests/rule-checks-080.mjs` compares selected outcomes with the playtest rules. See the [0.8.0 audit](foundry/RULEBOOK-AUDIT-080.md) for expected differences and the earlier checks.
 
 The system lives in `foundry/`. Shared rules, soldier validation and schema code live in `src/`. In a fresh checkout, `npm run build` also builds Foundry. The development workspace shares its npm configuration with a separate local web character creator. The creator commands (`forms`, `dev`, `build:creator`, `preview` and `e2e`) require those local files. The creator interface, private game files, exports and Foundry software are excluded.
 

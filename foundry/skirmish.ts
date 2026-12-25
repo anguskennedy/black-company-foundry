@@ -3,7 +3,7 @@ import { sick, endBoost, heldFast, enchant, keen, tick, spendShot, spellReductio
 import { quality, reloadTime, weaponsFor, wornArmour, wornName } from './equipment'
 import type { War, Site } from './war'
 import { firstAid } from './campaign'
-import { quantity, count, weaponKey, spellsOf, relieveStress } from './service'
+import { quantity, count, gifted, weaponKey, spellsOf, relieveStress } from './service'
 import {
   able,
   actions,
@@ -36,7 +36,7 @@ import {
   type Request,
   type Choices,
 } from './sorcery'
-import { down, has, out, profileFor, strike, type Enemy } from './enemies'
+import { combatArms, down, has, out, profileFor, strike, type Enemy } from './enemies'
 
 import {
   trait,
@@ -330,7 +330,8 @@ function reload(u: Unit, action: string) {
   if (!loads(u)[id]) throw Error('Already loaded.')
   load(u, id, loads(u)[id] - 1)
 }
-export const learnedBlasts = (s: Live) => spellsOf(s).filter((sp) => sp.name.startsWith('Blast ('))
+export const learnedBlasts = (s: Live) =>
+  gifted(s) ? spellsOf(s).filter((sp) => sp.name.startsWith('Blast (')) : []
 // Older fights recorded spent supplies on the unit only. Once the actor has
 // a stock list it is the sole source of remaining quantities across scenes.
 export const remaining = (s: Live, id: string, u: Unit) =>
@@ -460,7 +461,7 @@ export function options(f: Fight, r: Roster, pc: string, foe: string) {
       add(sp.id, sp.name)
     add('sprint', 'Sprint · move on the map')
     add('pass', 'Move, ready or other action')
-    if (spellsOf(s).length) add('spell', 'Record a manual spell ruling')
+    if (gifted(s) && spellsOf(s).length) add('spell', 'Record a manual spell ruling')
   }
   return opts
 }
@@ -473,7 +474,7 @@ export function preview(f: Fight, r: Roster, m: Move) {
   if (!choice) throw Error('Choose an available action for this turn.')
   let attack = actions(s).attacks.find((a) => a.id === action)
   const arm = n
-    ? profileFor(n).weapons[m.arm]
+    ? combatArms(n, unit(f, foe).unhorsed)[m.arm]
     : { name: '', hit: 0, crit: 0, range: 0, reload: 0, pierce: false, notes: '' }
   if (
     !arm ||
@@ -528,6 +529,11 @@ export function preview(f: Fight, r: Roster, m: Move) {
   const fixed = test && (test.risk || test.take || requiredRisk(s, test))
   const reasons: string[] = [],
     errors: string[] = []
+  if (action === 'task' && test) {
+    errors.push(...physicalLimits(s, test))
+    if (activeInjuries(s).includes('Head') && ['lore', 'alertness'].includes(test.skill))
+      reasons.push('Head injury prevents reading and standing watch.')
+  }
   const factors = test ? traitFactors(s, original ?? test, m.context) : { plus: [], minus: [] }
   const plus: string[] = [...factors.plus],
     minus = test ? [...snags(s, test.skill, true), ...factors.minus] : []
@@ -564,11 +570,18 @@ export function preview(f: Fight, r: Roster, m: Move) {
   if (attack && enemyHeld) plus.push('Restrained target')
   if (defending && restrained) minus.push('Restrained')
   if (attack?.weapon?.ammunition && enchant(s, 'force')) plus.push('Force')
-  if (
-    (attack || defending) &&
-    (n?.exhausted || n?.sick || enchant(n, 'affliction') || enchant(n, 'light-talent')?.amount)
+  const impaired = !!(
+    n &&
+    (n.exhausted ||
+      n.sick ||
+      enchant(n, 'affliction') ||
+      enchant(n, 'light-talent')?.amount ||
+      enchant(n, 'illusion')?.note === 'Overwhelming')
   )
-    plus.push('Impaired opponent')
+  if ((attack || defending) && impaired) plus.push('Impaired opponent')
+  // A soldier's own Edge (a shield, for example) is not an enemy Snag.
+  const enemyShotBlocked =
+    defending && !!(impaired || m.enemySnag || (arm.range && m.distance > arm.range))
   if (test?.risk === 'Specialist' && !plus.includes('Specialist')) plus.push('Specialist')
   const distant = !!(attack?.ranged && m.distance > 10 && trait(s, 'Bad Sight'))
   if (distant && !minus.includes('Bad Sight')) minus.push('Bad Sight')
@@ -666,7 +679,7 @@ export function preview(f: Fight, r: Roster, m: Move) {
     if (attack) errors.push(...physicalLimits(s, attack))
     if (defending && m.enemySnag) plus.push('Enemy Snag')
     if (called && defending) {
-      if ((base && m.distance > base) || m.enemySnag) {
+      if (enemyShotBlocked) {
         called = false
         errors.push('An enemy called shot requires no existing Snag.')
       } else plus.push('Enemy called shot')
@@ -783,7 +796,7 @@ export function preview(f: Fight, r: Roster, m: Move) {
     (critical ? arm.crit : arm.hit) +
     Number(opening && defending) +
     (defending && m.trueName ? 2 : 0) +
-    (n ? keen(n, arm.name) : 0) +
+    (n ? keen(n, profileFor(n).weapons[m.arm].name) : 0) +
     Number(defending && called) -
     Number(defending ? u.careful : careful) -
     Number(defending && !!u.nimble)
@@ -835,6 +848,7 @@ export function preview(f: Fight, r: Roster, m: Move) {
     grappling,
     reply,
     called,
+    enemyShotBlocked,
     test,
     mode,
     errors,
