@@ -1,8 +1,16 @@
 # The Black Company for Foundry
 
-Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 0.12.1
+Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 0.12.2
 
 The [0.12.0 rulebook audit](RULEBOOK-AUDIT-0120.md) tracks fixes and remaining GM workarounds.
+
+## Changes in 0.12.2
+
+All ten issues from the 0.12.0 audit are fixed. Existing actors and encounters need no conversion.
+
+- **Battle support** · pp. 14, 19, 23, 52. Committing a prepared spell uses the soldier’s next action, even if it is an extra action. It ends Careful Attack, Nimble and the temporary extra step of Protection. Ordinary Protection still follows its duration. Undo restores the defences and the preparation.
+- **Siege impact** · pp. 9, 20. Getting clear of an incoming shot counts as dodging. With a current Maimed leg, gut or chest injury, the board explains why the soldier cannot dodge and offers **Apply impact**. An arm injury or a healed location allows the ordinary Agility test.
+- **Long-range Blast** · pp. 4, 19, 23, 45. Beyond 100 yards the spell tests Luck once for errancy. If an optional Edge is available, choose **Risk 1 stress** for the better of two results or **Roll once**. Lucky applies to each Luck test. A Company victory Edge goes to the next test even if you decline the risk. If Power already used that Edge, it cannot improve errancy too. A prepared release needs no new control test. GM review uses the original choice and dice.
 
 ## Changes in 0.12.1
 
@@ -236,7 +244,7 @@ Open **Structures & siege** on any encounter, enter a name, choose the material 
 
 - For a breach, pick the soldier and tool. The sheet shows the Strength successes needed. Impossible combinations are disabled. A pick opens a wooden door without a test.
 - For bombardment, choose the engine and captain. Confirm that a team spent the full day working, check the selected Care calendars and use **Resolve full day**. A soldier uses the lower of Command and Craft. An allied NPC uses Luck and an enemy reverses it. A critical failure breaks the engine. Replace it when the GM agrees. A weakened structure adds one step to future impact. Metal can weaken but survives even Devastating impact.
-- **Exposed participant** is independent of the soldier operating the engine. Choose a target on the field and check the name, size and injury. Human targets face Slain, large predators face Dying and war elephants face Maimed. The GM chooses the size for custom NPCs. **Avoid impact** tests a soldier’s Agility. The most affected soldier’s Luck success helps an allied NPC avoid impact and leaves an enemy NPC in the way. The GM can record Hit or Avoided directly and decides for neutrals. A Held target cannot move out of the way.
+- **Exposed participant** is independent of the soldier operating the engine. Choose a target on the field and check the name, size and injury. Human targets face Slain, large predators face Dying and war elephants face Maimed. The GM chooses the size for custom NPCs. **Avoid impact** tests a soldier’s Agility if they can dodge. A current disabling injury leaves **Apply impact** instead. The most affected soldier’s Luck success helps an allied NPC avoid impact and leaves an enemy NPC in the way. The GM can record Hit or Avoided directly and decides for neutrals. A Held target cannot move out of the way.
 
 ## Shared sorcery in 0.6.0
 

@@ -6,7 +6,7 @@ import { profileFor, out } from './enemies'
 import {
   spellArea,
   fireResponse,
-  fireLuckPlan,
+  spellLuckPlan,
   onField,
   helperPoints,
   npcPlan,
@@ -65,7 +65,7 @@ function FireLuck({
   const n = r.npc[id]
   if (!n || heldFast(n) || out(n) || enchant(n, 'dampening-fire')) return null
   const { pc, people, enemy, assigned, risk } = fireResponse(v, self, id, c)
-  const plan = r.pc[pc] && fireLuckPlan(r.pc[pc])
+  const plan = r.pc[pc] && spellLuckPlan(r.pc[pc], 'fire-luck')
   const set = (value: NonNullable<Choices['fireLuck']>[string]) =>
     change({ fireLuck: { ...c.fireLuck, [id]: { ...c.fireLuck?.[id], ...value } } })
   return (

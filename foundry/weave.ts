@@ -194,10 +194,10 @@ export function fireResponse(field: Field, self: string, id: string, c: Choices)
   return { people, pc, assigned, enemy, risk: choice?.risk === true }
 }
 
-export const fireLuckPlan = (s: Live) =>
+export const spellLuckPlan = (s: Live, id: 'fire-luck' | 'errancy') =>
   sheetPlan(s, {
-    id: 'fire-luck',
-    name: 'Fire Talent',
+    id,
+    name: id === 'errancy' ? 'Errancy' : 'Fire Talent',
     skill: 'luck',
     rating: 50,
     detail: '',
@@ -413,7 +413,7 @@ const taint = [
   'Weakened',
 ]
 export async function weave(
-  field: Field,
+  field: Field & { chooseErrancy?: (name: string, edges: string[]) => Promise<boolean> },
   k: string,
   m: Cast,
   draw: Draw,
@@ -533,36 +533,52 @@ export async function weave(
     )
     return v
   }
+  const luck = async (
+    id: 'errancy' | 'fire-luck',
+    label: string,
+    pc: string | undefined,
+    risk?: boolean,
+  ) => {
+    if (!pc) {
+      const [die] = await draw(1, 100, { label })
+      lines.push(label + ' · ' + die + ' vs 50%')
+      return grade(die, 50)
+    }
+    // Control can spend the Company Edge before errancy. Release can return
+    // stress first. Keep eligibility at the start of a simultaneous area hit.
+    const soldier = r.pc[pc]
+    const roller = {
+      ...soldier,
+      stress: changes[pc]?.stress ?? soldier.stress,
+      battleEdge: changes[pc]?.battleEdge ?? soldier.battleEdge,
+    }
+    const plan = spellLuckPlan(roller, id)
+    const { test, plus, net } = plan
+    if (id === 'errancy' && plan.mode === 'edge' && risk === undefined)
+      risk = await field.chooseErrancy?.(r.names[pc], plus)
+    const mode = plan.mode === 'edge' && risk !== true ? 'normal' : plan.mode
+    const dice = await draw(diceCount(mode), 100, { pc, label })
+    const result = resolveTest(roller, test, mode, dice, net)
+    if (Object.keys(result.changes).length) patch(changes, pc, result.changes)
+    const kept = dice[result.kept]
+    lines.push(
+      label +
+        ' · ' +
+        r.names[pc] +
+        ' · ' +
+        dice.join(' / ') +
+        (dice.length > 1 ? ' → ' + kept : '') +
+        ' vs 50% · ' +
+        result.outcome,
+    )
+    if (plus.length) lines.push('Edge · ' + plus.join(', ') + ' · ' + mode)
+    return grade(kept, 50)
+  }
   const fireLuck = async (id: string, caster: string, c: Choices) => {
     const { people, pc, enemy, risk } = fireResponse(field, caster, id, c)
+    if (pc && !people.includes(pc)) throw Error('Choose the most affected soldier for NPC Luck.')
     const label = r.names[id] + (enemy ? ' · Enemy · reverse Luck' : ' · Ally · Luck')
-    let g: number
-    if (pc) {
-      if (!people.includes(pc)) throw Error('Choose the most affected soldier for NPC Luck.')
-      // Resolve the same fire simultaneously. An earlier hit in this area cannot
-      // disqualify the roller, but stress and a spent next-test Edge still count.
-      const s = r.pc[pc]
-      const roller = {
-        ...s,
-        stress: changes[pc]?.stress ?? s.stress,
-        battleEdge: changes[pc]?.battleEdge ?? s.battleEdge,
-      }
-      const plan = fireLuckPlan(roller)
-      const { test, plus, net } = plan
-      const mode = !risk && plan.mode === 'edge' ? 'normal' : plan.mode
-      const dice = await draw(diceCount(mode), 100, { pc, label })
-      const result = resolveTest(roller, test, mode, dice, net)
-      if (Object.keys(result.changes).length) patch(changes, pc, result.changes)
-      g = grade(dice[result.kept], 50)
-      lines.push(
-        label + ' · ' + r.names[pc] + ' · ' + dice.join(' / ') + ' vs 50% · ' + result.outcome,
-      )
-      if (plus.length) lines.push('Edge · ' + plus.join(', ') + ' · ' + mode)
-    } else {
-      const [die] = await draw(1, 100, { label })
-      g = grade(die, 50)
-      lines.push(label + ' · ' + die + ' vs 50%')
-    }
+    const g = await luck('fire-luck', label, pc, risk)
     return enemy ? 3 - g : g
   }
   if (m.action === 'field') {
@@ -1173,14 +1189,12 @@ export async function weave(
     }
   }
   if (base === 'Blast' && area.d > 100) {
-    const [die] = await draw(1)
-    lines.push('Errancy · Luck ' + die)
-    if (die > 50)
+    // A magic item uses its wielder. A surviving anchor can still fire without an able maker.
+    const pc = r.pc[proxy] && able(r.pc[proxy]) ? proxy : undefined
+    const g = await luck('errancy', 'Errancy · Luck', pc, m.risk)
+    if (g < 2)
       return finish(
-        'Miss by ' +
-          (area.d / 10).toFixed(1) +
-          ' yd' +
-          (grade(die, 50) === 0 ? ' toward allies' : ''),
+        'Miss by ' + (area.d / 10).toFixed(1) + ' yd' + (g === 0 ? ' toward allies' : ''),
       )
   }
   if (c.note) lines.push(c.note.slice(0, 180))

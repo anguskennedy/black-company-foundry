@@ -15,7 +15,7 @@ globalThis.release = { ...release, version: release.generation + '.' + release.b
 globalThis.getDocumentClass = (name) => core.documents['Base' + name]
 const system = new core.packages.BaseSystem(await json(join(pkg, 'system.json')), { strict: true })
 assert.equal(system.availability, core.CONST.PACKAGE_AVAILABILITY_CODES.VERIFIED)
-assert.equal(system.version, '0.12.1')
+assert.equal(system.version, '0.12.2')
 const cover = system.media.find((entry) => entry.type === 'setup')
 const coverPath = cover?.thumbnail || cover?.url
 assert.equal(coverPath, `systems/${system.id}/company-cover.webp`)
@@ -631,6 +631,52 @@ await (await board()).run('undo')
 assert.deepEqual(medic.spent, [])
 assert.equal(medic.damage, 0)
 assert.equal(hero.damage, 0)
+// B10. Prepare at leisure, then release over 150 yards. GM review must use
+// the player's decision and kept Luck roll, without a second Power test.
+{
+  const dialog = foundry.applications.api.DialogV2
+  const original = dialog.confirm
+  const token = tokens.get('foe')._source
+  const oldX = token.x
+  token.x = tokens.get('medic')._source.x + 150 * 60
+  const choices = { ...request.choices, target: 'foe', time: 3, spend: { range: 4 } }
+  const held = { id: fire.id, details: '200 yd', focused: false, formula: JSON.stringify(choices) }
+  medic.updateSource({ prepared: [held], stress: 1, battleEdge: true })
+  for (const risk of [false, true]) {
+    let prompts = 0
+    dialog.confirm = async (options) => {
+      if (!options.window.title.includes('errancy')) return true
+      assert.equal(game.user, player)
+      assert.match(options.content, /Company victory/)
+      prompts++
+      return risk
+    }
+    game.user = player
+    combatDie = 85
+    await (await magicSheet()).run({ action: 'release', id: fire.id, choices })
+    assert.equal(prompts, 1)
+    assert.equal(message.getFlag('black-company', 'casting').m.risk, risk)
+    assert.deepEqual(
+      message.rolls.map((r) => r.formula),
+      [risk ? '2d100' : '1d100'],
+    )
+    assert.match(message.content, /Miss by 15.0 yd/)
+    assert.equal(medic.battleEdge, true)
+    await approveLatest()
+    assert.equal(prompts, 1)
+    assert.equal(medic.battleEdge, false)
+    assert.equal(medic.stress, Number(risk))
+    assert.equal(medic.prepared.length, 0)
+    await (await board()).run('undo')
+    assert.equal(medic.battleEdge, true)
+    assert.equal(medic.stress, 1)
+    assert.equal(medic.prepared.length, 1)
+  }
+  medic.updateSource({ prepared: [], stress: 0, battleEdge: false })
+  token.x = oldX
+  dialog.confirm = original
+  combatDie = 42
+}
 const ward = {
   action: 'cast',
   id: 'dampening-fire',
@@ -743,7 +789,9 @@ await (await board()).run('restart')
     choices: { ...aim, time: 3, spend: { duration: 1, anchor: 1 }, trigger: 'Wear' },
   }
   medic.updateSource({ anchors: [amulet], stress: 1 })
-  await (await magicSheet()).run({
+  await (
+    await magicSheet()
+  ).run({
     action: 'item',
     index: 0,
     id: 'sense',
@@ -1048,14 +1096,22 @@ assert.equal((await board()).f.war.wins, 0)
   const caster = flags.skirmish.units.find((u) => u.id === 'medic')
   medic.updateSource({ prepared: [{ id: 'sense', details: 'Test', focused: true }] })
   caster.heldBy = 'foe'
+  caster.careful = caster.nimble = true
+  const defence = async () => {
+    const u = (await board()).f.units.find((x) => x.id === 'medic')
+    return [u.careful, u.nimble]
+  }
   await assert.rejects((await board()).run('war', support), /ready sorcerer/)
   assert.equal(medic.prepared.length, 1)
   assert.equal(medic.stress, 0)
   assert.equal((await board()).f.war.caster, '')
+  assert.deepEqual(await defence(), [true, true])
   delete caster.heldBy
   await (await board()).run('war', support)
   assert.equal((await board()).f.war.caster, 'medic')
+  assert.deepEqual(await defence(), [false, false])
   await (await board()).run('undo')
+  assert.deepEqual(await defence(), [true, true])
   assert.equal(medic.prepared.length, 1)
   medic.updateSource({ prepared: [] })
 }
@@ -1096,6 +1152,21 @@ assert.equal((await board()).f.site, null)
     return message
   }
   await (await board()).run('siege', { kind: 'build', name: 'Gate', material: 1, barrier: 3 })
+  // B9. A wound acquired before GM review invalidates the earlier dodge.
+  const avoid = { ...people, kind: 'avoid', id: 'hero', size: 0 }
+  await (await board()).run('siege', avoid)
+  const dodgeRef = (await board()).call.ref
+  await supply(player, 13)
+  hero.updateSource({ damage: 3, injuries: ['Left leg'] })
+  await assert.rejects(approveLatest(), /roll changed|Expired/)
+  assert.equal(hero.damage, 3)
+  await (await board()).run('cancelTactic', dodgeRef)
+  await (await board()).run('siege', avoid)
+  assert.equal(hero.damage, 5)
+  assert.match(message.content, /Injury prevents dodging/)
+  await (await board()).run('undo')
+  assert.equal(hero.damage, 3)
+  hero.updateSource({ damage: 0, injuries: [] })
   const fire = {
     ...people,
     kind: 'fire',
@@ -2002,5 +2073,5 @@ for (const term of [
 console.log(
   'Foundry',
   globalThis.release.version,
-  'verified 0.12.1, stun timing, conscious casualties, persistent sorcery, multi-player captures, siege days and positions, player awards, stores and money, shared approaches, field wounds, delegated rolls, actors, visibility, player approval, treatment, trauma, group tests, advancement, supplies, equipment, ambush, restraint, pursuit, battles, sieges, spell approval, preparation, undo, replay, squad handover, objectives, hazards, shared awards and wider losses.',
+  'verified 0.12.2, support expiry, siege injuries, errancy, stun timing, conscious casualties, persistent sorcery, multi-player captures, siege days and positions, player awards, stores and money, shared approaches, field wounds, delegated rolls, actors, visibility, player approval, treatment, trauma, group tests, advancement, supplies, equipment, ambush, restraint, pursuit, battles, sieges, spell approval, preparation, undo, replay, squad handover, objectives, hazards, shared awards and wider losses.',
 )

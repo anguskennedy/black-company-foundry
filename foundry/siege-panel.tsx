@@ -468,6 +468,7 @@ export function SiegePanel({ f, r, gm, busy, submit, playerControls }: Props) {
                     <strong>
                       {r.names[target]} · {sizes[plan.size]} · {damage[plan.next]} on impact
                     </strong>
+                    {plan.injuryBlocksDodge && <small>Injury prevents dodging.</small>}
                     {plan.canAvoid && r.npc[target] && (
                       <label>
                         NPC avoidance

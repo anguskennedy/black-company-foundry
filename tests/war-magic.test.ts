@@ -2085,3 +2085,175 @@ test('an item user can concentrate without learning Sense or changing the maker�
   expect(b.effects).toEqual([])
   expect(a.focus.id).toBe('hold')
 })
+
+// Playtest 3.1 · 0.12.2 audit
+test.each([false, true])(
+  'battle support ends action-limited defences (extra action %s)',
+  async (extra) => {
+    const v = field(false)
+    apply(v, await weave(v, 'a', cast('blast-fire', {}, 'prepare'), dice([24])))
+    apply(v, await weave(v, 'a', cast('protection'), dice()))
+    v.r.pc.a.effects[0].boosted = true
+    const { f, r } = v
+    f.war = war()
+    const u = unit(f, 'a')
+    u.careful = u.nimble = true
+    if (extra) {
+      u.spent = true
+      f.bonus = 'a'
+    }
+    const order = {
+      kind: 'back' as const,
+      id: 'a',
+      spell: 'blast-fire',
+      description: 'Cover retreat',
+    }
+    const before = structuredClone(v)
+    await expect(battle(f, r, { ...order, description: ' ' }, dice())).rejects.toThrow(/plan/)
+    expect(v).toEqual(before)
+    const result = await battle(f, r, order, dice())
+    expect(v).toEqual(before)
+    apply(v, result)
+    expect(unit(v.f, 'a')).toMatchObject({ spent: true, careful: false, nimble: false })
+    expect(v.f.bonus).toBe('')
+    expect(r.pc.a.effects).toMatchObject([{ id: 'protection', boosted: false }])
+    expect(r.pc.a.prepared).toEqual([])
+  },
+)
+test.each(['Left leg', 'Right leg', 'Gut', 'Chest'])(
+  'a current %s wound prevents siege dodging, a healed one allows it',
+  async (injury) => {
+    const v = field()
+    apply(v, await siege(v.f, v.r, position, dice()))
+    const s = v.r.pc.a
+    s.damage = 3
+    s.injuries = [injury]
+    s.battleEdge = true
+    const order = { ...position, kind: 'avoid' as const, risk: true }
+    expect(impactPlan(v.r, 'a').canAvoid).toBe(false)
+    const hit = await siege(v.f, v.r, order, dice())
+    expect(hit.lines).toContain('Injury prevents dodging.')
+    expect(hit.changes.a.damage).toBe(5)
+    expect(hit.changes.a.battleEdge).toBeUndefined()
+    s.damage = 2
+    expect(impactPlan(v.r, 'a').canAvoid).toBe(true)
+    const safe = await siege(v.f, v.r, order, dice([85, 13]))
+    expect(safe.outcome).toBe('Avoided')
+    expect(safe.changes.a.battleEdge).toBe(false)
+  },
+)
+test('a Maimed arm still allows a siege dodge', async () => {
+  const v = field()
+  apply(v, await siege(v.f, v.r, position, dice()))
+  Object.assign(v.r.pc.a, { damage: 3, injuries: ['Left arm'] })
+  expect((await siege(v.f, v.r, { ...position, kind: 'avoid' }, dice([1]))).outcome).toBe('Avoided')
+})
+
+const farBlast = { time: 3, ingredient: true, spend: { range: 4 } }
+async function preparedBlast() {
+  const v = field(false)
+  apply(v, await weave(v, 'a', cast('blast-fire', farBlast, 'prepare'), dice([24])))
+  v.r.pc.a.battleEdge = true
+  return v
+}
+const releaseBlast = (distance = 150) => cast('blast-fire', { target: 'x', distance }, 'release')
+test.each([true, false])(
+  'errancy offers both Luck sources and consumes the Company Edge (risk %s)',
+  async (risk) => {
+    const v = await preparedBlast()
+    const s = v.r.pc.a
+    s.enlistment.feats.push({ id: 'lucky', name: 'Lucky', effect: '', choices: [] })
+    const calls: string[][] = []
+    const result = await weave(
+      {
+        ...v,
+        chooseErrancy: async (name, edges) => {
+          calls.push([name, ...edges])
+          return risk
+        },
+      },
+      'a',
+      releaseBlast(),
+      risk ? dice([99, 24]) : dice([99]),
+    )
+    expect(calls).toEqual([['Caster', 'Lucky', 'Company victory']])
+    expect(result.lines.join(' ')).toContain('Lucky, Company victory')
+    expect(result.outcome).toContain(risk ? 'Cast' : '15.0 yd toward allies')
+    apply(v, result)
+    expect(s).toMatchObject({ battleEdge: false, prepared: [], stress: 0 })
+    expect(v.r.npc.x.damage).toBe(risk ? 1 : 0)
+  },
+)
+test.each([
+  [99, 85, false],
+  [99, 100, true],
+] as const)(
+  'errancy uses the kept miss of %i and %i and risks stress once',
+  async (a, b, critical) => {
+    const v = await preparedBlast()
+    const res = await weave(v, 'a', { ...releaseBlast(), risk: true }, dice([a, b]))
+    expect(res.outcome).toBe('Miss by 15.0 yd' + (critical ? ' toward allies' : ''))
+    expect(res.changes.x).toBeUndefined()
+    apply(v, res)
+    expect(v.r.pc.a).toMatchObject({ stress: 1, battleEdge: false, prepared: [] })
+  },
+)
+test('range is measured to the target, exactly 100 yards spends no Luck or Company Edge', async () => {
+  const v = await preparedBlast()
+  v.combat = true
+  v.distances['a:x'] = 100
+  apply(v, await weave(v, 'a', releaseBlast(150), dice()))
+  expect(v.r.pc.a.battleEdge).toBe(true)
+  expect(v.r.npc.x.damage).toBe(1)
+})
+test('the next-test Edge used on Power cannot improve errancy a second time', async () => {
+  const v = field(false)
+  v.r.pc.a.battleEdge = true
+  const m = cast('blast-fire', { ...farBlast, target: 'x', distance: 150, mode: 'normal' })
+  const res = await weave(v, 'a', { ...m, risk: true }, dice([24], [85]))
+  expect(res.outcome).toBe('Miss by 15.0 yd')
+  expect(res.changes.a.battleEdge).toBe(false)
+  expect(res.lines.filter((line) => line.includes('Company victory'))).toHaveLength(1)
+})
+test('a broken caster cannot risk stress if the preparation gives no relief', async () => {
+  const v = await preparedBlast()
+  v.r.pc.a.stress = 4
+  v.r.pc.a.prepared[0].absorbed = true
+  const res = await weave(v, 'a', { ...releaseBlast(), risk: true }, dice([85]))
+  expect(res.outcome).toBe('Miss by 15.0 yd')
+  apply(v, res)
+  expect(v.r.pc.a).toMatchObject({ stress: 4, battleEdge: false })
+})
+test('an item uses its wielder’s Luck and an anchor can still fire after its maker dies', async () => {
+  const v = field(false)
+  apply(
+    v,
+    await weave(
+      v,
+      'a',
+      cast('blast-fire', {
+        time: 4,
+        ingredient: true,
+        spend: { range: 4, anchor: 1 },
+        trigger: 'Touch',
+      }),
+      dice([24]),
+    ),
+  )
+  const { a, b } = v.r.pc
+  a.damage = 5
+  b.battleEdge = true
+  const effect = { target: 'x', distance: 150 }
+  const triggered = await weave(v, 'a', cast('blast-fire', effect, 'trigger'), dice([23]))
+  expect(triggered.changes.x.damage).toBe(1)
+  const used = await weave(
+    v,
+    'a',
+    { ...cast('blast-fire', effect, 'item'), target: 'b', risk: true },
+    dice([89, 13]),
+  )
+  apply(v, used)
+  expect(b).toMatchObject({ stress: 1, battleEdge: false })
+  expect(a.anchors).toEqual([])
+  expect(v.r.npc.x.damage).toBe(1)
+})

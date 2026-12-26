@@ -30,7 +30,7 @@ import {
   tokenStatus,
 } from './skirmish'
 import { diceCount } from './play'
-import { chooseExtra, testRoll, postRoll, values, reviewedDice } from './rolls.mjs'
+import { chooseErrancy, chooseExtra, testRoll, postRoll, values, reviewedDice } from './rolls.mjs'
 
 const id = 'black-company'
 const { Actor, Scene, Combat, ChatMessage } = foundry.documents
@@ -1041,7 +1041,12 @@ async function command(combat, before, cmd, who) {
       rolls.push(d)
       return values(d)
     }
-    const result = await weave({ ...before, combat: true, encounter: combat.id }, pc, cast, draw)
+    const result = await weave(
+      { ...before, combat: true, encounter: combat.id, chooseErrancy },
+      pc,
+      cast,
+      draw,
+    )
     const now = check(combat, before)
     if (!same(now.distances, before.distances))
       throw Error('The targets moved. Check the anchor again.')
@@ -1854,7 +1859,11 @@ export function arcane(sheet) {
         }
         let bonus
         const result = await weave(
-          field,
+          {
+            ...field,
+            // Save the player's choice with the request so GM review uses the same dice.
+            chooseErrancy: async (name, edges) => (m.risk = await chooseErrancy(name, edges)),
+          },
           field.self,
           m,
           draw,

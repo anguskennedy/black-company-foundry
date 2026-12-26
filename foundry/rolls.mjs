@@ -36,6 +36,27 @@ export function postRoll(roll, data, messageMode) {
     : foundry.documents.ChatMessage.create(data, { messageMode })
 }
 
+// Ask after control and any preparation refund, just before the Luck roll.
+export async function chooseErrancy(name, edges) {
+  const escape = foundry.utils.escapeHTML
+  return !!(await foundry.applications.api.DialogV2.confirm({
+    window: { title: 'Blast errancy · Luck 50%' },
+    content:
+      '<p>' +
+      escape(name) +
+      ' · ' +
+      escape(edges.join(' + ')) +
+      '</p>' +
+      '<p>Risk 1 stress to roll twice and keep the better result?</p>' +
+      (edges.includes('Company victory')
+        ? '<p>This test uses the Company Edge either way.</p>'
+        : ''),
+    yes: { label: 'Risk 1 stress' },
+    no: { label: 'Roll once' },
+    rejectClose: false,
+  }))
+}
+
 // This prompt follows the kept control die, including a Stubborn retry.
 // Never turn closing a dialog into another spellcasting roll.
 export async function chooseExtra(s, req, die) {

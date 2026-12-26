@@ -1,4 +1,4 @@
-import { heldFast, ward } from './arcana'
+import { endBoost, heldFast, ward } from './arcana'
 import {
   able,
   sheetPlan,
@@ -9,6 +9,7 @@ import {
   damage,
   grade,
   incoming,
+  noDodge,
   resolveTest,
   snags,
   type Mode,
@@ -326,7 +327,10 @@ export async function battle(f: Fight, r: Roster, m: WarOrder, draw: Draw): Prom
     w.contribution = m.description.trim().slice(0, 200)
     if (t.phase === 'Extra action') next.bonus = ''
     else u.spent = true
+    // Support replaces an attack, including when it uses an extra action.
+    u.careful = u.nimble = false
     changes[m.id] = interrupt(s, {
+      ...endBoost(s),
       prepared: s.prepared.filter((x) => x.id !== m.spell),
       stress: s.stress + 1,
     })
@@ -592,8 +596,10 @@ export function impactPlan(r: Roster, id: string, customSize = 0) {
   const hit = s ? incoming(s, severity, true, undefined, true) : undefined
   const after = n ? Math.max(0, severity - ward(n)) : 0
   const next = hit ? hit.next : after ? Math.min(5, Math.max(n.damage + 1, after)) : n.damage
-  const canAvoid = !heldFast(s ?? n) && (s ? able(s) : n.damage < 4)
-  return { size, custom, next, hit, canAvoid }
+  // Getting clear of a siege shot is a dodge (pp. 9, 20).
+  const injuryBlocksDodge = !!s && noDodge(s)
+  const canAvoid = !injuryBlocksDodge && !heldFast(s ?? n) && (s ? able(s) : n.damage < 4)
+  return { size, custom, next, hit, canAvoid, injuryBlocksDodge }
 }
 export async function siege(f: Fight, r: Roster, m: SiegeOrder, draw: Draw): Promise<Result> {
   let approach: Live['approach']
@@ -769,7 +775,10 @@ export async function siege(f: Fight, r: Roster, m: SiegeOrder, draw: Draw): Pro
     if (plan.size !== m.size) throw Error('The target size changed. Review the impact.')
     lines.push(sizes[plan.size] + ' · ' + damage[plan.next] + ' on impact')
     let avoided = false
-    if (!plan.canAvoid) lines.push('Unable to move out of the way.')
+    if (!plan.canAvoid)
+      lines.push(
+        plan.injuryBlocksDodge ? 'Injury prevents dodging.' : 'Unable to move out of the way.',
+      )
     else if (s) avoided = (await test('agility', s)) >= 2
     else if (m.avoidance === 'escaped' || m.avoidance === 'hit') {
       avoided = m.avoidance === 'escaped'
@@ -782,8 +791,7 @@ export async function siege(f: Fight, r: Roster, m: SiegeOrder, draw: Draw): Pro
     }
     if (!avoided) {
       if (s && plan.hit) {
-        if (plan.hit.after)
-          changes[m.id] = interrupt(s, { ...changes[m.id], ...plan.hit.changes })
+        if (plan.hit.after) changes[m.id] = interrupt(s, { ...changes[m.id], ...plan.hit.changes })
       } else if (plan.next !== r.npc[m.id].damage) changes[m.id] = { damage: plan.next }
       resolveFalls(next, r, changes, lines)
     }

@@ -4,6 +4,8 @@
 
 Reviewed at `497cbc5`. [Playing guide](README.md) · [Previous audit](RULEBOOK-AUDIT-080.md) · [Repeatable checks](playtests/rule-checks-0120.mjs)
 
+> **[0.12.2 status](README.md#changes-in-0122)** · All 54 comparisons now match. B8–B10 are fixed, including the six remaining cases. Siege evasion uses the dodge restriction on p. 9. The five workflows and two rulings below remain open. The battle support change leaves the stress procedure in T2 unchanged.
+
 > **[0.12.1 status](README.md#changes-in-0121)** · B1–B7 are fixed. All 11 previously differing comparisons for those seven issues now match. The diagnostic exercises the explicit recovery choice when offered. Of 54 comparisons, 48 match and six still show B8–B10. The five workflows and two rulings remain open, including who operates spell dice on separate clients. The original review below describes 0.12.0.
 
 **Fix the lost actions and permanent changes before using more fights to judge balance.** Blast can cost a soldier two actions. A conscious casualty can lose a prepared spell. A dead sorcerer can pay permanent Power. These outcomes can change a fight or a character even if the dice are correct.
