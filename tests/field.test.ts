@@ -258,7 +258,7 @@ test('movement restrictions follow armour, load and active injuries', () => {
 })
 test('old individual reviews still work, squad awards limit choices and clear on acceptance', () => {
   const { a } = setup()
-  expect(marked(a, ['', 'lore', ''])).toContain('lore')
+  expect(() => marked(a, ['', 'lore', ''])).toThrow(/unanimous/)
   a.sessionAwards = [true, false, true]
   expect(() => marked(a, ['', 'lore', ''])).toThrow(/unanimous/)
   expect(() => marked(a, ['lore', '', 'lore'])).toThrow()

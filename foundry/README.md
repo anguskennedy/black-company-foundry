@@ -1,8 +1,42 @@
 # The Black Company for Foundry
 
-Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 0.9.0
+Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 0.10.0
 
 The [0.8.0 rulebook audit](RULEBOOK-AUDIT-080.md) tracks the fixes and remaining GM workarounds.
+
+## Changes in 0.10.0
+
+Open **Squad and field play** in the Actors directory. **Session** handles handovers and advancement. **Stores** handles transactions and money tests. Both work with imported soldiers. Existing 0.9.0 kit, coins, marks and pending reviews stay on the soldier.
+
+### Player choices and advancement · p. 6
+
+1. Use **Review handover** on the squad roster as usual. Foundry remembers both soldiers for session review. Changing a player’s character leaves the old soldier’s kit, injuries and earned marks in place.
+2. On **Session**, discuss Cunning, Intelligence and Camaraderie together. The GM ticks unanimous answers and checks which soldiers each person played. Correct the list for swaps made outside the squad window or add a player without a login. Leave out reserves who only supported the squad. Choose **Record squad decision**.
+3. Each player may choose one unchecked skill per unanimous yes, split between the soldiers the GM confirmed. For example, after switching from Stitch to Flint, two yeses could mark Stitch’s Lore and Flint’s Guile. Either choice can be declined. A former owner can propose a skill without seeing the old sheet. The GM checks availability and uses **Review player choices** in chat, or records choices at the table.
+4. After the relevant players have chosen, use each soldier’s **Session** tab to roll their marked skills. Confirm the gains or **Finish without marks**. The GM can review any former soldier. **Close session** when everyone is finished. Reopening the same review cannot issue more choices.
+
+Finish any earlier per-soldier awards on the original sheets before recording the first new session. Foundry cannot reconstruct who played whom from an old squad decision. The GM confirms the roster for that sitting.
+
+### Supplies and pay · pp. 11–12, 28–29
+
+- **Supplies.** Choose the soldier, transaction, item and quantity. Review the change in carried weight before applying. A transfer removes exactly what the recipient receives. Add new item types under **Kit**. Issue and use change tracked quantities. The table decides what is available and when anything is used.
+- **Food and water.** A successful **Find food and water** hazard supplies four people for two days, or five days on a critical success. Under **Stores**, select the find, day and recipients. A day can be allocated in parts. The system keeps this separate from the weight of packed rations and waterskins.
+- **Treatment.** Check available medical kit and confirm a Snag for low supplies or poor conditions, or an Edge for expert care. The GM judges these circumstances. The book gives no number of treatments per kit.
+- **Pay.** Enter the agreed full amount and confirm whether the soldier is in their first year. First-year recruits get half pay. There is no preset salary or payday. The GM can use a printed sample cost or enter an agreed price. Review the exact coin counts and change. If a result includes a fraction of a copper, agree the coins paid at the table.
+- **Replacement.** Record lost gear with the cost owed. Agree responsibility for broken gear with the supply sergeant. A waived charge is zero. **Pay debt or replace gear** pays a recorded cost once and returns the replacement to the kit. A savings debt returns no gear.
+
+### Money tests · pp. 3–4, 23, 29, 35
+
+Players roll publicly on **Stores** for soldiers they own. The GM selects **Review money test** in chat. The same dice determine the transaction, stress, any advancement mark and use of the squad approach. For play at a physical table the GM enters the player’s dice. For two dice, separate the results with a space.
+
+| Activity | Resolution |
+| --- | --- |
+| Sell loot | Sell at 10% of the item’s value. With Haggler, a successful Guile or Insight test raises that to 15%. Haggler also gives its money Edge. |
+| Gambling | Set the stake and test the lower of Guile and Insight. Net results are a gain of one stake or half a stake, or a loss of one or two stakes, from critical success through critical failure. Settle any loss beyond the purse at the table. |
+| Savings | Confirm each six-month period and test Command. Critical success gives 1d10 sp, success gives 1d100 cp, failure gives nothing and critical failure creates a debt of 1d10 sp. Agree the creditor at the table. |
+| Tonk | Enter a completed hand. Each loser pays each winner. All royal cards double the payout. A player caught losing the drop pays double. A draw requires no payment. Play the cards and adjudicate special plays at the table. |
+
+**Reverse last transaction** restores the affected quantities, balances, marks and other changes for the GM who applied it. It checks that the affected values still match. Later notes stay in the Annals. Use this to correct a recording error. The GM still decides when time has passed and which expenses, supplies and debts apply.
 
 ## Changes in 0.9.0
 
@@ -77,7 +111,7 @@ Open **Actors → Squad and field play**. Each world has one shared roster, one 
 
 ### End of session
 
-Discuss Cunning, Intelligence and Camaraderie together. On **Session**, the GM checks each unanimous yes, reviews the selected soldiers and records the decision once. The list starts with eligible soldiers on duty. On each soldier’s **Session** tab the player can choose a different unchecked skill for each yes or decline it. Roll and review advancement as usual. With no marks, choose **Finish without marks**. Applying gains or finishing clears the award for that soldier. Individual sessions still work when the GM has issued no squad decision.
+Use [player choices and advancement](#player-choices-and-advancement--p-6) to record unanimous answers and distribute any extra marks. Each player can split choices between soldiers they played. Review the resulting marks on each soldier’s sheet.
 
 ### Wider fighting
 
@@ -198,13 +232,13 @@ Open **Group** on the intended roller. Tick the participating soldiers. The shee
 
 ### Advancement and milestones
 
-Use **Session** on each soldier. For each unanimous yes under Cunning, Intelligence and Camaraderie, optionally choose a different unchecked skill. **Roll advancement** tests each marked skill once. A failure earns 1d4 and a critical failure earns 2d4, capped at 99%. Review the saved results before choosing **Apply gains and clear reviewed marks**. Reopening the sheet preserves the review. Luck never advances. Sick, Drunk or Exhausted soldiers cannot add new marks.
+After distributing player choices in the squad window, use **Session** on each soldier. **Roll advancement** tests each marked skill once. A failure earns 1d4 and a critical failure earns 2d4, capped at 99%. Review the saved results before choosing **Apply gains and clear reviewed marks**. Reopening the sheet preserves the review. Luck never advances. Sick, Drunk or Exhausted soldiers cannot add new marks.
 
 After sufficient time has passed, the GM can award a milestone. Choose a skill at 70% or below for +10, a new or replacement feat within the three-feat limit, removal of a flaw, a language, an eligible spell or a magic item record. The GM decides timing and eligibility. Item effects and exceptional training remain table rulings. The original Annals export stays intact.
 
 ### Persistent supplies
 
-**Kit** shows carried quantities, weight and coins. Use the quantity fields or the buttons to consume and replace issue, record pay and expenses by denomination, and add other gear or loot with unit weights. Recognised equipment names create usable gear. Other loot remains a supply entry until you convert it. The GM sets prices and decides when to spend rations, medicines or other supplies.
+**Kit** shows carried quantities, weight and coins. Use **Squad → Stores** for transactions. The quantity fields and coin buttons also allow direct corrections. Add new gear or loot with unit weights here. Recognised equipment names create usable gear. Other loot remains a supply entry until you convert it. The GM sets prices and decides when to spend rations, medicines or other supplies.
 
 Ammunition and unrecovered thrown weapons now come out of the soldier's inventory. A public attack on the board or a standalone sheet roll spends its supply once. Use **Recover a thrown weapon** during combat, or replace the item in Kit after retrieval. Ending combat preserves remaining stock. **Undo** reverses the last board action. **Replay** restores the encounter's starting supplies along with its other play fields. End combat before downtime or advancement if you intend to keep the campaign changes.
 

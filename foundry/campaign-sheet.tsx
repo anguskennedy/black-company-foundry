@@ -49,6 +49,7 @@ export type Request =
   | { type: 'accept' | 'head' }
   | { type: 'milestone'; choice: Milestone }
 export type Campaign = {
+  waiting?: string[]
   self: string
   party: Party
   gm: boolean
@@ -119,6 +120,16 @@ export function FieldPanel({ p, kind }: { p: PanelProps; kind: 'group' | 'trauma
           <h3>{group ? 'Group and paired tests' : medical ? 'Treatment' : 'Resist trauma'}</h3>
           <small>{group ? 'p. 4' : medical ? 'pp. 10–12' : 'pp. 7–8'}</small>
         </div>
+        {medical && (
+          <p>
+            On hand ·{' '}
+            {inventory(who.s)
+              .filter((i) => ['first-aid-pouch', 'surgeons-tools'].includes(i.id))
+              .map((i) => i.name + ' × ' + i.quantity)
+              .join(' · ') || 'check shared supplies'}
+            . The GM decides scarcity. Treatment does not spend a kit automatically.
+          </p>
+        )}
         {group && (
           <>
             <div className="bc-line">
@@ -719,6 +730,19 @@ export function Supplies(p: PanelProps) {
   const denominations = ['Copper', 'Silver', 'Gold']
   return (
     <div className="bc-flow bc-campaign">
+      <section>
+        <div className="bc-heading">
+          <h3>Stores and money</h3>
+          <small>{s.savingsPeriods} six-month checks</small>
+        </div>
+        <p>Use Squad → Stores for supply transfers, pay, replacement and money tests.</p>
+        {s.debts.map((d, i) => (
+          <div key={i} className="bc-row">
+            <span>{d.reason}</span>
+            <b>Owes {d.cp} cp</b>
+          </div>
+        ))}
+      </section>
       <Equipment {...p} />
       <section>
         <div className="bc-heading">
@@ -951,14 +975,15 @@ export function Session(p: PanelProps) {
   const { s, disabled, run } = p
   const [bonus, set] = useState(['', '', ''])
   const awards = s.sessionAwards
-  const choices = bonus.map((key, i) => (awards.length && !awards[i] ? '' : key))
+  const choices = bonus.map((key, i) => (awards[i] ? key : ''))
   const ready = preview(() => marked(s, choices))
+  const waiting = p.waiting ?? []
   const markedSkills = skills.filter((k) => s.skills[k].advancement)
   return (
     <div className="bc-flow bc-campaign">
       <section>
         <div className="bc-heading">
-          <h3>Session {s.sessions + 1} · Advancement</h3>
+          <h3>Session {s.squadSession || s.sessions + 1} · Advancement</h3>
           <small>{markedSkills.length} marked · maximum 99%</small>
         </div>
         {s.review.length ? (
@@ -991,37 +1016,46 @@ export function Session(p: PanelProps) {
           </>
         ) : (
           <>
-            <p>
-              {markedSkills.length ? markedSkills.map(cap).join(' · ') : 'No failed skills marked.'}
-            </p>
-            <p>
-              Each unanimous yes allows one different unchecked skill. Leave the choice empty to
-              decline.
-            </p>
+            <p>{markedSkills.length ? markedSkills.map(cap).join(' · ') : 'No skills marked.'}</p>
+            {waiting.length ? (
+              <p role="status">
+                Awaiting {waiting.join(', ')}. Finish player choices on Squad → Session.
+              </p>
+            ) : (
+              !awards.length && (
+                <p>
+                  {s.squadSession
+                    ? 'Player choices are included in the marks above.'
+                    : 'Agree any extra marks per player on Squad → Session before rolling.'}
+                </p>
+              )
+            )}
             {!!awards.length && (
               <strong>Squad decision · {awards.filter(Boolean).length} unanimous</strong>
             )}
-            {questions.map((q, i) => (
-              <div key={q} className="bc-row">
-                <span>
-                  {q}
-                  {awards.length ? (awards[i] ? ' · Yes' : ' · No') : ''}
-                </span>
-                <select
-                  aria-label={q.split(' ·')[0]}
-                  value={choices[i]}
-                  disabled={disabled || blocked(s) || (!!awards.length && !awards[i])}
-                  onChange={(e) => set(bonus.map((v, j) => (i === j ? e.target.value : v)))}
-                >
-                  <option value="">No extra mark</option>
-                  {options(
-                    skills.filter(
-                      (k) => !s.skills[k].advancement && (!choices.includes(k) || choices[i] === k),
-                    ),
-                  )}
-                </select>
-              </div>
-            ))}
+            {!!awards.length &&
+              questions.map((q, i) => (
+                <div key={q} className="bc-row">
+                  <span>
+                    {q}
+                    {awards.length ? (awards[i] ? ' · Yes' : ' · No') : ''}
+                  </span>
+                  <select
+                    aria-label={q.split(' ·')[0]}
+                    value={choices[i]}
+                    disabled={disabled || blocked(s) || (!!awards.length && !awards[i])}
+                    onChange={(e) => set(bonus.map((v, j) => (i === j ? e.target.value : v)))}
+                  >
+                    <option value="">No extra mark</option>
+                    {options(
+                      skills.filter(
+                        (k) =>
+                          !s.skills[k].advancement && (!choices.includes(k) || choices[i] === k),
+                      ),
+                    )}
+                  </select>
+                </div>
+              ))}
             {blocked(s) && <p>Conditions prevent new marks.</p>}
             <div className="bc-proposal">
               <p>
@@ -1031,22 +1065,24 @@ export function Session(p: PanelProps) {
               <button
                 type="button"
                 className="bc-primary"
-                disabled={disabled || !ready.value?.length}
+                disabled={disabled || !!waiting.length || !ready.value?.length}
                 onClick={() => run({ type: 'review', bonus: choices })}
               >
                 <Dices />
                 Roll advancement · {ready.value?.length ?? 0}
               </button>
               {ready.issue && <small>{ready.issue}</small>}
-              {!!awards.length && ready.value?.length === 0 && (
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => run({ type: 'finishEmpty' })}
-                >
-                  Finish without marks
-                </button>
-              )}
+              {!!(awards.length || s.squadSession) &&
+                !waiting.length &&
+                ready.value?.length === 0 && (
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => run({ type: 'finishEmpty' })}
+                  >
+                    Finish without marks
+                  </button>
+                )}
             </div>
           </>
         )}

@@ -100,6 +100,12 @@ export function circumstances(s: Live, t: Test) {
     )
     .map(([name, , label, value]) => ({ name, label, value }))
     .concat(equipmentContexts(s, t))
+  if (['aid', 'stitches', 'surgery', 'medicine', 'rest', 'recover'].includes(t.id)) {
+    list.push(
+      { name: 'Low supplies or bad conditions', label: 'GM confirms one Snag', value: -1 },
+      { name: 'Expert treatment and nursing', label: 'GM confirms one Edge', value: 1 },
+    )
+  }
   // Named hazards and recovery tests know their purpose. Only ask on open-ended tasks.
   if (t.id === t.skill || t.id === 'group') {
     if (t.skill === 'craft' && enchant(s, 'shaping'))

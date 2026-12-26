@@ -1,6 +1,10 @@
 import { useState } from 'react'
 import { cap, skills, type Skill } from '../src/rules/tables'
-import { questions, type Party } from './campaign'
+import { Stores } from './stores-panel'
+import type { Move } from './stores'
+import { Awards } from './session-panel'
+import type { Selection, Decision } from './session'
+import { type Party } from './campaign'
 import {
   hazards,
   initialAttempt,
@@ -16,6 +20,8 @@ import { inventory, weight } from './service'
 import { weaponsFor, wornName, weaponKey } from './equipment'
 
 type Order =
+  | { kind: 'deal'; move: Move; table?: { dice: number[]; first?: number[]; extra?: number } }
+  | { kind: 'reverseDeal' }
   | { kind: 'duty'; pc: string }
   | { kind: 'handover'; player: string; target: string }
   | { kind: 'start'; name: string; goal: number }
@@ -23,10 +29,14 @@ type Order =
   | { kind: 'progress'; change: 1 | -1 | 'complete' | 'abandon' }
   | { kind: 'roll'; move: Attempt }
   | { kind: 'luck' | 'used' }
-  | { kind: 'awards'; votes: boolean[]; ids: string[] }
+  | Selection
+  | Decision
+  | { kind: 'closeSession' }
   | { kind: 'intel' | 'note'; text: string }
 
 type Props = {
+  user?: string
+  canReverse?: boolean
   party: Party
   players: { name: string; id: string; actor: string }[]
   book: RecordBook
@@ -37,12 +47,12 @@ type Props = {
   open: (id: string) => Promise<unknown>
   error: (e: unknown) => void
 }
-type View = Omit<Props, 'run'> & {
+export type View = Omit<Props, 'run'> & {
   duty: string[]
   ids: string[]
   act: (o: Order) => Promise<boolean>
 }
-const pages = ['Squad', 'Objective', 'Hazards', 'Session', 'Annals']
+const pages = ['Squad', 'Objective', 'Hazards', 'Stores', 'Session', 'Annals']
 function gear(s: Live) {
   const ids = new Set(weaponsFor(s).map((w) => weaponKey(w.id)))
   const stock = inventory(s).filter((w) => ids.has(w.id) && w.quantity > 0)
@@ -552,96 +562,6 @@ function FieldTest({
     </section>
   )
 }
-function Awards({ party, ids, duty, gm, act, open, error }: View) {
-  const [votes, setVotes] = useState([false, false, false])
-  const [choices, setChoices] = useState(duty)
-  const eligible = ids.filter((k) => {
-    const { s, combat } = party[k]
-    return !combat && s.damage < 5 && s.stress < 5 && !s.review.length && !s.sessionAwards.length
-  })
-  const selected = choices.filter((k) => eligible.includes(k))
-  return (
-    <>
-      <section>
-        <div className="bc-heading">
-          <h3>End of session</h3>
-          <small>One decision for the squad</small>
-        </div>
-        <p>
-          Mark each unanimous yes. Each recipient can choose one different unchecked skill per yes
-          on their Session tab.
-        </p>
-        {questions.map((q, i) => (
-          <label className="bc-check" key={q}>
-            {gm && (
-              <input
-                type="checkbox"
-                checked={votes[i]}
-                onChange={() => setVotes(votes.map((x, j) => (j === i ? !x : x)))}
-              />
-            )}
-            {q}
-          </label>
-        ))}
-      </section>
-      <section>
-        <div className="bc-heading">
-          <h3>Participants</h3>
-          <small>{gm && selected.length + ' selected'}</small>
-        </div>
-        {ids.map((k) => {
-          const { s, name, combat } = party[k]
-          return (
-            <div key={k} className="bc-row">
-              <label className="bc-check">
-                {gm && (
-                  <input
-                    type="checkbox"
-                    disabled={!eligible.includes(k)}
-                    checked={selected.includes(k)}
-                    onChange={(e) =>
-                      setChoices(
-                        e.target.checked
-                          ? [...choices.filter((x) => x !== k), k]
-                          : choices.filter((x) => x !== k),
-                      )
-                    }
-                  />
-                )}
-                {name}
-              </label>
-              {s.sessionAwards.length || s.review.length ? (
-                <button onClick={() => open(k).catch(error)}>
-                  {s.review.length
-                    ? 'Review advancement'
-                    : 'Choose marks · ' + s.sessionAwards.filter(Boolean).length}
-                </button>
-              ) : (
-                <small>
-                  {combat ? 'In combat' : eligible.includes(k) ? 'Available' : 'Unavailable'}
-                </small>
-              )}
-            </div>
-          )
-        })}
-        {gm && (
-          <button
-            className="bc-primary"
-            disabled={!selected.length}
-            onClick={async () => {
-              if (await act({ kind: 'awards', votes, ids: selected })) {
-                setVotes([false, false, false])
-                setChoices([])
-              }
-            }}
-          >
-            Record squad decision
-          </button>
-        )}
-      </section>
-    </>
-  )
-}
 function Annals({ gm, intel, act, book }: View) {
   const [text, setText] = useState('')
   const [notes, setNotes] = useState(intel)
@@ -759,6 +679,8 @@ export function SquadSheet(props: Props) {
             <Objective {...view} />
           ) : page === 'Hazards' ? (
             <FieldTest {...view} hazard />
+          ) : page === 'Stores' ? (
+            <Stores {...view} />
           ) : page === 'Session' ? (
             <Awards {...view} />
           ) : (

@@ -15,7 +15,7 @@ globalThis.release = { ...release, version: release.generation + '.' + release.b
 globalThis.getDocumentClass = (name) => core.documents['Base' + name]
 const system = new core.packages.BaseSystem(await json(join(pkg, 'system.json')), { strict: true })
 assert.equal(system.availability, core.CONST.PACKAGE_AVAILABILITY_CODES.VERIFIED)
-assert.equal(system.version, '0.9.0')
+assert.equal(system.version, '0.10.0')
 const cover = system.media.find((entry) => entry.type === 'setup')
 const coverPath = cover?.thumbnail || cover?.url
 assert.equal(coverPath, `systems/${system.id}/company-cover.webp`)
@@ -1356,6 +1356,7 @@ await (
 })
 assert.equal(hero.skills.lore.advancement, true)
 assert.equal(medic.skills.lore.advancement, false)
+hero.updateSource({ sessionAwards: [true, false, false] })
 queue.push([99], [4, 3], [10])
 await (await session()).run({ type: 'review', bonus: ['melee', '', ''] })
 assert.equal(hero.review.length, 2)
@@ -1562,31 +1563,75 @@ await assert.rejects(
   queue.push([50])
   await order({ kind: 'luck' })
   assert.match(message.content, /Success/)
-  const decision = { kind: 'awards', votes: [true, false, true], ids: ['hero', 'medic'] }
+  assert.deepEqual((await squad()).book.played.find((x) => x.player === player.id).ids, [
+    'hero',
+    'medic',
+  ])
+  const decision = {
+    kind: 'awards',
+    votes: [true, false, true],
+    players: [{ player: player.id, ids: ['hero', 'medic'] }],
+  }
   failSquadSave = true
   await assert.rejects(order(decision), /save failed/)
-  assert.deepEqual(hero.sessionAwards, [])
-  assert.deepEqual(medic.sessionAwards, [])
+  assert.equal(hero.squadSession, 0)
+  assert.equal(medic.squadSession, 0)
   failSquadSave = false
   await order(decision)
-  assert.deepEqual(hero.sessionAwards, decision.votes)
-  assert.deepEqual(medic.sessionAwards, decision.votes)
+  assert.equal(hero.squadSession, 1)
+  assert.equal(medic.squadSession, 1)
   await assert.rejects(order(decision), /current session/)
   await assert.rejects(
-    (await session()).run({ type: 'review', bonus: ['', 'lore', ''] }),
+    (await session()).run({ type: 'review', bonus: ['', '', ''] }),
+    /player choices/,
+  )
+  const marks = {
+    kind: 'marks',
+    number: 1,
+    player: player.id,
+    choices: [{ pc: 'hero', skill: 'lore' }, null, { pc: 'medic', skill: 'guile' }],
+  }
+  game.user = player
+  await assert.rejects(order({ ...marks, player: 'other' }), /own marks/)
+  // The player has handed back their former sheet. Only the GM can validate its marks.
+  delete remote.ownership.player
+  await order(marks)
+  assert.equal(hero.skills.lore.advancement, false)
+  game.user = gm
+  const selection = element()
+  hooks.renderChatMessageHTML(message, selection)
+  const reviewMarks = selection.children.at(-1)
+  assert.equal(reviewMarks.textContent, 'Review player choices')
+  await reviewMarks.onclick()
+  await assert.rejects(reviewMarks.onclick(), /expired/)
+  assert.equal(hero.skills.lore.advancement, true)
+  assert.equal(hero.skills.strength.advancement, true)
+  assert.equal(medic.skills.guile.advancement, true)
+  await assert.rejects(
+    (await session()).run({ type: 'review', bonus: ['', 'stealth', ''] }),
     /unanimous/,
   )
   await assert.rejects((await session()).run({ type: 'finishEmpty' }), /marked skills/)
   queue.push([23], [23])
-  await (await session()).run({ type: 'review', bonus: ['lore', '', ''] })
+  await (await session()).run({ type: 'review', bonus: ['', '', ''] })
   assert.equal(hero.review.length, 2)
   await (await session()).run({ type: 'accept' })
-  assert.deepEqual(hero.sessionAwards, [])
-  assert.deepEqual(medic.sessionAwards, decision.votes)
-  await order({ kind: 'awards', votes: [false, false, false], ids: ['hero'] })
+  await assert.rejects(order({ kind: 'closeSession' }), /current session/)
+  sheet.actor = remote
+  queue.push([23])
+  await (await session()).run({ type: 'review', bonus: ['', '', ''] })
+  await (await session()).run({ type: 'accept' })
+  sheet.actor = original
+  await order({ kind: 'closeSession' })
+  await order({
+    kind: 'awards',
+    votes: [false, false, false],
+    players: [{ player: player.id, ids: ['hero'] }],
+  })
   await (await session()).run({ type: 'finishEmpty' })
-  assert.deepEqual(hero.sessionAwards, [])
+  assert.equal(hero.squadSession, 0)
   assert.equal(hero.sessions, 2)
+  await order({ kind: 'closeSession' })
   await order({ kind: 'approach', how: 'best', skill: 'lore' })
   queue.push([14])
   await order(rollOrder)
@@ -1595,6 +1640,111 @@ await assert.rejects(
   await order({ kind: 'used' })
   assert.equal((await squad()).book.carry, 0)
   await assert.rejects(order({ kind: 'used' }), /Check/)
+  assert.deepEqual(queue, [])
+  // The GM checks quantity, cost, the player dice and current ownership before committing.
+  const deal = (move) => order({ kind: 'deal', move: { pc: 'hero', ...move } })
+  const reverse = () => order({ kind: 'reverseDeal' })
+  const initialWallet = hero.toObject().wallet
+  game.user = player
+  await assert.rejects(deal({ action: 'pay', recruit: false, amount: 10 }), /GM/)
+  await assert.rejects(reverse(), /GM/)
+  await assert.rejects(deal({ pc: 'medic', action: 'savings', period: 1 }), /enlisted soldier/)
+  remote.ownership.player = 2
+  await assert.rejects(deal({ pc: 'medic', action: 'savings', period: 1 }), /control/)
+  game.user = gm
+  const changeSettings = game.settings.set
+  game.settings.set = async (scope, k, v) => {
+    if (k === 'squad') throw Error('Interrupted transaction')
+    return changeSettings(scope, k, v)
+  }
+  await assert.rejects(
+    deal({ action: 'pay', recruit: true, amount: 100 }),
+    /Interrupted transaction/,
+  )
+  assert.deepEqual(hero.wallet, initialWallet)
+  game.settings.set = changeSettings
+  await deal({ action: 'pay', recruit: true, amount: 100 })
+  assert.equal(hero.wallet[0], enlistment.coins.cp + 50)
+  assert.equal((await squad()).canReverse, true)
+  await reverse()
+  assert.deepEqual(hero.wallet, initialWallet)
+  await assert.rejects(reverse(), /last transaction/)
+  const qty = (s) => s.stock.find((i) => i.id === 'days-rations')?.quantity
+  await deal({ action: 'handoff', target: 'medic', item: 'days-rations', qty: 2 })
+  assert.equal(qty(hero), 1)
+  assert.equal(qty(medic), 5)
+  const state = medic.toObject().stock
+  medic.updateSource({ stock: [] })
+  await assert.rejects(reverse(), /last transaction/)
+  medic.updateSource({ stock: state })
+  await reverse()
+  assert.deepEqual(hero.stock, [])
+  assert.deepEqual(medic.stock, [])
+  queue.push([11])
+  await order({ kind: 'roll', move: { ...fieldMove, hazard: 'forage', skill: 'alertness' } })
+  assert.equal((await squad()).book.finds[0].days, 5)
+  await deal({ action: 'feed', group: ['hero', 'medic'], index: 0 })
+  assert.equal((await squad()).book.finds[0].meals.length, 1)
+  await reverse()
+  assert.equal((await squad()).book.finds[0].meals.length, 0)
+  game.user = player
+  const savings = { action: 'savings', period: 1 }
+  visibility = 'blind'
+  await assert.rejects(deal(savings), /Public/)
+  visibility = 'public'
+  queue.push([99], [6])
+  await deal(savings)
+  const savingsMsg = message
+  assert.equal(hero.debts.length, 0)
+  assert.equal(savingsMsg.rolls.length, 2)
+  const reviewTest = () => {
+    game.user = gm
+    const card = element()
+    hooks.renderChatMessageHTML(savingsMsg, card)
+    return card.children.at(-1).onclick()
+  }
+  original.ownership.player = 2
+  await assert.rejects(reviewTest(), /ownership/)
+  original.ownership.player = 3
+  foundry.applications.api.DialogV2.confirm = () => false
+  await reviewTest()
+  assert.equal(hero.savingsPeriods, 0)
+  foundry.applications.api.DialogV2.confirm = () => true
+  await reviewTest()
+  assert.equal(hero.savingsPeriods, 1)
+  assert.equal(new Soldier(hero.toObject(), { strict: true }).debts[0].cp, 600)
+  assert.equal(hero.skills.command.advancement, true)
+  await assert.rejects(reviewTest(), /expired/)
+  await assert.rejects(deal(savings), /six months/)
+  await reverse()
+  assert.deepEqual(hero.debts, [])
+  assert.equal(hero.savingsPeriods, 0)
+  assert.equal(hero.skills.command.advancement, false)
+  await order({
+    kind: 'deal',
+    move: { pc: 'hero', action: 'savings', period: 1 },
+    table: { dice: [11], extra: 4 },
+  })
+  assert.equal(hero.wallet[1], enlistment.coins.sp + 4)
+  await order({ kind: 'start', name: 'Look for safe passage', goal: 2 })
+  await order({ kind: 'approach', how: 'best', skill: 'lore' })
+  queue.push([17])
+  await order(rollOrder)
+  const stakeBalance = hero.wallet[0]
+  game.user = player
+  queue.push([11, 88])
+  await deal({ action: 'gamble', amount: 2, mode: 'edge' })
+  assert.match(message.content, /Previous approach/)
+  assert.equal((await squad()).book.carry, 1)
+  game.user = gm
+  const betCard = element()
+  hooks.renderChatMessageHTML(message, betCard)
+  await betCard.children.at(-1).onclick()
+  assert.equal((await squad()).book.carry, 0)
+  assert.equal(hero.wallet[0], stakeBalance + 2)
+  await reverse()
+  assert.equal(hero.wallet[0], stakeBalance)
+  assert.equal((await squad()).book.carry, 1)
   assert.deepEqual(queue, [])
 }
 const source = await readFile(join(pkg, 'company.mjs'), 'utf8')
@@ -1613,5 +1763,5 @@ for (const term of [
 console.log(
   'Foundry',
   globalThis.release.version,
-  'verified 0.9.0, shared approaches, field wounds, delegated rolls, actors, visibility, player approval, treatment, trauma, group tests, advancement, supplies, equipment, ambush, restraint, pursuit, battles, sieges, spell approval, preparation, undo, replay, squad handover, objectives, hazards, shared awards and wider losses.',
+  'verified 0.10.0, player awards, stores and money, shared approaches, field wounds, delegated rolls, actors, visibility, player approval, treatment, trauma, group tests, advancement, supplies, equipment, ambush, restraint, pursuit, battles, sieges, spell approval, preparation, undo, replay, squad handover, objectives, hazards, shared awards and wider losses.',
 )

@@ -4,7 +4,9 @@
 
 Reviewed against source `66876c1`. [Playing guide](README.md) · [Previous audit](RULEBOOK-AUDIT-060.md) · [Repeatable checks](playtests/rule-checks-080.mjs)
 
-> **[0.9.0 status](README.md#changes-in-090)** · Both rulings (T1–T2), critical ambush outcomes (G1), squad modifiers (G2), outstanding field wounds (G3) and player rolls for ambush and pursuit (part of G8) are implemented. All 48 current comparisons match, including the former G3 observation. G4–G7 and the remaining shared rolls in G8 are open. [0.8.1](README.md#changes-in-081) and [0.8.2](README.md#changes-in-082) fixed B1–B11. The original findings below describe 0.8.0.
+> **[0.10.0 status](README.md#changes-in-0100)** · G4 now records choices per player across handovers. G5 covers stores, forage, pay, replacement, loot, gambling, savings, debt and settlement of a played Tonk hand. Supply scarcity, actual prices, wages, elapsed time and card play remain table decisions. G6, G7 and the remaining shared rolls in G8 are open.
+
+> **[0.9.0 status](README.md#changes-in-090)** · Both rulings (T1–T2), critical ambush outcomes (G1), squad modifiers (G2), outstanding field wounds (G3) and player rolls for ambush and pursuit (part of G8) are implemented. All 48 current comparisons match, including the former G3 observation. [0.8.1](README.md#changes-in-081) and [0.8.2](README.md#changes-in-082) fixed B1–B11. The original findings below describe 0.8.0.
 
 **Fix action eligibility first.** The same character can be stopped on one screen and allowed to act on another. A particularly costly example is a former sorcerer who can still damage an enemy with Blast. The next priority is making sure a modifier applies to the correct roll exactly once.
 

@@ -2,9 +2,10 @@ import { squadWrite, checkRuling } from './approach.mjs'
 import { createElement } from 'react'
 import { inCombat, reactWindow } from './encounter.mjs'
 import { card } from './campaign-actions.mjs'
-import { questions } from './campaign'
+import { allocate, decision, played, sessionDone } from './session'
 import { able, diceCount, grade } from './play'
-import { testRoll, values, postRoll } from './rolls.mjs'
+import { settlement, transaction, moneyPlan, moneyTests, moneyRoll, units } from './stores'
+import { testRoll, values, postRoll, reviewedDice } from './rolls.mjs'
 import { newBook, objective, progress, record, approach, planAttempt, attempt } from './field'
 import { SquadSheet } from './squad-sheet'
 
@@ -41,9 +42,11 @@ function read() {
     party,
     players,
     book: book(),
+    canReverse: !!(game.user.isGM && book().lastDeal && lastDeal()?.number === book().lastDeal),
     intel: intel(),
     gm: game.user.isGM,
     preferred: game.user.character?.id,
+    user: game.user.id,
   }
 }
 function check(before, keys = []) {
@@ -60,18 +63,22 @@ function gm() {
   if (!game.user.isGM) throw Error('Only the GM can change the squad record.')
 }
 function store(before, next) {
-  return squadWrite(async () => {
-    gm()
-    if (!same(book(), before.book) || next.revision !== before.book.revision + 1)
-      throw Error('The squad record changed.')
-    await game.settings.set(id, 'squad', JSON.stringify(next))
-    if (!same(book(), next)) throw Error('Could not save the squad record.')
-  })
+  return squadWrite(() => saveRecord(before, next))
+}
+async function saveRecord(before, next) {
+  gm()
+  if (!same(book(), before.book) || next.revision !== before.book.revision + 1)
+    throw Error('The squad record changed.')
+  await game.settings.set(id, 'squad', JSON.stringify(next))
+  if (!same(book(), next)) throw Error('Could not save the squad record.')
 }
 const data = (patch) =>
   Object.fromEntries(Object.entries(patch).map(([k, v]) => ['system.' + k, v]))
 // Revert only values written by this operation if the shared record cannot be saved.
-async function apply(before, next, patches = {}, participants = []) {
+function apply(before, next, patches = {}, participants = []) {
+  return squadWrite(() => applyChanges(before, next, patches, participants))
+}
+async function applyChanges(before, next, patches, participants) {
   gm()
   check(before, [...participants, ...Object.keys(patches)])
   const rows = Object.entries(patches).filter(([, p]) => Object.keys(p).length)
@@ -84,7 +91,7 @@ async function apply(before, next, patches = {}, participants = []) {
     for (const [key, p] of rows)
       for (const [k, v] of Object.entries(p))
         if (!same(value(key, k), v)) throw Error('The soldier did not update.')
-    await store(before, next)
+    await saveRecord(before, next)
   } catch (e) {
     const undo = []
     for (const [key, p] of rows) {
@@ -165,7 +172,11 @@ async function handover(before, player, target) {
     if (restore) await access(granted, oldGrant.before)
     await store(
       before,
-      record(b, text, { duty: b.duty.filter((k) => k !== previous?.id && k !== target), grants }),
+      record(b, text, {
+        played: played(b.played, player, previous?.id, target),
+        duty: b.duty.filter((k) => k !== previous?.id && k !== target),
+        grants,
+      }),
     )
   } catch (e) {
     if (restore && (granted.ownership[player] ?? null) === oldGrant.before)
@@ -246,9 +257,235 @@ async function review(message) {
   await apply(before, result.book, { [m.pc]: result.patch }, m.participants)
   await message.update({ content, ['flags.' + id + '.-=fieldOrder']: null })
 }
+const lastDeal = () => JSON.parse(game.settings.get(id, 'storeUndo') || 'null')
+function fieldsAt(party, patches) {
+  return Object.fromEntries(
+    Object.entries(patches).map(([k, patch]) => [
+      k,
+      Object.fromEntries(
+        Object.keys(patch).map((field) => [field, foundry.utils.getProperty(party[k].s, field)]),
+      ),
+    ]),
+  )
+}
+async function reverseDeal(before) {
+  gm()
+  const receipt = lastDeal()
+  const { book: b, party } = before
+  if (
+    !receipt ||
+    b.lastDeal !== receipt.number ||
+    !same(fieldsAt(party, receipt.after), receipt.after)
+  )
+    throw Error('The last transaction or affected soldier changed.')
+  if (receipt.finds && !same(receipt.finds.after, b.finds))
+    throw Error('New provisions have been found.')
+  if (receipt.carry && receipt.number !== b.carryRevision)
+    throw Error('A later test changed the approach.')
+  if (
+    !(await confirm(
+      'Reverse transaction?',
+      card('Restore the previous quantities and balances', receipt.line, []),
+    ))
+  )
+    return false
+  const { lastDeal: _, ...rest } = b
+  const next = record(rest, 'Reversed · ' + receipt.line, {
+    ...(receipt.finds ? { finds: receipt.finds.before } : {}),
+    ...(receipt.carry ? { carry: receipt.carry, carryRevision: b.revision + 1 } : {}),
+  })
+  await apply(before, next, receipt.before)
+}
+async function settleDeal(before, m, outcome, message) {
+  gm()
+  const { book: b, party } = before
+  const fractional = settlement(m, outcome)
+  let agreed
+  if (fractional !== undefined) {
+    const value = await foundry.applications.api.DialogV2.prompt({
+      window: { title: 'Confirm payment in coins' },
+      content:
+        '<p>The calculated amount is ' +
+        fractional +
+        ' cp. Agree actual payment at the table.</p><label>Paid in cp <input required type="number" min="0" step="1" name="actual"/></label>',
+      ok: { label: 'Preview', callback: (_e, button) => button.form.elements.actual.valueAsNumber },
+      rejectClose: false,
+    })
+    if (value === null || value === undefined || value === false) return false
+    agreed = value
+  }
+  const result = transaction(b, party, m, outcome, agreed)
+  const content = card('Stores and money', result.line, result.lines)
+  if (!(await confirm('Apply this transaction?', content))) return false
+  // Wallets and other prior values stay in this GM's private setting, outside the Annals.
+  const receipt = {
+    number: result.book.revision,
+    line: result.line,
+    before: fieldsAt(party, result.patches),
+    after: result.patches,
+    finds: m.action === 'feed' ? { before: b.finds, after: result.book.finds } : undefined,
+    carry: (outcome && b.carry) || 0,
+  }
+  const previous = game.settings.get(id, 'storeUndo')
+  check(before, result.keys)
+  if (message && !game.actors.get(m.pc)?.testUserPermission(message.author, 'OWNER'))
+    throw Error('Check ownership.')
+  try {
+    await game.settings.set(id, 'storeUndo', JSON.stringify(receipt))
+    await apply(before, result.book, result.patches, result.keys)
+  } catch (e) {
+    if (lastDeal()?.number === receipt.number) await game.settings.set(id, 'storeUndo', previous)
+    throw e
+  }
+  if (message)
+    await message.update({
+      content: card('Money test', result.line, outcome.lines),
+      ['flags.' + id + '.-=moneyOrder']: null,
+    })
+}
+function rollCard(before, m, outcome) {
+  const { party } = before
+  return card(
+    party[m.pc].name + ' · ' + moneyPlan(before.book, party, m).test.name,
+    m.action === 'savings'
+      ? 'Six months · period ' + m.period
+      : (m.action === 'gamble' ? 'Stake' : 'Sale · ' + m.qty + ' ×') +
+          ' ' +
+          m.amount +
+          ' ' +
+          units[m.currency ?? 0],
+    [
+      ...outcome.lines,
+      ...(outcome.faces ? ['1d' + outcome.faces + ' · ' + outcome.extra] : []),
+      'Awaiting GM review.',
+    ],
+  )
+}
+async function deal(before, order) {
+  const m = order.move,
+    { book: b, party } = before
+  if (!moneyTests.includes(m.action)) return settleDeal(before, m)
+  const { s, test, mode } = moneyPlan(b, party, m)
+  if (before.gm) {
+    // At a physical table the GM can enter the dice rolled by a player.
+    const { dice, first, extra } = order.table ?? {}
+    if (!Array.isArray(dice)) throw Error('Enter the player’s dice.')
+    const result = moneyRoll(b, party, m, dice, first)
+    return settleDeal(before, m, { ...result, extra })
+  }
+  if (!party[m.pc]?.owned) throw Error('Choose a soldier you control.')
+  if (!['public', 'ic'].includes(game.settings.get('core', 'messageMode')))
+    throw Error('Choose Public in Chat.')
+  const { roll, dice, first } = await testRoll(s, test, mode, 'public')
+  const result = moneyRoll(b, party, m, dice, first)
+  const rolls = [roll].flat()
+  if (result.faces) {
+    const extra = await new foundry.dice.Roll('1d' + result.faces).evaluate({
+      allowInteractive: true,
+    })
+    rolls.push(extra)
+    result.extra = values(extra)[0]
+  }
+  check(before, [m.pc])
+  const summary = rollCard(before, m, result)
+  const ask = {
+    m,
+    revision: b.revision,
+    summary,
+    stamp: game.actors.get(m.pc)._stats?.modifiedTime ?? 0,
+    retried: !!first,
+  }
+  if (
+    !(await postRoll(rolls, { content: summary, flags: { [id]: { moneyOrder: ask } } }, 'public'))
+  )
+    throw Error('No roll posted.')
+}
+async function reviewMoney(message) {
+  gm()
+  const before = read()
+  const ask = message.getFlag(id, 'moneyOrder')
+  const owner = () =>
+    message.author && game.actors.get(ask.m.pc)?.testUserPermission(message.author, 'OWNER')
+  if (
+    !ask ||
+    message.blind ||
+    message.whisper.length ||
+    !owner() ||
+    before.book.revision !== ask.revision ||
+    (game.actors.get(ask.m.pc)._stats?.modifiedTime ?? 0) !== ask.stamp
+  )
+    throw Error('Money test expired or ownership changed.')
+  const { m } = ask
+  const { mode } = moneyPlan(before.book, before.party, m)
+  const n = ask.retried ? 2 : 1
+  const { dice, first } = reviewedDice({ rolls: message.rolls.slice(0, n) }, mode)
+  const result = moneyRoll(before.book, before.party, m, dice, first)
+  if (message.rolls.length !== n + Number(!!result.faces)) throw Error('Check the money dice.')
+  if (result.faces) {
+    const extra = message.rolls[n]
+    if (extra.formula !== '1d' + result.faces || values(extra).length !== 1)
+      throw Error('Check the savings die.')
+    result.extra = values(extra)[0]
+  }
+  if (rollCard(before, m, result) !== ask.summary) throw Error('Check the terms and dice.')
+  return settleDeal(before, m, result, message)
+}
+async function sessionAction(before, order, message) {
+  const { book: b, party, players } = before
+  if (order.kind === 'closeSession') {
+    gm()
+    if (!b.session || !sessionDone(b, party)) throw Error('Finish the current session first.')
+    if (
+      !(await confirm(
+        'Close session?',
+        card(
+          'Session ' + b.session.number,
+          'Finish this sitting and prepare for the next one.',
+          [],
+        ),
+      ))
+    )
+      return false
+    const { session, ...rest } = b
+    return store(before, record(rest, 'Session ' + session.number + ' closed.'))
+  }
+  if (order.kind === 'awards') gm()
+  else if (
+    order.kind !== 'marks' ||
+    (message ? message.author?.id !== order.player : !before.gm && game.user.id !== order.player)
+  )
+    throw Error('Choose only your own marks.')
+  const result =
+    order.kind === 'awards'
+      ? decision(b, party, players, order)
+      : allocate(b, party, order, !before.gm)
+  const content = card(
+    order.kind === 'marks' ? 'Player choices' : 'End of session',
+    result.line,
+    [],
+  )
+  if (!before.gm) {
+    if (!(await confirm('Send these choices to the GM?', content))) return false
+    if (!(await postRoll(null, { content, flags: { [id]: { awardRequest: order } } }, 'public')))
+      throw Error('Could not send choices.')
+    return
+  }
+  if (
+    !(await confirm(
+      order.kind === 'marks' ? 'Record these choices?' : 'Record the squad decision?',
+      content,
+    ))
+  )
+    return false
+  await apply(before, result.book, result.patches)
+  if (message) await message.update({ content, ['flags.' + id + '.-=awardRequest']: null })
+}
 async function act(before, order) {
   const { party, book: b } = before
   check(before)
+  if (order.kind === 'deal') return deal(before, order)
+  if (order.kind === 'reverseDeal') return reverseDeal(before)
+  if (['awards', 'marks', 'closeSession'].includes(order.kind)) return sessionAction(before, order)
   if (order.kind === 'roll') return roll(before, order.move)
   if (order.kind === 'luck') {
     if (!['public', 'ic'].includes(game.settings.get('core', 'messageMode')))
@@ -314,37 +551,6 @@ async function act(before, order) {
   }
   if (order.kind === 'note' && order.text.trim() && order.text.length <= 600)
     return store(before, record(b, order.text.trim()))
-  if (order.kind === 'awards') {
-    const { votes, ids } = order
-    if (
-      !ids.length ||
-      new Set(ids).size !== ids.length ||
-      votes.length !== 3 ||
-      !votes.every((v) => typeof v === 'boolean')
-    )
-      throw Error('Check the questions and recipients.')
-    check(before, ids)
-    for (const k of ids) {
-      const { s, combat } = party[k]
-      if (combat || s.damage === 5 || s.stress === 5 || s.review.length || s.sessionAwards.length)
-        throw Error('Check the current session for ' + party[k].name + '.')
-    }
-    const answers = questions.map((q, i) => q.split(' ·')[0] + ' ' + (votes[i] ? 'yes' : 'no'))
-    const line =
-      'Session · ' + ids.map((k) => party[k].name).join(', ') + ' · ' + answers.join(' · ')
-    if (
-      !(await confirm(
-        'Record the squad decision?',
-        card('End of session', line, ['Players choose their marks on Session.']),
-      ))
-    )
-      return false
-    return apply(
-      before,
-      record(b, line),
-      Object.fromEntries(ids.map((k) => [k, { sessionAwards: votes }])),
-    )
-  }
   throw Error('Check the squad action.')
 }
 function refresh() {
@@ -408,6 +614,12 @@ export function registerSquad() {
       Hooks.callAll?.('blackCompanyApproach')
     },
   })
+  game.settings.register(id, 'storeUndo', {
+    scope: 'user',
+    config: false,
+    type: String,
+    default: '',
+  })
   game.settings.register(id, 'intel', {
     scope: 'user',
     config: false,
@@ -427,7 +639,23 @@ export function registerSquad() {
   ])
     Hooks.on(hook, refresh)
   Hooks.on('renderChatMessageHTML', (message, html) => {
-    if (!game.user.isGM || !message.getFlag(id, 'fieldOrder')) return
+    if (!game.user.isGM) return
+    if (message.getFlag(id, 'moneyOrder')) {
+      const submit = document.createElement('button')
+      submit.textContent = 'Review money test'
+      submit.onclick = () => run(() => reviewMoney(message)).catch(error)
+      html.append(submit)
+      return
+    }
+    const choices = message.getFlag(id, 'awardRequest')
+    if (choices?.kind === 'marks' && !message.blind && !message.whisper.length) {
+      const submit = document.createElement('button')
+      submit.textContent = 'Review player choices'
+      submit.onclick = () => run(() => sessionAction(read(), choices, message)).catch(error)
+      html.append(submit)
+      return
+    }
+    if (!message.getFlag(id, 'fieldOrder')) return
     const b = document.createElement('button')
     b.type = 'button'
     b.textContent = 'Review field result'

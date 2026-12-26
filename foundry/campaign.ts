@@ -418,7 +418,7 @@ export function marked(s: Live, bonus: string[]) {
   if (bonus.length !== 3) throw Error('Review all three questions.')
   for (const [i, key] of bonus.entries()) {
     if (!key) continue
-    if (s.sessionAwards.length && !s.sessionAwards[i])
+    if (s.squadSession || !s.sessionAwards[i])
       throw Error('Only unanimous squad awards can add marks.')
     const k = skills.find((x) => x === key)
     if (!k || marks.includes(k) || blocked(s))
@@ -453,7 +453,7 @@ export function advancement(s: Live, k: Skill, roll: number, dice: number[]): Ad
 }
 export function accept(s: Live): Patch {
   if (!s.review.length || s.damage === 5 || s.stress === 5) throw Error('No session to resolve.')
-  const p: Patch = { review: [], sessions: s.sessions + 1, sessionAwards: [] }
+  const p: Patch = { review: [], sessions: s.sessions + 1, sessionAwards: [], squadSession: 0 }
   for (const entry of s.review) {
     const { skill, rating, roll, dice } = entry
     // A month can pass between review and acceptance. Never restore a lost point.

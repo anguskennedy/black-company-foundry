@@ -10,6 +10,8 @@ type Feature = Soldier['feats'][number] & { injury?: boolean }
 export type Stack = { id: string; name: string; quantity: number; lb: number }
 export type Advance = { skill: Skill; rating: number; roll: number; gain: number; dice: number[] }
 export type Service = {
+  debts: import('./stores').Debt[]
+  savingsPeriods: number
   stock: Stack[]
   armourId: string
   wallet: number[]
@@ -20,6 +22,7 @@ export type Service = {
   languages: string[]
   honours: string[]
   review: Advance[]
+  squadSession: number
   sessions: number
   sessionAwards: boolean[]
   stressFloor: number
@@ -35,6 +38,8 @@ export type Service = {
 }
 export function serviceDefaults(): Service {
   return {
+    debts: [],
+    savingsPeriods: 0,
     stock: [],
     armourId: '',
     wallet: [],
@@ -45,6 +50,7 @@ export function serviceDefaults(): Service {
     languages: [],
     honours: [],
     review: [],
+    squadSession: 0,
     sessions: 0,
     sessionAwards: [],
     stressFloor: 0,

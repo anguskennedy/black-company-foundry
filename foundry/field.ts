@@ -26,6 +26,11 @@ export type Mission = {
   skill: Skill
 }
 export type RecordBook = {
+  finds?: import('./stores').Find[]
+  lastDeal?: number
+  played?: import('./session').Played[]
+  session?: import('./session').Session
+  lastSession?: number
   grants?: { player: string; actor: string; before: number | null }[]
   revision: number
   duty: string[]
@@ -359,7 +364,19 @@ export function attempt(
   if (patch['skills.' + m.skill + '.advancement'])
     lines.push('Mark ' + cap(m.skill) + ' for advancement.')
   return {
-    book: record(book, summary, { objective: next, carry, carryRevision: book.revision + 1 }),
+    book: record(book, summary, {
+      objective: next,
+      carry,
+      carryRevision: book.revision + 1,
+      ...(m.hazard === 'forage' && roll.ok
+        ? {
+            finds: [
+              ...(book.finds ?? []),
+              { source: party[m.pc].name, days: roll.critical ? 5 : 2, meals: [] },
+            ],
+          }
+        : {}),
+    }),
     patch,
     summary,
     lines,

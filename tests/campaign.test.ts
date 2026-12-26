@@ -224,6 +224,7 @@ test('second exposure, sickness failure and medicines use the patient and correc
 test('session awards are unique, improvements use 0/1/2 dice, gained marks survive review', () => {
   const { a } = setup()
   a.skills.melee.advancement = true
+  a.sessionAwards = [true, false, true]
   expect(marked(a, ['lore', '', 'craft'])).toEqual(['melee', 'lore', 'craft'])
   expect(() => marked(a, ['lore', 'lore', ''])).toThrow()
   expect(() => marked(a, ['melee', '', ''])).toThrow()

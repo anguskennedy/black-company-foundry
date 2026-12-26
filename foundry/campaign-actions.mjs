@@ -1,4 +1,5 @@
 import { snapshot, checkApproach, withApproach, checkRuling } from './approach.mjs'
+import { awaiting } from './session'
 import { inCombat } from './encounter.mjs'
 import { advancement, fieldPlan, fieldResult, marked, accept } from './campaign'
 import { milestone, count, quantity, weaponKey } from './service'
@@ -238,9 +239,12 @@ export function campaign(sheet) {
   const a = sheet.actor,
     self = key(a),
     before = roster(a)
+  const waiting = () =>
+    a.system.squadSession ? awaiting(JSON.parse(game.settings.get(id, 'squad')), a.id) : []
   return {
     self,
     party: before.party,
+    waiting: waiting(),
     gm: game.user.isGM,
     async run(request) {
       if (!sheet.isEditable) throw Error('Only an owner can use this sheet.')
@@ -254,18 +258,22 @@ export function campaign(sheet) {
       }
       const s = before.party[self].s
       if (!same(snapshot(a), s)) throw Error('The sheet has changed. Reopen it.')
+      if (['review', 'finishEmpty', 'accept'].includes(type) && waiting().length)
+        throw Error('Finish the player choices on Squad → Session first.')
       if (type === 'accept') return sheet.save(accept(s))
       if (type === 'finishEmpty') {
-        if (!s.sessionAwards.length || marked(s, ['', '', '']).length)
+        if ((!s.sessionAwards.length && !s.squadSession) || marked(s, ['', '', '']).length)
           throw Error('Review marked skills first.')
         if (
           await foundry.applications.api.DialogV2.confirm({
             window: { title: 'Finish session without marks?' },
-            content: '<p>Decline any remaining squad awards for this soldier?</p>',
+            content: s.squadSession
+              ? '<p>Close this soldier’s session with no marked skills?</p>'
+              : '<p>Decline any remaining squad awards for this soldier?</p>',
           })
         ) {
           if (!same(snapshot(a), s)) throw Error('The sheet changed. Check the session again.')
-          await sheet.save({ sessions: s.sessions + 1, sessionAwards: [] })
+          await sheet.save({ sessions: s.sessions + 1, sessionAwards: [], squadSession: 0 })
         }
         return
       }
