@@ -5,11 +5,22 @@ import {
   recordWork,
   markAnchor,
   knowsSpell,
+  canContribute,
   type Work,
 } from './anchors'
 import { lostTrauma, traumas } from './campaign'
 import { spells, rituals, focusRituals, spellIssue } from '../src/rules/spells'
-import { able, canRetry, grade, snags, resolveTest, type Live, type Mode } from './play'
+import {
+  able,
+  canRetry,
+  diceCount,
+  grade,
+  sheetPlan,
+  snags,
+  resolveTest,
+  type Live,
+  type Mode,
+} from './play'
 import {
   strengthLocked,
   gifted,
@@ -67,7 +78,7 @@ import {
   type Result,
 } from './skirmish'
 import { type Draw, report, impact, impacts } from './war'
-import { active, side } from './objectives'
+import { active, hostile, side } from './objectives'
 
 export type Cast = {
   action:
@@ -167,6 +178,31 @@ export function onField(field: Field, id: string) {
     Object.hasOwn(field.r.names, id) && (!field.combat || side(field.f, field.r, id) !== 'reserve')
   )
 }
+// The most affected soldier rolls for each exposed NPC (pp. 3, 48).
+// Outside combat or for a neutral target, the table identifies the relationship.
+export function fireResponse(field: Field, self: string, id: string, c: Choices) {
+  const { r, f, combat } = field
+  const people = Object.keys(r.pc).filter((k) => able(r.pc[k]) && onField(field, k))
+  const choice = c.fireLuck?.[id]
+  const pc = choice?.pc || (people.includes(self) ? self : people[0])
+  const assigned = combat && active(side(f, r, id)) && (!pc || active(side(f, r, pc)))
+  const enemy = assigned
+    ? pc
+      ? hostile(f, r, pc, id)
+      : side(f, r, id) === 'opposition'
+    : (choice?.enemy ?? true)
+  return { people, pc, assigned, enemy, risk: choice?.risk === true }
+}
+
+export const fireLuckPlan = (s: Live) =>
+  sheetPlan(s, {
+    id: 'fire-luck',
+    name: 'Fire Talent',
+    skill: 'luck',
+    rating: 50,
+    detail: '',
+  })
+
 export function spellArea(
   field: Field,
   self: string,
@@ -497,6 +533,38 @@ export async function weave(
     )
     return v
   }
+  const fireLuck = async (id: string, caster: string, c: Choices) => {
+    const { people, pc, enemy, risk } = fireResponse(field, caster, id, c)
+    const label = r.names[id] + (enemy ? ' · Enemy · reverse Luck' : ' · Ally · Luck')
+    let g: number
+    if (pc) {
+      if (!people.includes(pc)) throw Error('Choose the most affected soldier for NPC Luck.')
+      // Resolve the same fire simultaneously. An earlier hit in this area cannot
+      // disqualify the roller, but stress and a spent next-test Edge still count.
+      const s = r.pc[pc]
+      const roller = {
+        ...s,
+        stress: changes[pc]?.stress ?? s.stress,
+        battleEdge: changes[pc]?.battleEdge ?? s.battleEdge,
+      }
+      const plan = fireLuckPlan(roller)
+      const { test, plus, net } = plan
+      const mode = !risk && plan.mode === 'edge' ? 'normal' : plan.mode
+      const dice = await draw(diceCount(mode), 100, { pc, label })
+      const result = resolveTest(roller, test, mode, dice, net)
+      if (Object.keys(result.changes).length) patch(changes, pc, result.changes)
+      g = grade(dice[result.kept], 50)
+      lines.push(
+        label + ' · ' + r.names[pc] + ' · ' + dice.join(' / ') + ' vs 50% · ' + result.outcome,
+      )
+      if (plus.length) lines.push('Edge · ' + plus.join(', ') + ' · ' + mode)
+    } else {
+      const [die] = await draw(1, 100, { label })
+      g = grade(die, 50)
+      lines.push(label + ' · ' + die + ' vs 50%')
+    }
+    return enemy ? 3 - g : g
+  }
   if (m.action === 'field') {
     onlyGM()
     if (
@@ -779,8 +847,8 @@ export async function weave(
       for (const [j, x] of ids.entries()) {
         const h = r.pc[x],
           cost = shares[j]
-        if (!h || !gifted(h) || h.severed || h.skills.power.rating <= cost)
-          throw Error('Each contributor needs sufficient Power.')
+        if (!canContribute(h)) throw Error('Choose able sorcerers to contribute Power.')
+        if (h.skills.power.rating <= cost) throw Error('Each contributor needs sufficient Power.')
         patch(changes, x, { 'skills.power.rating': h.skills.power.rating - cost })
         lines.push(r.names[x] + ' · −' + cost + ' Power')
       }
@@ -829,7 +897,9 @@ export async function weave(
           // A prepared Force can move an object or guide a newly selected shot on release.
           item: release && m.id === 'force' ? m.choices.item : m.choices.item || stored.item,
           masks: m.choices.masks,
-          counterId: m.choices.counterId || stored.counterId,
+          fireLuck: m.choices.fireLuck,
+          // An anchored counter has no live target until activation.
+          counterId: triggering ? m.choices.counterId : m.choices.counterId || stored.counterId,
         }
       : assisted(r, k, publicChoices(m.choices))
   if (!triggering && !release) {
@@ -867,12 +937,15 @@ export async function weave(
     throw Error('Choose assistants outside reserve.')
   if (!triggering && c.taglock && (!c.tag || !Object.hasOwn(r.names, c.tag)))
     throw Error('Identify the owner of the taglock.')
-  if (['Dispel', 'Thaumaturgy'].includes(base) && !v.anchor) {
+  if (['Dispel', 'Thaumaturgy'].includes(base) && (triggering || !v.anchor)) {
     const effect = effectsOf(actor(r, area.center)).find((e) => e.id === c.counterId)
-    if (!effect || effect.source === key(r, k)) throw Error('Choose a spell cast by someone else.')
+    if (!effect || effect.source === key(r, proxy))
+      throw Error('Choose a spell cast by someone else.')
     if (
       base === 'Thaumaturgy' &&
-      (!effect.seconds || area.center === k || (s && !spellsOf(s).some((x) => x.id === effect.id)))
+      (!effect.seconds ||
+        area.center === proxy ||
+        (r.pc[proxy] && !spellsOf(r.pc[proxy]).some((x) => x.id === effect.id)))
     )
       throw Error('Alter a known fixed spell on someone else.')
   }
@@ -931,7 +1004,7 @@ export async function weave(
       anchor.permanent && combat ? 'Permanent anchor · round ' + f.round : 'Anchor activated',
       details,
     )
-    if (duration === 'Concentration') update({ focus: { id: m.id, details } })
+    if (duration === 'Concentration') patch(changes, proxy, { focus: { id: m.id, details } })
   } else if (s) {
     action()
     const req: Request = {
@@ -1092,10 +1165,10 @@ export async function weave(
     if (c.unseen && !['Self', 'None', 'Touch'].includes(reach)) return finish('Awry · GM decides')
   }
   // Recasting a concentration spell at another point ends the previous area.
-  if (duration === 'Concentration' && focus(a) === sp.id) {
+  if (duration === 'Concentration' && focus(actor(r, proxy)) === sp.id) {
     for (const who of Object.keys(r.names)) {
       const rows = effectsOf(after(r, changes, who))
-      const keep = rows.filter((e) => e.source !== key(r, k) || e.id !== sp.id)
+      const keep = rows.filter((e) => e.source !== key(r, proxy) || e.id !== sp.id)
       if (keep.length !== rows.length) patch(changes, who, { effects: keep })
     }
   }
@@ -1134,7 +1207,7 @@ export async function weave(
     'Necromancy',
     'Psychic Projection',
   ].includes(base)
-    ? [k]
+    ? [proxy]
     : area.ids
   for (const id of targets) {
     const a = after(r, changes, id)
@@ -1144,7 +1217,7 @@ export async function weave(
       continue
     }
     const counters = ['Dispel', 'Thaumaturgy'].includes(base)
-    const reduction = spellReduction(a, power, k === id || counters, c.taglock && c.tag === id)
+    const reduction = spellReduction(a, power, proxy === id || counters, c.taglock && c.tag === id)
     if (reduction === null) {
       lines.push(label + 'resisted')
       continue
@@ -1156,7 +1229,7 @@ export async function weave(
     const effective = (x: number) => Math.max(0, (x || 0) - reduction)
     if (
       ['Charm', 'Compulsion'].includes(base) &&
-      k !== id &&
+      proxy !== id &&
       !c.willing &&
       ((r.pc[id] && gifted(r.pc[id])) || r.npc[id]?.slots?.length) &&
       (!c.skin || (a.magnitude ?? 0) >= (s?.magnitude ?? n?.magnitude ?? 0))
@@ -1190,14 +1263,21 @@ export async function weave(
     }
     if (base === 'Fire Talent' && c.note === 'Ignite') {
       let hit = 2 + effective(v.fire)
-      if (r.pc[id]) {
+      // The printed fire severity applies unless a response modifies it.
+      // Inability to defend is not a critical failure.
+      if (heldFast(a) || ('profile' in a ? out(a) : !able(a))) {
+        lines.push(label + 'cannot respond · base fire damage')
+      } else if ('profile' in a) {
+        hit += 1 - (await fireLuck(id, proxy, c))
+      } else {
         const g = await test(id, 'agility')
         hit += g.ok ? (g.critical ? -2 : -1) : Number(g.critical)
       }
       if (hit) spellWound(f, r, id, hit, changes, lines, combat)
     }
     if (base === 'Dispel' || base === 'Thaumaturgy') {
-      const e = effectsOf(a).find((x) => x.id === c.counterId)!
+      const e = effectsOf(a).find((x) => x.id === c.counterId)
+      if (!e) throw Error('Choose an active spell on the target.')
       if (base === 'Dispel') {
         if (e.power > effective(v.counter)) lines.push(label + 'Dispel insufficient')
         else {
@@ -1256,8 +1336,8 @@ export async function weave(
             ? v.counter || 0
             : blind
     const e: Effect = {
-      source: key(r, k),
-      caster: r.names[k],
+      source: key(r, proxy),
+      caster: r.names[proxy],
       name: sp.name,
       id: sp.id,
       power: Math.max(0, power - reduction),

@@ -268,7 +268,7 @@ export function firstAid(s: Live, roll: Outcome): Patch {
 function sicknessDamage(s: Live, medicine: boolean) {
   // A failed sickness check increases the state even through armour and Toughened.
   const hit = incoming(s, medicine ? 2 : s.damage + 1, true, undefined, true)
-  return interrupt(s, hit.changes, hit.next >= 4)
+  return interrupt(s, hit.changes)
 }
 
 export function fieldResult(party: Party, id: string, m: Field, dice: number[], first?: number[]) {

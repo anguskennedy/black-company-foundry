@@ -302,8 +302,7 @@ class SoldierSheet extends reactWindow(foundry.applications.sheets.ActorSheetV2)
         changes.stress,
       )
     }
-    if (hit || changes.unconscious || changes.damage > s.damage)
-      changes = interrupt(s, changes, changes.unconscious || changes.damage >= 4)
+    if (hit || changes.unconscious || changes.damage > s.damage) changes = interrupt(s, changes)
     if (changes.effects)
       Object.assign(
         changes,

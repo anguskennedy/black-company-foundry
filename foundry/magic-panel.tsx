@@ -2,9 +2,11 @@ import { useState } from 'react'
 import { spells, spellIssue, focusRituals } from '../src/rules/spells'
 import { actions } from './play'
 import { carriedAmmo, spellsOf } from './service'
-import { profileFor } from './enemies'
+import { profileFor, out } from './enemies'
 import {
   spellArea,
+  fireResponse,
+  fireLuckPlan,
   onField,
   helperPoints,
   npcPlan,
@@ -15,7 +17,7 @@ import {
   type ArcaneView,
 } from './weave'
 import { basic, type Choices, type Spell } from './sorcery'
-import { effectsOf, mysticFields, magnitudeSense } from './arcana'
+import { effectsOf, mysticFields, magnitudeSense, heldFast, enchant } from './arcana'
 
 const options: Record<string, string[]> = {
   'Fire Talent': ['Shape or extinguish', 'Ignite'],
@@ -51,6 +53,71 @@ type TargetProps = {
   c: Choices
   change: (x: Partial<Choices>) => void
   disabled: boolean
+}
+function FireLuck({
+  v,
+  c,
+  change,
+  disabled,
+  id,
+}: Pick<TargetProps, 'v' | 'c' | 'change' | 'disabled'> & { id: string }) {
+  const { r, self } = v
+  const n = r.npc[id]
+  if (!n || heldFast(n) || out(n) || enchant(n, 'dampening-fire')) return null
+  const { pc, people, enemy, assigned, risk } = fireResponse(v, self, id, c)
+  const plan = r.pc[pc] && fireLuckPlan(r.pc[pc])
+  const set = (value: NonNullable<Choices['fireLuck']>[string]) =>
+    change({ fireLuck: { ...c.fireLuck, [id]: { ...c.fireLuck?.[id], ...value } } })
+  return (
+    <div className="bc-line">
+      <strong>{r.names[id]} · Ignite</strong>
+      {assigned ? (
+        <span>{enemy ? 'Enemy · reverse Luck' : 'Ally · Luck'}</span>
+      ) : (
+        <select
+          disabled={disabled}
+          aria-label="NPC relationship"
+          value={enemy ? 'enemy' : 'ally'}
+          onChange={(e) => set({ enemy: e.target.value === 'enemy' })}
+        >
+          <option value="enemy">Enemy · reverse Luck</option>
+          <option value="ally">Ally · Luck</option>
+        </select>
+      )}
+      {people.length > 0 && (
+        <label>
+          Most affected soldier
+          <select
+            disabled={disabled}
+            value={pc}
+            onChange={(e) => set({ pc: e.target.value, risk: false })}
+          >
+            {!people.includes(pc) && (
+              <option disabled value={pc}>
+                Choose a soldier
+              </option>
+            )}
+            {people.map((k) => (
+              <option key={k} value={k}>
+                {r.names[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {plan?.mode === 'edge' && (
+        <label className="bc-check">
+          <input
+            type="checkbox"
+            disabled={disabled}
+            checked={risk}
+            onChange={() => set({ pc, risk: !risk })}
+          />
+          Risk 1 stress · {plan.plus.join(' + ')}
+        </label>
+      )}
+    </div>
+  )
 }
 export function Targeting({ v, p, c, change, disabled, anchored = false }: TargetProps) {
   const { r, self } = v,
@@ -228,6 +295,14 @@ export function Targeting({ v, p, c, change, disabled, anchored = false }: Targe
           )}
         </div>
       )}
+      {p.base === 'Fire Talent' &&
+        (c.note === 'Ignite' ||
+          anchored ||
+          r.pc[self]?.prepared.some((x) => x.id === p.sp.id) ||
+          r.pc[self]?.anchors.some((x) => x.id === p.sp.id && x.choices.note === 'Ignite')) &&
+        area?.ids.map((id) => (
+          <FireLuck key={id} id={id} v={v} c={c} change={change} disabled={disabled} />
+        ))}
       {p.base === 'Affliction' && (
         <div className="bc-line">Protected by mask {multi('masks', area?.ids ?? [])}</div>
       )}
@@ -438,6 +513,11 @@ export function Arcana({ v, send, disabled }: Control) {
   )
   return (
     <fieldset disabled={disabled} className="bc-arcana">
+      {s?.focus.id && !spellsOf(s).some((sp) => sp.id === s.focus.id) && (
+        <button type="button" onClick={() => act('stop')}>
+          End item concentration
+        </button>
+      )}
       {!!r.npc[self]?.magicFocus && (
         <button type="button" onClick={() => act('stop')}>
           End {r.npc[self].magicFocus}
@@ -465,11 +545,15 @@ export function Arcana({ v, send, disabled }: Control) {
                 End effect
               </button>
             )}
-            {s && !!e.seconds && e.source === (r.refs?.[self] ?? self) && !s.focus.id && (
-              <button type="button" onClick={() => act('focus', { index, id: e.id })}>
-                Convert to focus
-              </button>
-            )}
+            {s &&
+              !!e.seconds &&
+              e.source === (r.refs?.[self] ?? self) &&
+              !s.focus.id &&
+              spellsOf(s).some((sp) => sp.id === e.id) && (
+                <button type="button" onClick={() => act('focus', { index, id: e.id })}>
+                  Convert to focus
+                </button>
+              )}
             {e.id === 'protection' && (
               <button type="button" onClick={() => act('sustain', { id: e.id })}>
                 Focus · +1 until next action

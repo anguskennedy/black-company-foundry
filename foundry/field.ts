@@ -212,7 +212,6 @@ function hazardPatch(s: Live, e: Effect, die: number, armour: boolean, base: Pat
           conditions: { ...s.conditions, Sick: !!p['conditions.Sick'] || s.conditions.Sick },
         },
         { ...p, ...hit.changes },
-        !!hit.changes.unconscious || hit.next >= 4,
       )
     }
   }

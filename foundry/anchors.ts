@@ -37,6 +37,10 @@ export function increases(s: Live, x: Anchor) {
 export function knowsSpell(s: Live | undefined, id: string) {
   return !!s && gifted(s) && !s.severed && spellsOf(s).some((x) => x.id === id)
 }
+// Sharing Power is work by a living sorcerer. The anchor itself can outlive its maker.
+export function canContribute(s: Live | undefined) {
+  return !!s && gifted(s) && !s.severed && !s.veiled && able(s) && !heldFast(s)
+}
 export function anchorHelpers(r: Roster, k: string, id: string) {
   return Object.keys(r.pc).filter((who) => who !== k && knowsSpell(r.pc[who], id))
 }

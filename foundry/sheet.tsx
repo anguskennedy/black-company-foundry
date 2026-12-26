@@ -352,7 +352,9 @@ export function CompanySheet({
           'Trauma',
           'Group',
           'Kit',
-          ...(r.spells.length || gifted(s) || arcane?.gm || s.effects.length ? ['Spells'] : []),
+          ...(r.spells.length || gifted(s) || arcane?.gm || s.effects.length || s.focus.id
+            ? ['Spells']
+            : []),
           'Session',
           'Record',
         ].map((p) => (
@@ -591,7 +593,7 @@ export function CompanySheet({
               </div>
               <small>
                 {s.focus.id && wound.after > 0 ? 'Breaks concentration. ' : ''}
-                {s.prepared.length > 0 && wound.next >= 4 && s.damage < 4
+                {s.prepared.length > 0 && wound.next === 5 && s.damage < 5
                   ? 'Loses prepared spells. '
                   : ''}
                 {wound.changes.stress !== undefined ? 'Adds 1 stress. ' : ''}

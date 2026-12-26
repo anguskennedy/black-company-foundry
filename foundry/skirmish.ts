@@ -1035,8 +1035,10 @@ export function spellWound(
     const target = { ...r.pc[k], ...patch }
     const h = incoming(target, hit, true, undefined, true)
     if (!h.after) return
-    changes[k] = { ...patch, ...interrupt(target, h.changes, h.next >= 4) }
-    if (combat && h.next < 4) {
+    changes[k] = { ...patch, ...interrupt(target, h.changes) }
+    // Stunned already requires Skip (or Resilient) on the next available action.
+    // Spending it immediately as well would make a ready soldier lose two turns.
+    if (combat && h.next > 1 && h.next < 4) {
       skip(f, k)
       const u = unit(f, k)
       u.seenWounds = h.changes.woundCount ?? target.woundCount
@@ -1193,7 +1195,7 @@ export function resolve(
     }
     if (harm.next >= 3 && harm.next <= 4 && harm.changes.damage && !roll)
       lines.push('No defence roll. Determine the hit location on the Wounds sheet.')
-    if (harm.next >= 4) patch.prepared = []
+    if (harm.next === 5) patch.prepared = []
     changes[pc] = patch
     lines.push(r.names[pc] + ' · ' + damage[harm.next] + ' after ' + p.arm.name + '.')
   }
@@ -1604,7 +1606,7 @@ export function referee(f: Fight, r: Roster, m: Ruling): Result {
       const s = r.pc[target],
         h = incoming(s, clamp(hit), m.piercing, m.odd ? 1 : 2, m.bypass)
       if (h.after) {
-        changes[target] = interrupt(s, h.changes, h.next >= 4)
+        changes[target] = interrupt(s, h.changes)
         if (h.next < 4) {
           victim.skip = true
           victim.fieldWound = false

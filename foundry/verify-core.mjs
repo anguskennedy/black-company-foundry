@@ -15,7 +15,7 @@ globalThis.release = { ...release, version: release.generation + '.' + release.b
 globalThis.getDocumentClass = (name) => core.documents['Base' + name]
 const system = new core.packages.BaseSystem(await json(join(pkg, 'system.json')), { strict: true })
 assert.equal(system.availability, core.CONST.PACKAGE_AVAILABILITY_CODES.VERIFIED)
-assert.equal(system.version, '0.12.0')
+assert.equal(system.version, '0.12.1')
 const cover = system.media.find((entry) => entry.type === 'setup')
 const coverPath = cover?.thumbnail || cover?.url
 assert.equal(coverPath, `systems/${system.id}/company-cover.webp`)
@@ -497,6 +497,14 @@ sheet.actor.update = (patch) => {
   hero.updateSource(core.utils.expandObject(patch).system)
   return true
 }
+// The sheet must distinguish an incapacitated soldier from an unconscious one.
+hero.updateSource({ prepared: [{ id: 'sense', focused: true, details: 'Watch' }] })
+await sheet.save({ damage: 4 })
+assert.equal(hero.unconscious, false)
+assert.equal(new Soldier(hero.toObject(), { strict: true }).prepared.length, 1)
+await sheet.save({ unconscious: true })
+assert.deepEqual(hero.prepared, [])
+await sheet.save({ damage: 0, unconscious: false })
 for (const damage of [4, 5]) {
   await sheet.save({ damage })
   await assert.rejects(sheet.test('weapon-sword', 'normal'), /Dying|Slain/)
@@ -615,6 +623,8 @@ assert.equal(message.getFlag('black-company', 'casting').self, 'medic')
 await approveLatest()
 assert.equal(hero.damage, 1)
 assert.equal(medic.damage, 1)
+// The ready victim can still resolve the stun. Only the caster acted.
+assert.equal((await board()).f.units.find((u) => u.id === 'hero').spent, false)
 assert.equal((await board()).f.units.find((u) => u.id === 'medic').spent, true)
 assert.deepEqual(medic.spent, ['blast-fire'])
 await (await board()).run('undo')
@@ -725,7 +735,36 @@ await (await board()).run('restart')
   await (await board()).run('undo')
   await assert.rejects((await board()).run('anchor', order), /already reviewed/)
   await (await board()).run('restart')
-  medic.updateSource({ anchors: [] })
+  // Named item user, maker and fixed duration survive a strict model reload.
+  const amulet = {
+    ...anchor,
+    id: 'sense',
+    permanent: false,
+    choices: { ...aim, time: 3, spend: { duration: 1, anchor: 1 }, trigger: 'Wear' },
+  }
+  medic.updateSource({ anchors: [amulet], stress: 1 })
+  await (await magicSheet()).run({
+    action: 'item',
+    index: 0,
+    id: 'sense',
+    target: 'hero',
+    choices: aim,
+  })
+  const wearer = new Soldier(hero.toObject(), { strict: true })
+  assert.equal(wearer.effects[0].id, 'sense')
+  assert.equal(wearer.effects[0].seconds, 5)
+  assert.equal(wearer.stress, 1)
+  assert.equal(medic.stress, 0)
+  assert.equal(medic.anchors.length, 0)
+  assert.equal(medic.effects.length, 0)
+  assert.equal((await state()).spent, false)
+  assert.equal((await board()).f.units.find((u) => u.id === 'hero').spent, true)
+  await (await board()).run('undo')
+  assert.equal(medic.anchors[0].id, 'sense')
+  assert.equal(medic.stress, 1)
+  assert.equal(hero.stress, 0)
+  assert.equal(hero.effects.length, 0)
+  medic.updateSource({ anchors: [], stress: 0 })
 }
 // A3. Guilt on a Broken sorcerer uses two dice and saves the Misery aftermath.
 medic.updateSource({ stress: 4, guilt: true })
@@ -1963,5 +2002,5 @@ for (const term of [
 console.log(
   'Foundry',
   globalThis.release.version,
-  'verified 0.12.0, persistent sorcery, multi-player captures, siege days and positions, player awards, stores and money, shared approaches, field wounds, delegated rolls, actors, visibility, player approval, treatment, trauma, group tests, advancement, supplies, equipment, ambush, restraint, pursuit, battles, sieges, spell approval, preparation, undo, replay, squad handover, objectives, hazards, shared awards and wider losses.',
+  'verified 0.12.1, stun timing, conscious casualties, persistent sorcery, multi-player captures, siege days and positions, player awards, stores and money, shared approaches, field wounds, delegated rolls, actors, visibility, player approval, treatment, trauma, group tests, advancement, supplies, equipment, ambush, restraint, pursuit, battles, sieges, spell approval, preparation, undo, replay, squad handover, objectives, hazards, shared awards and wider losses.',
 )

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import {
   increases,
   anchorHelpers,
+  canContribute,
   anchorWork,
   workTime,
   dayLabel,
@@ -11,7 +12,7 @@ import {
 import { plan, basic, type Choices } from './sorcery'
 import { Targeting } from './magic-panel'
 import { type ArcaneView, type Cast, type Field } from './weave'
-import { gifted, spellsOf } from './service'
+import { spellsOf } from './service'
 import { able } from './play'
 import { heldFast } from './arcana'
 
@@ -283,7 +284,10 @@ export function Permanence({ v, index, disabled, send }: Props) {
     total === 10 &&
     people.every(
       (k, j) =>
-        Number.isInteger(costs[j]) && costs[j] > 0 && r.pc[k]?.skills.power.rating > costs[j],
+        canContribute(r.pc[k]) &&
+        Number.isInteger(costs[j]) &&
+        costs[j] > 0 &&
+        r.pc[k]?.skills.power.rating > costs[j],
     )
   return (
     <details className="bc-anchor">
@@ -294,7 +298,7 @@ export function Permanence({ v, index, disabled, send }: Props) {
       </small>
       <div className="bc-line">
         {Object.keys(r.pc)
-          .filter((k) => k !== self && gifted(r.pc[k]) && !r.pc[k].severed)
+          .filter((k) => k !== self && (others.includes(k) || canContribute(r.pc[k])))
           .map((k) => (
             <label className="bc-check" key={k}>
               <input
@@ -320,7 +324,8 @@ export function Permanence({ v, index, disabled, send }: Props) {
       <div className="bc-line">
         {people.map((k, j) => (
           <label key={k}>
-            {r.names[k]} · {r.pc[k]?.skills.power.rating}% Power
+            {r.names[k]} ·{' '}
+            {canContribute(r.pc[k]) ? r.pc[k].skills.power.rating + '% Power' : 'Cannot contribute'}
             <input
               type="number"
               min={1}

@@ -783,7 +783,7 @@ export async function siege(f: Fight, r: Roster, m: SiegeOrder, draw: Draw): Pro
     if (!avoided) {
       if (s && plan.hit) {
         if (plan.hit.after)
-          changes[m.id] = interrupt(s, { ...changes[m.id], ...plan.hit.changes }, plan.next >= 4)
+          changes[m.id] = interrupt(s, { ...changes[m.id], ...plan.hit.changes })
       } else if (plan.next !== r.npc[m.id].damage) changes[m.id] = { damage: plan.next }
       resolveFalls(next, r, changes, lines)
     }

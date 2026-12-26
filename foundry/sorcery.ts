@@ -1,6 +1,6 @@
 import { enchant, heldFast, sick, exposure } from './arcana'
 import { featsOf, flawsOf, gifted, spellsOf, relieveStress } from './service'
-import { focusRituals, rituals } from '../src/rules/spells'
+import { focusRituals, rituals, spells } from '../src/rules/spells'
 import {
   able,
   activeInjuries,
@@ -31,6 +31,7 @@ export type Choices = {
   item?: string
   ruling?: number
   counterId?: string
+  fireLuck?: Record<string, { pc?: string; risk?: boolean; enemy?: boolean }>
   alteration?: string
   distance?: number
   willing?: boolean
@@ -297,7 +298,9 @@ const spellById = (s: Live, id: string) => {
   if (!sp) throw Error('Choose a learned spell.')
   return sp
 }
-export const concentrating = (s: Live) => spellsOf(s).find((p) => p.id === s.focus.id)
+// An item can give its user focus without teaching them the spell (p. 57).
+export const concentrating = (s: Live) =>
+  spellsOf(s).find((p) => p.id === s.focus.id) ?? spells.find((p) => p.id === s.focus.id)
 const relieve = relieveStress
 const gain = (n: number) => (n >= 4 ? n : n + 1)
 
@@ -310,7 +313,9 @@ export function interrupt(s: Live, patch: Patch = {}, unconscious = false): Patc
     if (s.resilientFocus) changes.resilientFocus = false
     else if (focusRituals.includes(sp.name)) changes.stress = relieve(s, patch.stress ?? s.stress)
   }
-  if (unconscious && s.prepared.length) changes.prepared = []
+  // Dying can mean conscious but incapacitated (pp. 9, 37).
+  if ((unconscious || patch.unconscious || patch.damage === 5) && s.prepared.length)
+    changes.prepared = []
   return changes
 }
 
@@ -612,7 +617,7 @@ export function resolveMagic(
   let stress = s.stress
   if (first) lines.push('Stubborn · ' + first.join(', ') + ' failed. Retried for 1 stress.')
   const drop = () => {
-    if (s.focus.id) lines.push('Concentration ends · ' + spellById(s, s.focus.id).name)
+    if (s.focus.id) lines.push('Concentration ends · ' + (concentrating(s)?.name ?? s.focus.id))
     changes = interrupt(s, changes)
     stress = changes.stress ?? stress
   }
@@ -661,7 +666,7 @@ export function resolveMagic(
       break
     case 'end':
       if (!s.focus.id) throw Error('No spell to end.')
-      title = spellById(s, s.focus.id).name
+      title = concentrating(s)?.name ?? s.focus.id
       changes = interrupt(s)
       stress = changes.stress ?? stress
       outcome = 'Concentration ended'

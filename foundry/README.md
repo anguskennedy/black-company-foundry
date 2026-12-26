@@ -1,8 +1,20 @@
 # The Black Company for Foundry
 
-Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 0.12.0
+Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 0.12.1
 
-The [0.8.0 rulebook audit](RULEBOOK-AUDIT-080.md) tracks the fixes and remaining GM workarounds.
+The [0.12.0 rulebook audit](RULEBOOK-AUDIT-0120.md) tracks fixes and remaining GM workarounds.
+
+## Changes in 0.12.1
+
+Existing characters, anchors and encounters need no conversion. The changes apply to new actions. Review any preparations or permanent Power spent incorrectly in earlier play with the GM.
+
+- **Stunned by a spell** · pp. 9, 23, 45. On the next available action choose **Lose action · recover** or use **Resilient** if eligible. A hit before the soldier acts costs that action only. After they act it costs the next one.
+- **Dying** · pp. 9–10, 37–38. Damage ends concentration. A conscious Dying soldier keeps prepared spells and cannot cast while incapacitated. If the GM rules them unconscious, mark that separately. Sleep or unconsciousness clears preparations without returning the stress.
+- **Fire Talent** · pp. 3, 48–49. Choose **Ignite**. Able soldiers test Agility individually. Held and incapacitated targets take the fire's listed damage without a test. Dampening still applies. One victim unable to respond no longer cancels the other results.
+- **NPCs in the fire** · pp. 3, 48. Choose the most affected soldier for each NPC's Luck roll. Success helps allies and harms enemies. The board uses the two sides in combat. For neutral targets or outside combat, choose the relationship. Agree any voluntary Edge with that player. The spell still rolls through the existing casting client and GM review.
+- **Dispel and Thaumaturgy** · pp. 46–47, 54–55, 57. Choose an active spell at activation. Foundry rechecks who cast it and the additional restrictions on Thaumaturgy before spending the anchor. An invalid target leaves the anchor available. A valid Dispel with too little power still resolves without removing the target.
+- **Making anchors permanent** · pp. 9, 57. Choose able contributors. The system checks everyone again before deducting the ten Power. Existing enchantments can still activate after the maker dies.
+- **Using a magic item** · pp. 53, 57. Select the user and choose **Use item · 1 stress**. Self effects such as Sense belong to the user. The maker retains responsibility for the anchor. Using an item teaches no spell.
 
 ## Changes in 0.12.0
 
@@ -366,7 +378,7 @@ Flint starts with Power 60%, ten spells, one ingredient for each spell and mail 
 3. **Build your own casting.** Choose enough sources to cover the effects exactly. A single target costs two points to turn into a one-yard radius. Blast, Dampening and Elements use the smaller Potent radius steps. Open **Helpers, targeting and special effects** for extra sources, sight, skin contact, Scrying links and GM-agreed costs. Check **Under attack or moving fast** when attacked, running or riding swiftly. **Secret beyond 3 yd** attempts subtle casting. Any of these control triggers, augmentation, preparation or a condition affecting every skill prompts a single Power test. Choose the net Edge or Snag after the GM weighs circumstances.
 4. **Resolve control.** An ordinary failure releases the spell. If eligible, take one stress to keep control or let the GM decide what goes awry. Exertion, risking stress for Edge and buying off a Snag use the voluntary stress choice. A critical failure always goes awry and adds one compulsory stress, on top of any risked stress. A critical success relieves one unless Sick. Abandoning an exerted casting costs the risked stress.
 5. **Prepare ahead.** A spell taking at most ten minutes can be held on a successful Power test for one stress. The stored version retains its effects. **Release** or **Cancel spell** costs one action and relieves one stress if able. Neither spends another ingredient or rolls again. Use **Sleep and manual corrections → Sleep** on sleep or loss of consciousness. All prepared spells are lost and their stress remains.
-6. **Manage concentration.** Resistance and Scrying take an hour and cost one stress until they end. Augmenting Scrying requires its ingredient. Use **End spell** to stop concentrating. Taking damage, attacking, dodging or casting another spell ends concentration automatically on this sheet. The board also ends concentration on other combat actions unless you explicitly maintain the spell. Dying or Slain also clears prepared spells.
+6. **Manage concentration.** Resistance and Scrying take an hour and cost one stress until they end. Augmenting Scrying requires its ingredient. Use **End spell** to stop concentrating. Taking damage, attacking, dodging or casting another spell ends concentration automatically on this sheet. The board also ends concentration on other combat actions unless you explicitly maintain the spell. A conscious Dying soldier keeps prepared spells. Sleep, unconsciousness or death clears them.
 7. **Replenish.** After a few hours of searching, select the spent spell and **Scrounge · Luck 50%**. Success replenishes that spell’s ingredient. For private rolls, use the boxes under **Sleep and manual corrections** to record the result. They do not adjust stress. Use the header to correct that separately.
 
 ### Table rulings and limits
@@ -382,7 +394,7 @@ Flint starts with Power 60%, ten spells, one ingredient for each spell and mail 
 2. **Edge** keeps the better outcome and risks one stress. **3+ Edges** keeps the better result for free. **Snag** keeps the worse outcome. **Take stress** buys off a Snag when permitted. The [roll controls](#medicines-and-roll-choices) show legal choices after cancellation. Equal outcome grades keep the first die.
 3. Public tests, after any required GM review, record stress costs, eligible advancement marks and dying results. For private, self and blind tests, the recipient handles changes manually so updates to a shared sheet do not disclose a roll. The GM judges danger on criticals and tracks Momentum and enemy actions.
 4. Under **Wounds**, enter a hit before armour, including agreed modifiers. Choose **Piercing** for reduced protection or **Ignore armour** to bypass it. Review the result, then **Apply hit**. With mail worn, Maimed becomes Wounded. A second equal hit escalates to Maimed. The sheet updates Infection, Treated and stress where applicable. Choose locations and resolve trauma or lasting flaws with the GM.
-5. **Stay alive** tests Luck when Dying. Critical results count twice. At three successes or failures confirm the outcome under Wounds. The header + and − controls skip ordinary hit consequences. Increasing damage still interrupts concentration and clears prepared spells at Dying or Slain.
+5. **Stay alive** tests Luck when Dying. Critical results count twice. At three successes or failures confirm the outcome under Wounds. The header + and − controls skip ordinary hit consequences. Increasing damage still interrupts concentration. Mark unconsciousness separately if the GM chooses it when a soldier is Dying.
 6. **Kit** controls armour and a carried shield. **Record** holds the soldier's public history, shared field notes and editable skill ratings. Changes to text and ratings save on leaving a field. Use **Session** to review and apply advancement. Keep true names and private notes in the Annals.
 
 The importer accepts only valid shared schema 1 records. A repeat import opens the existing Actor by soldier ID. It never refreshes a character from an older file. The original public snapshot lives at `system.enlistment`. Current skills, gear toggles and health are separate Actor fields. Back up the world for ongoing play. The Annals receives no changes.
@@ -398,6 +410,7 @@ npm run build:foundry
 npm run test:foundry
 npm test
 node foundry/playtests/rule-checks-080.mjs
+node foundry/playtests/rule-checks-0120.mjs
 ```
 
 The Foundry test command rebuilds, runs the play tests and uses the installed core's common data classes to check the manifest, both soldiers and enemies. Adapter tests simulate private, blind and public rolls, ownership, player approval, concurrent edits, defeated markers, undo and replay with stubbed client and transport. It assumes the standard Mac app location. Set `FOUNDRY_APP` to the directory containing `common/server.mjs` and `package.json` to override it. No licence file or world database is read by these tests.

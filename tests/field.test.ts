@@ -163,6 +163,22 @@ test.each([
   const { danger } = setup()
   expect(grades.map((n) => danger(key, n).patch.damage ?? 0)).toEqual(levels)
 })
+test('a conscious Dying soldier keeps preparations but damage still interrupts concentration', () => {
+  const { b, danger } = setup()
+  b.prepared = [{ id: 'blast-fire', focused: false, details: 'Prepared' }]
+  b.focus = { id: 'sense', details: 'Watching' }
+  const hit = (die: number) => ({
+    ...b,
+    ...danger('fall30', die, { pc: 'b', participants: ['b'] }).patch,
+  })
+  expect(hit(84)).toMatchObject({
+    damage: 4,
+    unconscious: false,
+    prepared: b.prepared,
+    focus: { id: '' },
+  })
+  expect(hit(89)).toMatchObject({ damage: 4, unconscious: true, prepared: [], focus: { id: '' } })
+})
 test('B8 · Agility for ordinary swimming, Strength to survive a storm', () => {
   const { a, danger } = setup()
   a.skills.agility.rating = 70
