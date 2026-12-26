@@ -9,8 +9,11 @@ import {
   progress,
   type Side,
 } from './objectives'
+import { spellAreas } from './skirmish'
+import { SourceArea } from './source-area'
 import { NPCMagic } from './magic-panel'
 import type { ArcaneView } from './weave'
+import { pendingAnchors } from './anchors'
 import { AnchorRound, type AnchorOrder } from './anchor-panel'
 import { WarPanel, type Order } from './war-panel'
 import { trait } from './traits'
@@ -433,6 +436,7 @@ export function BattleSheet({
   error,
 }: BoardProps) {
   const t = turn(f, r)
+  const opening = !t.result && pendingAnchors(f, r).length > 0
   const [busy, setBusy] = useState(false)
   const [pick, set] = useState({ ...move, arm: -1 })
   const o = brief(f)
@@ -474,6 +478,7 @@ export function BattleSheet({
     distance,
     patient,
     action,
+    sourceArea: action === pick.action && foe === pick.foe ? pick.sourceArea : undefined,
     blastId: energies.some((sp) => sp.id === pick.blastId) ? pick.blastId : undefined,
   }
   const update = (patch: Partial<Move>) => set({ ...m, ...patch })
@@ -678,6 +683,11 @@ export function BattleSheet({
             </div>
           )}
         </div>
+        {opening && !gm && (
+          <p role="status">
+            Waiting for the GM to review permanent anchors. Respond to any spell requests in chat.
+          </p>
+        )}
         {gm && !complete && (
           <AnchorRound
             field={{ f, r, distances, combat: true }}
@@ -737,7 +747,7 @@ export function BattleSheet({
           f={f}
           r={r}
           gm={gm}
-          busy={busy || !!call}
+          busy={busy || !!call || opening}
           submit={(o) => act('tactic', o)}
           release={(k) => act('release', k)}
         />
@@ -747,7 +757,7 @@ export function BattleSheet({
             f={f}
             r={r}
             gm={gm}
-            busy={busy || !!call}
+            busy={busy || !!call || opening}
             submit={(o) =>
               act(
                 ['build', 'select', 'break', 'fire', 'repair', 'avoid', 'impact'].includes(o.kind)
@@ -898,12 +908,19 @@ export function BattleSheet({
                     </select>
                   </label>
                 )}
+                {p.magic && (
+                  <SourceArea
+                    areas={spellAreas(r, p.magic.id)}
+                    value={m.sourceArea}
+                    change={(sourceArea) => update({ sourceArea })}
+                  />
+                )}
                 {p.spell && (
                   <label>
                     Blast energy
                     <select
                       value={p.magic?.id}
-                      onChange={(e) => update({ blastId: e.target.value })}
+                      onChange={(e) => update({ blastId: e.target.value, sourceArea: undefined })}
                     >
                       {energies.map((sp) => (
                         <option key={sp.id} value={sp.id}>
@@ -1106,6 +1123,7 @@ export function BattleSheet({
                     className="bc-primary"
                     disabled={
                       busy ||
+                      opening ||
                       !!p.errors.length ||
                       (!gm && (!owned.includes(pc) || (t.reacting && !p.defending && !p.grappling)))
                     }

@@ -4,6 +4,8 @@
 
 Reviewed at `497cbc5`. [Playing guide](README.md) · [Previous audit](RULEBOOK-AUDIT-080.md) · [Repeatable checks](playtests/rule-checks-0120.mjs)
 
+> **[0.13.0 status](README.md#changes-in-0130)** · T1 and T2 are adopted. Maintaining the same Protection preserves concentration (pp. 38, 52). A major battle contribution costs one stress and keeps preparation stress spent (pp. 7, 19, 37, 59). G1–G5 are implemented. All 69 comparisons match, including 15 added for these rulings and workflows. The [earlier checks](playtests/rule-checks-080.mjs) also pass 48 of 48. The findings below describe the original 0.12.0 review.
+
 > **[0.12.2 status](README.md#changes-in-0122)** · All 54 comparisons now match. B8–B10 are fixed, including the six remaining cases. Siege evasion uses the dodge restriction on p. 9. The five workflows and two rulings below remain open. The battle support change leaves the stress procedure in T2 unchanged.
 
 > **[0.12.1 status](README.md#changes-in-0121)** · B1–B7 are fixed. All 11 previously differing comparisons for those seven issues now match. The diagnostic exercises the explicit recovery choice when offered. Of 54 comparisons, 48 match and six still show B8–B10. The five workflows and two rulings remain open, including who operates spell dice on separate clients. The original review below describes 0.12.0.

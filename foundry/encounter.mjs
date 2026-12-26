@@ -1,8 +1,10 @@
 import { snapshot, checkApproach, withApproach, checkRuling } from './approach.mjs'
+import { requireOpening } from './anchors'
 import { ranks, settleRanks } from './ranks'
 import { tacticPlan, tacticResult } from './tactics'
 import { publicChoices } from './sorcery'
-import { weave, settle } from './weave'
+import { spellFlow } from './spell-flow.mjs'
+import { settle } from './weave'
 import { artillery, battle, captureDue, soldiers, siege } from './war'
 import { arcanaDefaults, crumble, guidedShot } from './arcana'
 import { reviewTreatment } from './campaign-actions.mjs'
@@ -30,7 +32,7 @@ import {
   tokenStatus,
 } from './skirmish'
 import { diceCount } from './play'
-import { chooseErrancy, chooseExtra, testRoll, postRoll, values, reviewedDice } from './rolls.mjs'
+import { testRoll, postRoll, values, reviewedDice } from './rolls.mjs'
 
 const id = 'black-company'
 const { Actor, Scene, Combat, ChatMessage } = foundry.documents
@@ -873,6 +875,7 @@ async function reviewTactic(message) {
   if (!game.user.isGM || !combat || message.blind || message.whisper.length)
     throw Error('Expired player roll.')
   const before = read(combat)
+  requireOpening(before.f, before.r)
   const call = validateCall(combat, before, ask.ref, message.author)
   const firstReply = submitted(call)
   if (firstReply && firstReply !== message) throw Error('Use the first roll for this request.')
@@ -891,6 +894,18 @@ async function reviewTactic(message) {
 
 // Replay a GM order with the public dice already accepted. Stop as soon as a
 // player owes another roll. No intermediate actor, combat or calendar writes.
+async function askRetry(dice, pc, label) {
+  return !!(await Dialog().confirm({
+    window: { title: 'Stubborn · failed ' + label },
+    content:
+      '<p>Rolled ' +
+      dice.join(' / ') +
+      '. Take 1 stress to retry? Keep the new result and all original costs.</p>',
+    yes: { label: 'Retry' },
+    no: { label: 'Keep failure' },
+    rejectClose: true,
+  }))
+}
 async function warStep(combat, before, series) {
   const { cmd, order, rows } = series
   const { f, r } = before
@@ -903,7 +918,7 @@ async function warStep(combat, before, series) {
     const user = game.users.get(player)
     if (!user || user.isGM || !actorAt(combat, pc).testUserPermission(user, 'OWNER'))
       throw Error('Check player ownership for ' + r.names[pc] + '.')
-    const step = { pc, player, label, formula: count + 'd' + faces }
+    const step = { pc, player, label, formula: count ? count + 'd' + faces : 'Stubborn' }
     if (index === rows.length) {
       pending.step = step
       throw pending
@@ -911,14 +926,18 @@ async function warStep(combat, before, series) {
     const row = rows[index++]
     if (
       !same(row.step, step) ||
-      row.dice.length !== count ||
+      (count
+        ? row.dice.length !== count
+        : typeof row.retry !== 'boolean' || row.dice.length !== 0) ||
       row.dice.some((x) => !Number.isInteger(x) || x < 1 || x > faces)
     )
       throw Error('The requested roll changed. Review the encounter.')
-    return row.dice
+    return count ? row.dice : row.retry
   }
+  const retry = (dice, pc, label) =>
+    draw(0, 0, { pc, label: 'Retry ' + label + ' for 1 stress? · ' + dice.join(' / ') })
   try {
-    const result = await (cmd === 'siege' ? siege : battle)(f, r, order, draw)
+    const result = await (cmd === 'siege' ? siege : battle)(f, r, order, draw, retry)
     if (index !== rows.length) throw Error('The requested roll changed.')
     return { result }
   } catch (e) {
@@ -945,7 +964,13 @@ async function requestWar(combat, before, series, step, prior) {
 }
 async function rollWar(combat, before, call) {
   const { step } = call.series
-  const roll = await new foundry.dice.Roll(step.formula).evaluate({ allowInteractive: true })
+  const choice = step.formula === 'Stubborn'
+  const retry = choice
+    ? await askRetry(call.series.rows.at(-1).dice, step.pc, 'skill test')
+    : undefined
+  const roll = choice
+    ? null
+    : await new foundry.dice.Roll(step.formula).evaluate({ allowInteractive: true })
   check(combat, before)
   validateCall(combat, before, call.ref, game.user)
   if (submitted(call)) throw Error('Already rolled. Await GM review.')
@@ -953,7 +978,13 @@ async function rollWar(combat, before, call) {
     {
       title: before.r.names[step.pc],
       outcome: step.label,
-      lines: [step.formula + ' · ' + values(roll).join(' / ')],
+      lines: [
+        choice
+          ? retry
+            ? 'Retry · +1 stress'
+            : 'Keep failure'
+          : step.formula + ' · ' + values(roll).join(' / '),
+      ],
     },
     true,
   )
@@ -966,7 +997,7 @@ async function rollWar(combat, before, call) {
           token: member(combat, step.pc),
         }),
         content,
-        flags: { [id]: { tacticRoll: { ref: call.ref, combat: combat.id, war: true } } },
+        flags: { [id]: { tacticRoll: { ref: call.ref, combat: combat.id, war: true, retry } } },
       },
       'public',
     ))
@@ -975,15 +1006,27 @@ async function rollWar(combat, before, call) {
 }
 async function reviewWar(combat, before, call, message) {
   const { step, rows, order, cmd } = call.series
-  if (message.rolls.length !== 1 || message.rolls[0].formula !== step.formula)
+  const choice = step.formula === 'Stubborn'
+  const retry = message.getFlag(id, 'tacticRoll').retry
+  if (
+    choice
+      ? message.rolls.length || typeof retry !== 'boolean'
+      : message.rolls.length !== 1 || message.rolls[0].formula !== step.formula
+  )
     throw Error('The dice do not match this request.')
   const dice = values(message.rolls[0])
-  const series = { cmd, order, rows: [...rows, { step, dice }] }
+  const series = { cmd, order, rows: [...rows, { step, dice, retry }] }
   const next = await warStep(combat, before, series)
   const receipt = resultCard({
     title: before.r.names[step.pc],
     outcome: step.label,
-    lines: [step.formula + ' · ' + dice.join(' / ')],
+    lines: [
+      choice
+        ? retry
+          ? 'Retry · +1 stress'
+          : 'Keep failure'
+        : step.formula + ' · ' + dice.join(' / '),
+    ],
   })
   const preview = next.result
     ? resultCard(next.result)
@@ -1014,6 +1057,13 @@ async function reviewWar(combat, before, call, message) {
 }
 
 async function command(combat, before, cmd, who) {
+  if (
+    ['rollTactic', 'tactic', 'round', 'finish', 'release', 'ruling', 'war', 'siege'].includes(
+      cmd,
+    ) &&
+    !turn(before.f, before.r).result
+  )
+    requireOpening(before.f, before.r)
   if (cmd === 'rollTactic') return rollTactic(combat, who)
   if (!game.user.isGM) throw Error('Only the GM can change the round.')
   if (cmd === 'cancelTactic') {
@@ -1031,31 +1081,12 @@ async function command(combat, before, cmd, who) {
     const { pc, cast } = who
     if (
       !r.pc[pc]?.anchors[cast.index]?.permanent ||
-      !['trigger', 'skipTrigger'].includes(cast.action) ||
+      !['trigger', 'skipTrigger', 'classify'].includes(cast.action) ||
       turn(f, r).result
     )
       throw Error('Review the current permanent anchor.')
-    const rolls = []
-    const draw = async (n, faces = 100) => {
-      const d = await new foundry.dice.Roll(n + 'd' + faces).evaluate({ allowInteractive: true })
-      rolls.push(d)
-      return values(d)
-    }
-    const result = await weave(
-      { ...before, combat: true, encounter: combat.id, chooseErrancy },
-      pc,
-      cast,
-      draw,
-    )
-    const now = check(combat, before)
-    if (!same(now.distances, before.distances))
-      throw Error('The targets moved. Check the anchor again.')
-    if (
-      cast.action === 'trigger' &&
-      !(await postRoll(rolls, { content: resultCard(result) }, 'public'))
-    )
-      throw Error('Chat failed.')
-    return commit(combat, before, result)
+    const a = actorAt(combat, pc)
+    return sharedSpells.start(combatField(combat, pc, before), a, cast)
   }
   if (cmd === 'ranks') {
     const group = ranks(who)
@@ -1113,7 +1144,7 @@ async function command(combat, before, cmd, who) {
       dice.push(d)
       return values(d)
     }
-    const result = await (cmd === 'war' ? battle : siege)(f, r, who, draw)
+    const result = await (cmd === 'war' ? battle : siege)(f, r, who, draw, askRetry)
     if (!(await postRoll(dice, { content: resultCard(result) }, 'public')))
       throw Error('Chat failed.')
     return commit(combat, before, result)
@@ -1263,6 +1294,7 @@ function resultCard(result, proposal = false) {
 }
 function validateMove(before, m) {
   const { f, r, distances } = before
+  requireOpening(f, r)
   if (
     !Object.hasOwn(r.pc, m.pc) ||
     (!Object.hasOwn(r.npc, m.foe) && m.foe !== m.pc) ||
@@ -1565,6 +1597,15 @@ const sceneActors = () =>
 // updateActor receives the new effects. Remember who guides the shot so the active GM
 // can release that caster when the shooter rolls on a separate soldier sheet.
 const guides = new WeakMap()
+// A caster's list can change when only the recipient's document updates.
+// Track rendered sheets without opening sheets or changing their permissions.
+const magicSheets = new WeakMap()
+function refreshMagicSheets(except) {
+  for (const x of sceneActors()) {
+    const sheet = magicSheets.get(x)
+    if (x !== except && sheet?.rendered) sheet.render().catch(error)
+  }
+}
 function rememberGuide(a) {
   const shot = guidedShot(a.system)
   if (shot) guides.set(a, shot.source)
@@ -1614,12 +1655,7 @@ Hooks.on('renderChatMessageHTML', (message, html) => {
     html.append(wrap)
     return
   }
-  if (game.user.isGM && message.getFlag(id, 'casting')) {
-    const wrap = document.createElement('div')
-    button(wrap, 'Review spell', () => reviewSpell(message))
-    html.append(wrap)
-    return
-  }
+  if (sharedSpells.render(message, html)) return
   const treatment = message.getFlag(id, 'treatment')
   if (!game.user.isGM || (!treatment && !message.getFlag(id, 'proposal'))) return
   const wrap = document.createElement('div')
@@ -1644,9 +1680,12 @@ Hooks.on('blackCompanyApproach', () => {
 })
 Hooks.on('updateCombat', (c) => {
   if (board?.combat === c) refresh()
+  if (state(c)) refreshMagicSheets()
 })
 Hooks.on('updateActor', (a, changes, options) => {
   for (const token of a.getActiveTokens()) markToken(token)
+  if (changes.system?.effects !== undefined || changes.system?.anchors !== undefined)
+    refreshMagicSheets(a)
   const guide = guides.get(a)
   rememberGuide(a)
   if (game.user.isActiveGM && !options.companyAction && changes.system) {
@@ -1715,19 +1754,19 @@ Hooks.on('deleteCombat', (c) => {
 
 // Use the same roster for preview, live rolls and GM re-evaluation. Out of battle
 // the actor UUID distinguishes the base NPC from each independent token.
+function combatField(combat, self, before = read(combat)) {
+  return {
+    ...before,
+    combat: true,
+    encounter: combat.id,
+    doc: combat,
+    self,
+    get: (k) => actorAt(combat, k),
+  }
+}
 function magicField(a, user = game.user) {
   const combat = game.combat
-  if (inCombat(a)) {
-    const before = read(combat)
-    return {
-      ...before,
-      combat: true,
-      encounter: combat.id,
-      doc: combat,
-      self: keyOf(combat, a),
-      get: (k) => actorAt(combat, k),
-    }
-  }
+  if (inCombat(a)) return combatField(combat, keyOf(combat, a))
   const actors = new Map()
   const add = (x) => {
     if (
@@ -1785,6 +1824,7 @@ async function saveSpell(field, a, result, user) {
   })
 }
 export function arcane(sheet) {
+  magicSheets.set(sheet.actor, sheet)
   const a = sheet.actor,
     view = magicField(a)
   return {
@@ -1823,9 +1863,12 @@ export function arcane(sheet) {
           if (!ok) return
         }
         const field = magicField(a)
+        if (['end', 'focus', 'stop'].includes(m.action)) verifyField(view, a, game.user)
         checkApproach(view.r.pc[view.self]?.approach, field.r.pc[field.self]?.approach ?? null)
         if (
-          ['trigger', 'skipTrigger', 'item', 'improve', 'permanent', 'work'].includes(m.action) &&
+          ['trigger', 'skipTrigger', 'classify', 'item', 'improve', 'permanent', 'work'].includes(
+            m.action,
+          ) &&
           !same(field.r.pc[field.self]?.anchors, view.r.pc[view.self]?.anchors)
         )
           throw Error('The anchors changed. Review the remaining spells before using one.')
@@ -1847,137 +1890,29 @@ export function arcane(sheet) {
           throw Error('A token moved. Review the refreshed range and affected targets.')
         }
         if (field.self !== view.self) throw Error('Reopen the sheet after the battle changes.')
-        const rolls = []
-        let rescue = false,
-          retried = false
-        const draw = async (n, faces = 100) => {
-          const roll = await new foundry.dice.Roll(n + 'd' + faces).evaluate({
-            allowInteractive: !secret,
-          })
-          rolls.push(roll)
-          return values(roll)
-        }
-        let bonus
-        const result = await weave(
-          {
-            ...field,
-            // Save the player's choice with the request so GM review uses the same dice.
-            chooseErrancy: async (name, edges) => (m.risk = await chooseErrancy(name, edges)),
-          },
-          field.self,
-          m,
-          draw,
-          async () =>
-            (rescue = !!(await Dialog().confirm({
-              window: { title: 'Power failed' },
-              content:
-                '<p>Take 1 stress to keep control? A failed preparation releases the spell immediately.</p>',
-            }))),
-          game.user.isGM,
-          async (dice) =>
-            (retried = !!(await Dialog().confirm({
-              window: { title: 'Stubborn · failed control' },
-              content:
-                '<p>Rolled ' +
-                dice.join(' / ') +
-                '. Take 1 stress and retry? Keep the new roll and all costs.</p>',
-              yes: { label: 'Retry' },
-              no: { label: 'Keep failure' },
-            }))),
-          async (s, req, kept) => (bonus = await chooseExtra(s, req, kept)),
-        )
-        verifyField(field, a, game.user)
-        const ask =
-          !game.user.isGM &&
-          (result.approach ||
-            field.combat ||
-            (m.choices?.spend?.blend && m.choices.partner && m.choices.partner !== field.self) ||
-            Object.keys(result.changes).some((k) => k !== field.self))
-        const data = {
-          speaker: ChatMessage.getSpeaker({ actor: a, token: a.token }),
-          content: resultCard(result, ask),
-        }
-        if (ask)
-          data.flags = {
-            [id]: {
-              casting: {
-                caster: a.uuid ?? a.id,
-                self: field.self,
-                combat: field.doc?.id ?? '',
-                revision: field.f.revision,
-                approach: result.approach,
-                m: bonus ? { ...m, bonus } : m,
-                rescue,
-                retried,
-                summary: resultCard(result),
-              },
-            },
-          }
-        if (secret) data.whisper = ChatMessage.getWhisperRecipients('GM').map((x) => x.id)
-        if (!(await postRoll(rolls, data, secret ? 'gm' : mode)))
-          throw Error('Unable to post the spell.')
-        if (secret) return
-        if (ask) ui.notifications.info('Waiting for GM review.')
-        else await saveSpell(field, a, result, game.user)
+        await sharedSpells.start(field, a, m, mode)
         if (sheet.rendered) await sheet.render()
       }),
   }
 }
-async function reviewSpell(message) {
-  const ask = message.getFlag(id, 'casting')
-  const user = message.author
-  const doc = ask.combat ? game.combats.get(ask.combat) : null
-  const a = doc
-    ? actorAt(doc, ask.self)
-    : [
-        ...game.actors.contents,
-        ...(globalThis.canvas?.scene?.tokens?.contents ?? []).map((t) => t.actor),
-      ].find((x) => x && (x.uuid ?? x.id) === ask.caster)
-  if (
-    !game.user.isGM ||
-    !a ||
-    !user ||
-    message.blind ||
-    message.whisper.length ||
-    !a.testUserPermission(user, 'OWNER') ||
-    a.type !== 'soldier'
-  )
-    throw Error('Expired spell request.')
-  const field = magicField(a, user)
-  if (
-    field.self !== ask.self ||
-    field.f.revision !== ask.revision ||
-    (field.doc?.id ?? '') !== ask.combat
-  )
-    throw Error('Spell no longer current.')
-  let i = 0
-  const draw = async (n, faces = 100) => {
-    const roll = message.rolls[i++]
-    if (roll?.formula !== n + 'd' + faces || values(roll).length !== n)
-      throw Error('Wrong spell roll.')
-    return values(roll)
-  }
-  const result = await weave(
-    field,
-    field.self,
-    ask.m,
-    draw,
-    async () => ask.rescue === true,
-    false,
-    async () => ask.retried === true,
-  )
-  checkApproach(ask.approach, result.approach ?? null)
-  const content = resultCard(result)
-  if (i !== message.rolls.length || content !== ask.summary)
-    throw Error('The spell result changed.')
-  if (
-    !(await Dialog().confirm({
-      window: { title: 'Apply spell and costs?' },
-      content,
-      yes: { label: 'Apply spell' },
-    }))
-  )
-    return
-  await saveSpell(field, a, result, user)
-  await message.update({ content, ['flags.' + id + '.-=casting']: null })
-}
+
+const sharedSpells = spellFlow({
+  save: saveSpell,
+  verify: verifyField,
+  card: resultCard,
+  button,
+  fieldFor(series, author) {
+    const doc = series.combat ? game.combats.get(series.combat) : null
+    const a = doc
+      ? actorAt(doc, series.self)
+      : [
+          ...game.actors.contents,
+          ...(globalThis.canvas?.scene?.tokens?.contents ?? []).map((t) => t.actor),
+        ].find((x) => x && (x.uuid ?? x.id) === series.caster)
+    if (!a || (a.uuid ?? a.id) !== series.caster) throw Error('Expired spell request.')
+    const field = magicField(a, author)
+    if (field.self !== series.self || (field.doc?.id ?? '') !== series.combat)
+      throw Error('Spell no longer current.')
+    return field
+  },
+})

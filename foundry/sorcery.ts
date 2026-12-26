@@ -36,6 +36,9 @@ export type Choices = {
   distance?: number
   willing?: boolean
   trigger?: string
+  activation?: 'condition' | 'item'
+  sourceArea?: string
+  affected?: string
   blendWith?: string
   partner?: string
   simultaneous?: boolean

@@ -15,7 +15,7 @@ globalThis.release = { ...release, version: release.generation + '.' + release.b
 globalThis.getDocumentClass = (name) => core.documents['Base' + name]
 const system = new core.packages.BaseSystem(await json(join(pkg, 'system.json')), { strict: true })
 assert.equal(system.availability, core.CONST.PACKAGE_AVAILABILITY_CODES.VERIFIED)
-assert.equal(system.version, '0.12.2')
+assert.equal(system.version, '0.13.0')
 const cover = system.media.find((entry) => entry.type === 'setup')
 const coverPath = cover?.thumbnail || cover?.url
 assert.equal(coverPath, `systems/${system.id}/company-cover.webp`)
@@ -655,7 +655,11 @@ assert.equal(hero.damage, 0)
     combatDie = 85
     await (await magicSheet()).run({ action: 'release', id: fire.id, choices })
     assert.equal(prompts, 1)
-    assert.equal(message.getFlag('black-company', 'casting').m.risk, risk)
+    assert.equal(
+      message.getFlag('black-company', 'casting').rows.find((row) => row.step.kind === 'errancy')
+        .value,
+      risk,
+    )
     assert.deepEqual(
       message.rolls.map((r) => r.formula),
       [risk ? '2d100' : '1d100'],
@@ -716,7 +720,9 @@ await (await board()).run('restart')
   await (await magicSheet()).run({ ...actualCast, choices: aim })
   assert.equal(prompts, 1)
   assert.equal(message.rolls.length, 1)
-  const paid = message.getFlag('black-company', 'casting').m.bonus
+  const paid = message
+    .getFlag('black-company', 'casting')
+    .rows.find((row) => row.step.kind === 'bonus').value
   assert.deepEqual(paid, { damage: 2 })
   assert.equal(foe.damage, 0)
   assert.deepEqual(medic.spent, [])
@@ -737,7 +743,10 @@ await (await board()).run('restart')
   game.user = player
   dialog.prompt = async () => null
   await (await magicSheet()).run({ ...actualCast, choices: aim })
-  assert.deepEqual(message.getFlag('black-company', 'casting').m.bonus, { other: 2 })
+  assert.deepEqual(
+    message.getFlag('black-company', 'casting').rows.find((row) => row.step.kind === 'bonus').value,
+    { other: 2 },
+  )
   assert.equal(message.rolls.length, 1)
   await approveLatest()
   assert.equal(foe.damage, 1)
@@ -751,6 +760,7 @@ await (await board()).run('restart')
     id: fire.id,
     choices: { ...aim, spend: { anchor: 1 }, trigger: 'Gate' },
     condition: 'Gate',
+    activation: 'condition',
     days: 1,
     permanent: true,
     later: 0,
@@ -784,6 +794,7 @@ await (await board()).run('restart')
   // Named item user, maker and fixed duration survive a strict model reload.
   const amulet = {
     ...anchor,
+    activation: 'item',
     id: 'sense',
     permanent: false,
     choices: { ...aim, time: 3, spend: { duration: 1, anchor: 1 }, trigger: 'Wear' },
@@ -1139,6 +1150,140 @@ assert.equal((await board()).f.site, null)
   const permissions = [a.testUserPermission, b.testUserPermission]
   a.testUserPermission = (u) => u === player || u === gm
   b.testUserPermission = (u) => u === second || u === gm
+  // 0.13.0. Three identities, persisted message flags and the built sheet/chat hooks.
+  {
+    const create = foundry.documents.ChatMessage.create,
+      lookup = globalThis.fromUuid
+    const before = medic.toObject(),
+      originalHero = hero.toObject()
+    const { runnerImport } = await import('vite')
+    const {
+      module: { spells },
+    } = await runnerImport(join(process.cwd(), 'src/rules/spells.ts'), { configFile: false })
+    const flame = spells.find((x) => x.id === 'fire-talent')
+    const ignite = {
+      id: flame.id,
+      action: 'cast',
+      choices: { ...request.choices, ingredient: false, spend: {}, target: 'hero', note: 'Ignite' },
+    }
+    const prepare = () => {
+      medic.updateSource({
+        'enlistment.spells': [...before.enlistment.spells, flame],
+        field: 'ordinary',
+        stress: 0,
+      })
+      hero.updateSource({
+        worn: false,
+        seasoned: true,
+        serviceFeats: [{ name: 'Stubborn', id: 'stubborn', choices: [], effect: '' }],
+      })
+    }
+    prepare()
+    globalThis.fromUuid = async (key) => game.actors.get(key)
+    foundry.documents.ChatMessage.create = (data) => {
+      const msg = create({ ...data, flags: JSON.parse(JSON.stringify(data.flags ?? {})) })
+      msg.id = foundry.utils.randomID()
+      msg.whisper = data.whisper ?? []
+      msg.update = async (change) => {
+        msg.content = change.content
+        for (const key of Object.keys(change))
+          if (key.includes('.-=')) delete msg.flags['black-company'][key.split('.-=')[1]]
+        return msg
+      }
+      game.messages.set(msg.id, msg)
+      return msg
+    }
+    const buttons = (msg) => {
+      const card = element()
+      hooks.renderChatMessageHTML(msg, card)
+      return card.children
+    }
+    const respond = async (who, die, decline = false) => {
+      const ask = message
+      assert.equal(ask.getFlag('black-company', 'spellAsk').step.player, who.id)
+      game.user = who
+      combatDie = die
+      const clicks = buttons(ask)
+      await clicks[Number(decline)].onclick()
+      assert.equal(message.author, who)
+      await assert.rejects(clicks[0].onclick(), /Expired/)
+      return message
+    }
+    const startCast = async () => {
+      game.user = second
+      combatDie = 23
+      await (await magicSheet()).run(ignite)
+      assert.equal(message.author, second)
+      assert.equal(message.getFlag('black-company', 'casting').rows.length, 0)
+      await approveLatest()
+      assert.equal(hero.damage, 0)
+    }
+    await startCast()
+    await respond(player, 84, true)
+    await approveLatest()
+    assert.equal((await board()).f.units.find((x) => x.id === 'medic').spent, false)
+    await startCast()
+    const reply = await respond(player, 84)
+    const x = tokens.get('hero')._source
+    x.x += 60
+    await assert.rejects(approveLatest(), /changed/)
+    x.x -= 60
+    a.testUserPermission = (u) => u === gm
+    await assert.rejects(approveLatest(), /ownership/)
+    a.testUserPermission = (u) => u === player || u === gm
+    await approveLatest()
+    assert.equal(buttons(reply).length, 0)
+    assert.equal(message.getFlag('black-company', 'spellAsk').step.kind, 'retry')
+    await respond(player, 84)
+    await approveLatest()
+    assert.equal(hero.stress, 0)
+    await respond(player, 24)
+    await approveLatest()
+    assert.equal(hero.damage, 0)
+    await respond(second, 11)
+    await approveLatest()
+    assert.equal(hero.damage, 1)
+    assert.equal(hero.stress, 1)
+    assert.equal(hero.skills.agility.advancement, true)
+    assert.equal((await board()).f.units.find((x) => x.id === 'medic').spent, true)
+    await (await board()).run('undo')
+    assert.equal(hero.damage, 0)
+    assert.equal(hero.stress, 0)
+    const anchor = {
+      id: ignite.id,
+      choices: { ...ignite.choices, time: 1, spend: { anchor: 1 }, trigger: 'Door opens' },
+      power: 1,
+      condition: 'Door opens',
+      activation: 'condition',
+      days: 1,
+      permanent: true,
+      later: 0,
+    }
+    medic.updateSource({ anchors: [anchor] })
+    const order = {
+      pc: 'medic',
+      cast: { ...ignite, action: 'trigger', index: 0, choices: { ...ignite.choices, distance: 1 } },
+    }
+    await assert.rejects((await board()).run(hit), /permanent anchors/)
+    await (await board()).run('anchor', order)
+    await respond(player, 24)
+    await approveLatest()
+    await respond(second, 11)
+    await approveLatest()
+    assert.equal(hero.damage, 1)
+    await (await board()).run('undo')
+    assert.equal(hero.damage, 0)
+    assert.equal(
+      (await board()).f.units.find((x) => x.id === 'medic').anchorReviews?.length ?? 0,
+      0,
+    )
+    medic.updateSource(before)
+    hero.updateSource(originalHero)
+    foundry.documents.ChatMessage.create = create
+    globalThis.fromUuid = lookup
+    combatDie = 42
+    await (await board()).run('restart')
+  }
   const people = { rollers: { hero: player.id, medic: second.id }, affected: 'hero' }
   const supply = async (user, die) => {
     const call = (await board()).call
@@ -1154,6 +1299,32 @@ assert.equal((await board()).f.site, null)
   await (await board()).run('siege', { kind: 'build', name: 'Gate', material: 1, barrier: 3 })
   // B9. A wound acquired before GM review invalidates the earlier dodge.
   const avoid = { ...people, kind: 'avoid', id: 'hero', size: 0 }
+  // The original failure, optional retry and new result are separate player
+  // responses. The initial failed Dodge must not apply a lethal hit.
+  {
+    const old = hero.toObject()
+    hero.updateSource({
+      seasoned: true,
+      serviceFeats: [{ name: 'Stubborn', id: 'stubborn', effect: '', choices: [] }],
+    })
+    await (await board()).run('siege', avoid)
+    await supply(player, 84)
+    await approveLatest()
+    assert.match((await board()).call.kind, /Retry/)
+    assert.equal(hero.damage, 0)
+    const choice = await supply(player, 84)
+    assert.equal(choice.rolls.length, 0)
+    await approveLatest()
+    assert.match((await board()).call.kind, /Stubborn/)
+    assert.equal(hero.stress, 0)
+    await supply(player, 24)
+    await approveLatest()
+    assert.equal(hero.damage, 0)
+    assert.equal(hero.stress, 1)
+    assert.equal(hero.skills.agility.advancement, true)
+    await (await board()).run('undo')
+    hero.updateSource(old)
+  }
   await (await board()).run('siege', avoid)
   const dodgeRef = (await board()).call.ref
   await supply(player, 13)
@@ -2073,5 +2244,5 @@ for (const term of [
 console.log(
   'Foundry',
   globalThis.release.version,
-  'verified 0.12.2, support expiry, siege injuries, errancy, stun timing, conscious casualties, persistent sorcery, multi-player captures, siege days and positions, player awards, stores and money, shared approaches, field wounds, delegated rolls, actors, visibility, player approval, treatment, trauma, group tests, advancement, supplies, equipment, ambush, restraint, pursuit, battles, sieges, spell approval, preparation, undo, replay, squad handover, objectives, hazards, shared awards and wider losses.',
+  'verified 0.13.0, multi-owner spells and retries, anchor requests, support expiry, siege injuries, errancy, stun timing, conscious casualties, persistent sorcery, multi-player captures, siege days and positions, player awards, stores and money, shared approaches, field wounds, delegated rolls, actors, visibility, player approval, treatment, trauma, group tests, advancement, supplies, equipment, ambush, restraint, pursuit, battles, sieges, spell approval, preparation, undo, replay, squad handover, objectives, hazards, shared awards and wider losses.',
 )

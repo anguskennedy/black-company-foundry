@@ -181,6 +181,24 @@ export function AnchorWork({ v, index, disabled, send }: Props) {
   )
 }
 
+export function Classify({ v, index, disabled, send }: Props) {
+  const x = v.r.pc[v.self].anchors[index]
+  return (
+    <div className="bc-line">
+      <small>Older anchor · confirm the original activation with the GM.</small>
+      {(['condition', 'item'] as const).map((value) => (
+        <button
+          key={value}
+          type="button"
+          disabled={disabled}
+          onClick={() => send({ action: 'classify', id: x.id, index, choices: basic, value })}
+        >
+          {value === 'item' ? 'Item or potion' : 'Conditional trigger'}
+        </button>
+      ))}
+    </div>
+  )
+}
 export type AnchorOrder = { pc: string; cast: Cast }
 function Review({ v, index, disabled, send }: Props) {
   const s = v.r.pc[v.self],
@@ -188,6 +206,16 @@ function Review({ v, index, disabled, send }: Props) {
   const [c, set] = useState<Choices>({ ...basic, distance: undefined })
   const sp = spellsOf(s).find((sp) => sp.id === x.id)
   const p = sp && plan(s, x.id, x.choices)
+  if (!x.activation)
+    return (
+      <div className="bc-anchor">
+        <b>
+          {v.r.names[v.self]} · {sp?.name ?? x.id}
+        </b>
+        <p>{x.condition}</p>
+        <Classify v={v} index={index} disabled={disabled} send={send} />
+      </div>
+    )
   return (
     <div className="bc-anchor">
       <div className="bc-row">

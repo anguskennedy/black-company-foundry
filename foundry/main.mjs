@@ -309,7 +309,14 @@ class SoldierSheet extends reactWindow(foundry.applications.sheets.ActorSheetV2)
         crumble(
           s,
           s.effects.filter(
-            (e) => !changes.effects.some((x) => x.id === e.id && x.source === e.source),
+            (e) =>
+              !changes.effects.some(
+                (x) =>
+                  x.id === e.id &&
+                  x.source === e.source &&
+                  x.casting === e.casting &&
+                  x.item === e.item,
+              ),
           ),
           changes.stock,
         ),

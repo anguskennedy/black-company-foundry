@@ -1,5 +1,5 @@
 // Run from the project root with node foundry/playtests/rule-checks-0120.mjs.
-// Observations only. No Foundry world, actor or source PDF is opened.
+// Offline comparisons. No Foundry world, actor or source PDF is opened.
 import { runnerImport } from 'vite'
 import { resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
@@ -73,18 +73,19 @@ function setup() {
   }
   const magic = async (id, c = {}, action = 'cast', props = {}, caster = 'a', dice = draw()) =>
     apply(await weave(v, caster, cast(id, c, action, props), dice))
-  const hazard = (id, h, die = 84) => {
+  const hazard = (id, h, die = 84, sourceArea) => {
     const order = {
       ...initialAttempt,
       pc: id,
       participants: [id],
       hazard: h,
+      sourceArea,
       skill: hazards[h].skill,
       edge: false,
     }
     const book = newBook()
-    const { mode } = planAttempt(book, party, order)
-    const out = attempt(book, party, order, Array(diceCount(mode)).fill(die))
+    const { mode, covered } = planAttempt(book, party, order)
+    const out = attempt(book, party, order, covered ? [] : Array(diceCount(mode)).fill(die))
     apply({ fight: v.f, changes: { [id]: out.patch } })
     return out
   }
@@ -258,6 +259,7 @@ for (const id of ['sense', 'protection']) {
     time: sense ? 3 : 1,
     spend: sense ? { anchor: 1, duration: 1 } : { anchor: 1 },
     trigger: 'Wear amulet',
+    activation: 'item',
   })
   await magic(id, {}, 'item', { index: 0, target: 'b' })
   check(
@@ -345,11 +347,7 @@ for (const injury of ['Left arm', 'Left leg', 'Gut', 'Chest']) {
   )
 }
 
-// Additional workflow observations. G = incomplete assistance, T = table ruling.
-// They deliberately have no pass/fail expectation in this comparison.
-function observe(id, label, value) {
-  console.log('OBSERVE', id, label, JSON.stringify(value))
-}
+// 0.13.0. The adopted interpretations and former observations are scored too.
 {
   const { a, v, r, magic, apply } = setup()
   a.enlistment.feats.push(feature('Stubborn'))
@@ -357,11 +355,22 @@ function observe(id, label, value) {
   check('C', 'Stubborn eligible on failed Strength', true, canRetry(a, test, 'normal', [84]))
   apply(await siege(v.f, r, wall, draw()))
   let rolls = 0
-  const hit = await siege(v.f, r, { ...wall, kind: 'break' }, async (n) => {
-    rolls++
-    return Array(n).fill(84)
-  })
-  observe('G1', 'siege Strength [rolls, retry offered]', [rolls, hit.offer])
+  const hit = await siege(
+    v.f,
+    r,
+    { ...wall, kind: 'break' },
+    async (n) => {
+      rolls++
+      return Array(n).fill(rolls === 1 ? 84 : 24)
+    },
+    async () => true,
+  )
+  check(
+    'G1',
+    'siege Strength [rolls, stress, progress]',
+    [2, 1, 1],
+    [rolls, hit.changes.a.stress, hit.fight.site.successes],
+  )
   a.enlistment.spells = a.enlistment.spells.filter((x) => x.id !== 'protection')
   let tries = 0
   const study = await weave(
@@ -376,17 +385,27 @@ function observe(id, label, value) {
       return true
     },
   )
-  observe('G1', 'study [retry prompts, result]', [tries, study.outcome])
+  check(
+    'G1',
+    'study [retry prompts, result, stress]',
+    [1, '1 month · study again', 2],
+    [tries, study.outcome, study.changes.a.stress],
+  )
 }
 {
   const { magic } = setup()
   await magic('keenness', { target: 'b', item: 'sword' })
-  for (const who of ['a', 'b']) {
+  for (const who of ['b', 'a']) {
     const converted = await outcome(
-      () => magic('keenness', {}, 'focus', { index: 0 }, who),
+      () => magic('keenness', {}, 'focus', { index: 0, target: 'b' }, who),
       /fixed spell/,
     )
-    observe('G2', 'Keenness conversion by ' + (who === 'a' ? 'caster' : 'target'), converted)
+    check(
+      'G2',
+      'Keenness conversion by ' + (who === 'a' ? 'caster' : 'target'),
+      who === 'a' ? 'accepted' : 'refused',
+      converted,
+    )
   }
 }
 for (const h of ['fire', 'major', 'oil']) {
@@ -398,8 +417,10 @@ for (const h of ['fire', 'major', 'oil']) {
     true,
     b.effects.some((e) => e.id === 'dampening-fire'),
   )
-  hazard('b', h)
-  observe('G3', 'damage with Dampening on the sheet, ' + h, b.damage)
+  hazard('b', h, 84, b.effects.find((e) => e.id === 'dampening-fire').casting)
+  check('G3', 'covered fire source, ' + h, 0, b.damage)
+  hazard('b', h, 84, 'outside')
+  check('G3', 'outside fire source, ' + h, { fire: 2, major: 3, oil: 4 }[h], b.damage)
 }
 {
   const { a, v, magic } = setup()
@@ -407,7 +428,12 @@ for (const h of ['fire', 'major', 'oil']) {
   await magic('protection', {}, 'focus', { index: 0 })
   v.combat = true
   await magic('protection', {}, 'sustain')
-  observe('T1', 'Protective focus after Maintain', [a.focus.id, a.effects.map((e) => e.id)])
+  check(
+    'T1',
+    'Protective focus after Maintain',
+    ['protection', true, true],
+    [a.focus.id, a.effects[0]?.boosted, unit(v.f, 'a').spent],
+  )
 }
 {
   const { a, v, magic, apply, r } = setup()
@@ -423,7 +449,7 @@ for (const h of ['fire', 'major', 'oil']) {
       draw(),
     ),
   )
-  observe('T2', 'stress before and after battle support', [initial, a.stress])
+  check('T2', 'stress before and after battle support', [1, 2], [initial, a.stress])
 }
 
 {
@@ -432,13 +458,35 @@ for (const h of ['fire', 'major', 'oil']) {
   await magic('blast-fire', {}, 'permanent')
   v.combat = true
   const due = pendingAnchors(v.f, r).length
-  await magic('sense')
+  check(
+    'G5',
+    'ordinary spell before opening review',
+    'refused',
+    await outcome(() => magic('sense'), /permanent anchors/),
+  )
   const result = await magic('blast-fire', { target: 'x', distance: 3 }, 'trigger', { index: 0 })
-  observe('G5', 'permanent review [due at start, maker already acted, later damage]', [
-    due,
-    unit(v.f, 'a').spent,
-    result.changes.x?.damage,
-  ])
+  check(
+    'G5',
+    'permanent review [due at start, maker already acted, opening damage]',
+    [1, false, 1],
+    [due, unit(v.f, 'a').spent, result.changes.x?.damage],
+  )
+}
+{
+  const { magic } = setup()
+  const requests = []
+  await magic(
+    'fire-talent',
+    { target: 'b', targets: ['x'], note: 'Ignite', fireLuck: { x: { pc: 'a' } } },
+    'cast',
+    {},
+    'a',
+    async (n, faces, req) => {
+      requests.push(req?.pc)
+      return Array(n).fill(24)
+    },
+  )
+  check('G4', 'Agility and NPC Luck assigned separately', ['b', 'a'], requests)
 }
 // Controls outside the changed sorcery paths.
 {
@@ -555,3 +603,4 @@ for (const [material, level, destroyed] of [
     impact(material, false, level).destroyed,
   )
 console.log({ total, differences, findings: [...findings] })
+if (differences) process.exitCode = 1

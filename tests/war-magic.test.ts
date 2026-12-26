@@ -58,7 +58,7 @@ import {
   relieveStress,
   spellsOf,
 } from '../foundry/service'
-import { newBook, initialAttempt, planAttempt } from '../foundry/field'
+import { newBook, initialAttempt, planAttempt, attempt } from '../foundry/field'
 const dice =
   (...rolls: number[][]): Draw =>
   async (n, faces = 100) => {
@@ -744,8 +744,14 @@ test('A5, A9 · Blast presets agree with Spells on wards, immunity and dead fiel
       apply(v, await weave(v, 'x', c, dice()))
     }
     v.combat = true
-    const preset = resolve(v.f, v.r, quickBlast, [25])
-    const planned = await weave(v, 'a', aimedBlast, dice([25]))
+    const sourceArea = n.effects?.find((e) => e.id === 'dampening-fire')?.casting
+    const preset = resolve(v.f, v.r, { ...quickBlast, sourceArea }, [25])
+    const planned = await weave(
+      v,
+      'a',
+      { ...aimedBlast, choices: { ...aimedBlast.choices, sourceArea } },
+      dice([25]),
+    )
     for (const res of [preset, planned]) {
       expect(res.changes.x?.damage ?? 0, ward).toBe(expected)
       expect(unit(res.fight, 'a').spent).toBe(true)
@@ -1916,7 +1922,11 @@ test('Ignite skips NPC Luck when Hold or Dampening prevents a response', async (
     const v = field(false)
     v.r.pc.b = structuredClone(v.r.pc.a)
     apply(v, await weave(v, 'b', cast(id, { target: 'x' }), dice()))
-    apply(v, await weave(v, 'a', cast('fire-talent', { target: 'x', note: 'Ignite' }), dice()))
+    const sourceArea = v.r.npc.x.effects?.find((e) => e.id === 'dampening-fire')?.casting
+    apply(
+      v,
+      await weave(v, 'a', cast('fire-talent', { target: 'x', note: 'Ignite', sourceArea }), dice()),
+    )
     expect(v.r.npc.x.damage).toBe(id === 'hold' ? 2 : 0)
   }
 })
@@ -1932,7 +1942,12 @@ test.each(['trigger', 'item'] as const)(
       await weave(
         v,
         'a',
-        cast('dispel', { time: 1, spend: { anchor: 1 }, trigger: 'Gate' }),
+        cast('dispel', {
+          time: 1,
+          spend: { anchor: 1 },
+          trigger: 'Gate',
+          activation: action === 'item' ? 'item' : 'condition',
+        }),
         dice([24]),
       ),
     )
@@ -2047,7 +2062,12 @@ test('fixed Sense on an amulet follows the wearer and expires on their clock', a
     await weave(
       v,
       'a',
-      cast('sense', { time: 3, spend: { anchor: 1, duration: 1 }, trigger: 'Wear amulet' }),
+      cast('sense', {
+        time: 3,
+        spend: { anchor: 1, duration: 1 },
+        activation: 'item',
+        trigger: 'Wear amulet',
+      }),
       dice([24]),
     ),
   )
@@ -2070,7 +2090,7 @@ test('an item user can concentrate without learning Sense or changing the maker�
     await weave(
       v,
       'a',
-      cast('sense', { time: 1, spend: { anchor: 1 }, trigger: 'Wear amulet' }),
+      cast('sense', { time: 1, spend: { anchor: 1 }, activation: 'item', trigger: 'Wear amulet' }),
       dice([24]),
     ),
   )
@@ -2246,6 +2266,7 @@ test('an item uses its wielder’s Luck and an anchor can still fire after its m
   const effect = { target: 'x', distance: 150 }
   const triggered = await weave(v, 'a', cast('blast-fire', effect, 'trigger'), dice([23]))
   expect(triggered.changes.x.damage).toBe(1)
+  a.anchors[0].activation = 'item'
   const used = await weave(
     v,
     'a',
@@ -2256,4 +2277,218 @@ test('an item uses its wielder’s Luck and an anchor can still fire after its m
   expect(b).toMatchObject({ stress: 1, battleEdge: false })
   expect(a.anchors).toEqual([])
   expect(v.r.npc.x.damage).toBe(1)
+})
+
+// Playtest 3.1 · 0.13.0. These examples do not depend on a named scene.
+const stubborn = { id: 'stubborn', name: 'Stubborn', effect: '', choices: [] }
+test('T1 · maintaining the same Protection renews one step, while attacks end it', async () => {
+  const v = field(false),
+    { a } = v.r.pc
+  apply(v, await weave(v, 'a', cast('protection'), dice()))
+  apply(v, await weave(v, 'a', cast('protection', {}, 'focus'), dice()))
+  v.combat = true
+  for (let i = 0; i < 2; i++) {
+    apply(v, await weave(v, 'a', cast('protection', {}, 'sustain'), dice()))
+    expect(unit(v.f, 'a').spent).toBe(true)
+    expect(a.focus.id).toBe('protection')
+    expect(incoming(a, 2, true).after).toBe(0)
+    expect(incoming(a, 3, true).after).toBe(1)
+    for (const u of v.f.units) u.spent = true
+    apply(v, advance(v.f, v.r))
+  }
+  const attack = await weave(v, 'a', cast('blast-fire', { target: 'x' }), dice())
+  apply(v, attack)
+  expect(a.focus.id).toBe('')
+  expect(a.effects).toEqual([])
+})
+test('T1 · a boost to fixed Protection keeps its timer and ends unrelated focus', async () => {
+  const v = field(false),
+    { a } = v.r.pc
+  apply(v, await weave(v, 'a', cast('protection'), dice()))
+  apply(v, await weave(v, 'a', cast('sense'), dice()))
+  v.combat = true
+  apply(v, await weave(v, 'a', cast('protection', {}, 'sustain'), dice()))
+  expect(a.focus.id).toBe('')
+  expect(a.effects).toMatchObject([{ id: 'protection', boosted: true, seconds: 5 }])
+})
+test.each([0, 1])(
+  'T2 · support starting from %i stress determines Power retry eligibility',
+  async (stress) => {
+    const v = field(),
+      { a } = v.r.pc
+    v.f.war = war()
+    a.stress = stress
+    a.enlistment.feats.push(stubborn)
+    a.prepared = [{ id: 'blast-fire', details: '', focused: false }]
+    const order = {
+      kind: 'back' as const,
+      id: 'a',
+      spell: 'blast-fire',
+      description: 'Cover retreat',
+    }
+    apply(v, await battle(v.f, v.r, order, dice()))
+    expect(a.stress).toBe(stress + 1)
+    expect(a.prepared).toEqual([])
+    expect(v.r.npc.x.damage).toBe(0)
+    expect(unit(v.f, 'a').spent).toBe(true)
+    v.f.hits = v.f.goal
+    let asks = 0
+    apply(
+      v,
+      await battle(v.f, v.r, { kind: 'roll' }, dice([84], [24]), async () => {
+        asks++
+        return true
+      }),
+    )
+    expect(asks).toBe(1 - stress)
+    expect(a.stress).toBe(2)
+    expect(a.skills.power.advancement).toBe(true)
+    expect(v.f.war?.wins).toBe(1 - stress)
+  },
+)
+test.each([0, 1])(
+  'G1 · study with %i stress checks the original cost before offering a retry',
+  async (stress) => {
+    const v = field(false),
+      { a } = v.r.pc
+    a.enlistment.feats.push(stubborn)
+    a.enlistment.spells = a.enlistment.spells.filter((x) => x.id !== 'protection')
+    a.stress = stress
+    let asks = 0
+    const result = await weave(
+      v,
+      'a',
+      { ...cast('protection', {}, 'study'), value: 'Tutor' },
+      dice([84], [24]),
+      undefined,
+      false,
+      async (first, who) => {
+        expect(first).toEqual([84])
+        expect(who).toBe('a')
+        asks++
+        return true
+      },
+    )
+    expect(asks).toBe(1 - stress)
+    expect(result.changes.a.stress).toBe(2)
+    expect(result.outcome).toBe('1 month · ' + (stress ? 'study again' : 'learned'))
+  },
+)
+test('G1 · an engine retry costs one day, while NPC Luck has no retry', async () => {
+  const v = field()
+  v.r.pc.a.enlistment.feats.push(stubborn)
+  apply(v, await siege(v.f, v.r, position, dice()))
+  const order = { ...position, kind: 'fire' as const, fullDay: true, day: 1, affected: 'a' }
+  apply(v, await siege(v.f, v.r, order, dice([84], [24]), async () => true))
+  expect(v.f.site?.day).toBe(1)
+  expect(v.r.pc.a.stress).toBe(1)
+  expect(v.f.site?.broken).toBe(false)
+  await expect(siege(v.f, v.r, order, dice())).rejects.toThrow('already')
+  await siege(v.f, v.r, { ...order, crew: 'enemy', day: 2 }, dice([84]), async () => {
+    throw Error('Luck must not retry')
+  })
+})
+test('G2 · only the caster can convert an independently enchanted sword and it crumbles once', async () => {
+  const v = field(false),
+    { a, b } = v.r.pc
+  apply(v, await weave(v, 'a', cast('keenness', { target: 'b', item: 'sword' }), dice()))
+  apply(v, await weave(v, 'a', cast('keenness'), dice()))
+  expect(a.effects[0].casting).not.toBe(b.effects[0].casting)
+  const m = { ...cast('keenness', {}, 'focus'), target: 'b', casting: b.effects[0].casting }
+  await expect(weave(v, 'b', m, dice(), undefined, false)).rejects.toThrow('own fixed spell')
+  apply(v, await weave(v, 'a', m, dice(), undefined, false))
+  expect(count(b, 'sword')).toBe(1)
+  expect(a.effects[0].seconds).toBe(5)
+  expect(b.effects[0].duration).toBe('Concentration')
+  apply(v, await weave(v, 'a', cast('keenness', {}, 'stop'), dice()))
+  expect(count(b, 'sword')).toBe(0)
+  expect(b.effects).toEqual([])
+  expect(a.effects[0].seconds).toBe(5)
+  await expect(weave(v, 'a', m, dice())).rejects.toThrow('fixed spell')
+})
+test('G2 · multi-target conversion follows the casting, legacy recipients require a GM choice', async () => {
+  for (const legacy of [false, true]) {
+    const v = field(false),
+      { a, b } = v.r.pc
+    apply(v, await weave(v, 'a', cast('light-talent', { target: 'b', targets: ['x'] }), dice()))
+    const rows = [b.effects[0], v.r.npc.x.effects![0]]
+    expect(rows[0].casting).toBe(rows[1].casting)
+    const m = { ...cast('light-talent', {}, 'focus'), target: 'b' }
+    if (legacy) {
+      for (const e of rows) delete e.casting
+      await expect(weave(v, 'a', m, dice(), undefined, false)).rejects.toThrow('GM')
+    }
+    apply(v, await weave(v, 'a', { ...m, legacyTargets: ['b', 'x'] }, dice(), undefined, legacy))
+    expect(a.focus.id).toBe('light-talent')
+    expect(b.effects[0].seconds).toBe(0)
+    expect(v.r.npc.x.effects![0].seconds).toBe(0)
+    apply(v, await weave(v, 'a', cast('', {}, 'stop'), dice()))
+    expect([b.effects, v.r.npc.x.effects]).toEqual([[], []])
+  }
+})
+test('G3 · a covered source protects someone without a marker and consumes no test resources', async () => {
+  const v = field(false),
+    { a, b } = v.r.pc
+  apply(v, await weave(v, 'a', cast('dampening-fire', { target: 'a' }), dice()))
+  b.battleEdge = true
+  const party = careParty(v),
+    book = newBook()
+  const m = {
+    ...initialAttempt,
+    skill: 'agility' as const,
+    hazard: 'oil',
+    pc: 'b',
+    participants: ['b'],
+    sourceArea: a.effects[0].casting,
+  }
+  expect(b.effects).toEqual([])
+  expect(attempt(book, party, m, []).patch).toEqual({})
+  expect(() => attempt(book, party, m, [84])).toThrow('no roll')
+  expect(() => planAttempt(book, party, { ...m, sourceArea: undefined })).toThrow('source')
+  expect(planAttempt(book, party, { ...m, sourceArea: 'outside' }).covered).toBe(false)
+  expect(() => planAttempt(book, party, { ...m, hazard: 'freezing', skill: 'strength' })).toThrow(
+    'source',
+  )
+  apply(v, await weave(v, 'a', cast('', {}, 'stop'), dice()))
+  expect(() => planAttempt(book, party, m)).toThrow('source')
+  expect(planAttempt(book, party, { ...m, sourceArea: undefined }).covered).toBe(false)
+})
+test('G5 · finish all conditional anchors before ordinary actions, including deliberate use', async () => {
+  const v = await anchorField(),
+    { a, b } = v.r.pc
+  const x = a.anchors[0]
+  x.permanent = true
+  a.anchors.push({ ...x, condition: 'Another gate' }, { ...x, activation: 'item' })
+  v.combat = true
+  const item = { ...cast(x.id, { target: 'x' }, 'item'), target: 'b', index: 2 }
+  const unmet = cast(x.id, {}, 'skipTrigger')
+  expect(pendingAnchors(v.f, v.r)).toHaveLength(2)
+  apply(v, await weave(v, 'a', unmet, dice()))
+  for (const m of [item, cast('sense')])
+    await expect(weave(v, 'a', m, dice())).rejects.toThrow('before anyone acts')
+  expect(() => resolve(v.f, v.r, quickBlast, [24])).toThrow('permanent anchors')
+  expect(() => advance(v.f, v.r)).toThrow('permanent anchors')
+  apply(v, await weave(v, 'a', { ...unmet, index: 1 }, dice()))
+  expect(pendingAnchors(v.f, v.r)).toHaveLength(0)
+  await expect(weave(v, 'a', { ...item, index: 0 }, dice())).rejects.toThrow('activation')
+  b.stress = 2
+  await expect(weave(v, 'a', item, dice())).rejects.toThrow('stress')
+  b.stress = 0
+  apply(v, await weave(v, 'a', item, dice()))
+  expect(b.stress).toBe(1)
+  expect(unit(v.f, 'b').spent).toBe(true)
+  expect(unit(v.f, 'a').anchorReviews).toHaveLength(2)
+  expect(a.anchors).toHaveLength(3)
+})
+test('G5 · an older permanent anchor must be classified explicitly by a GM', async () => {
+  const v = await anchorField(),
+    x = v.r.pc.a.anchors[0]
+  x.permanent = true
+  delete x.activation
+  v.combat = true
+  const classify = { ...cast(x.id, {}, 'classify'), value: 'item' }
+  await expect(weave(v, 'a', classify, dice(), undefined, false)).rejects.toThrow('GM')
+  apply(v, await weave(v, 'a', classify, dice()))
+  expect(pendingAnchors(v.f, v.r)).toEqual([])
+  await expect(weave(v, 'a', classify, dice())).rejects.toThrow('unclassified')
 })

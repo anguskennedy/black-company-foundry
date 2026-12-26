@@ -122,7 +122,8 @@ export function anchorReview(f: Fight, s: Live, k: string, index: number) {
   return { slot, reviewed: unit(f, k).anchorReviews?.find((x) => x.slot === slot) }
 }
 export function markAnchor(f: Fight, s: Live, k: string, index: number, activated: boolean) {
-  if (!s.anchors[index]?.permanent) throw Error('Choose a permanent anchor.')
+  if (!s.anchors[index]?.permanent || s.anchors[index].activation !== 'condition')
+    throw Error('Choose a permanent anchor.')
   const { slot, reviewed } = anchorReview(f, s, k, index)
   if (reviewed) throw Error('This anchor was already reviewed this round.')
   const u = unit(f, k)
@@ -131,7 +132,14 @@ export function markAnchor(f: Fight, s: Live, k: string, index: number, activate
 export function pendingAnchors(f: Fight, r: Roster) {
   return Object.keys(r.pc).flatMap((k) =>
     r.pc[k].anchors.flatMap((x, index) =>
-      x.permanent && !anchorReview(f, r.pc[k], k, index).reviewed ? [{ k, index, x }] : [],
+      x.permanent && x.activation !== 'item' && !anchorReview(f, r.pc[k], k, index).reviewed
+        ? [{ k, index, x }]
+        : [],
     ),
   )
+}
+
+export function requireOpening(f: Fight, r: Roster) {
+  if (pendingAnchors(f, r).length)
+    throw Error('Review permanent anchors before anyone acts this round.')
 }

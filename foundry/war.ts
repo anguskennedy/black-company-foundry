@@ -1,3 +1,4 @@
+import { requireOpening } from './anchors'
 import { endBoost, heldFast, ward } from './arcana'
 import {
   able,
@@ -11,6 +12,8 @@ import {
   incoming,
   noDodge,
   resolveTest,
+  canRetry,
+  type Test,
   snags,
   type Mode,
   type Live,
@@ -42,8 +45,22 @@ import {
 export type Draw = (
   count: number,
   faces?: number,
-  request?: { pc?: string; label: string },
+  request?: { pc?: string; label: string; gm?: boolean },
 ) => Promise<number[]>
+type Retry = (dice: number[], pc: string, label: string) => Promise<boolean>
+async function skillDice(
+  draw: Draw,
+  retry: Retry,
+  actor: Live,
+  pc: string,
+  test: Test,
+  mode: Mode,
+  label: string,
+) {
+  const dice = await draw(diceCount(mode), 100, { pc, label })
+  if (!canRetry(actor, test, mode, dice) || !(await retry(dice, pc, label))) return { dice }
+  return { first: dice, dice: await draw(dice.length, 100, { pc, label: 'Stubborn · ' + label }) }
+}
 export type War = {
   outnumbered: boolean
   training: number
@@ -192,6 +209,7 @@ const companyRoll = async (draw: Draw, net: number, rating = 50, pc?: string) =>
   const die = dice.reduce((a, b) => ((grade(b, rating) - grade(a, rating)) * net > 0 ? b : a))
   return {
     die,
+    dice,
     ok: grade(die, rating) >= 2,
     text:
       (net > 0 ? 'Edge' : net < 0 ? 'Snag' : 'Normal') +
@@ -219,12 +237,19 @@ export function capturePlan(s: Live, won: boolean, risk = true) {
   const mode: Mode = !risk && plan.mode === 'edge' ? 'normal' : plan.mode
   return { ...plan, mode }
 }
-export async function battle(f: Fight, r: Roster, m: WarOrder, draw: Draw): Promise<Result> {
+export async function battle(
+  f: Fight,
+  r: Roster,
+  m: WarOrder,
+  draw: Draw,
+  retry: Retry = async () => false,
+): Promise<Result> {
   const next = structuredClone(f),
     w = (next.war ??= war()),
     t = turn(f, r),
     changes: Result['changes'] = {},
     lines: string[] = []
+  if (!t.result) requireOpening(f, r)
   if (ambushing(f) && !t.result) throw Error('Finish the ambush first.')
   if (m.kind === 'casualty') {
     if (!w.final || !r.npc[m.id] || w.lossesNpc.includes(m.id))
@@ -370,14 +395,10 @@ export async function battle(f: Fight, r: Roster, m: WarOrder, draw: Draw): Prom
     }
     const p = preview(trial, rr, action)
     if (p.errors.length) throw Error(p.errors.join(' '))
-    const result = resolve(
-      trial,
-      rr,
-      action,
-      p.test
-        ? await draw(diceCount(p.mode), 100, { pc: m.id, label: 'Army defence · ' + p.mode })
-        : [],
-    )
+    const { dice, first } = p.test
+      ? await skillDice(draw, retry, r.pc[m.id], m.id, p.test, p.mode, 'Army defence · ' + p.mode)
+      : { dice: [], first: undefined }
+    const result = resolve(trial, rr, action, dice, false, first)
     result.fight.units.pop()
     return result
   }
@@ -396,17 +417,33 @@ export async function battle(f: Fight, r: Roster, m: WarOrder, draw: Draw): Prom
   const approach = caster && !caster.magnitude ? caster.approach : undefined
   if (approach) lines.push('Previous approach · ' + (approach.carry > 0 ? 'Edge' : 'Snag'))
   if (caster?.battleEdge && !caster.magnitude) changes[w.caster] = { battleEdge: false }
-  const roll = await companyRoll(
-    draw,
+  const companyNet =
     net +
-      (approach?.carry ?? 0) +
-      Number(!!caster?.battleEdge && !caster.magnitude) -
-      (caster && !caster.magnitude ? snags(caster, 'power', true).length : 0),
-    caster && !caster.magnitude ? w.power : 50,
-    caster && !caster.magnitude ? w.caster : undefined,
-  )
-  if (caster && !caster.magnitude && !roll.ok && !blocked(caster))
+    (approach?.carry ?? 0) +
+    Number(!!caster?.battleEdge && !caster.magnitude) -
+    (caster && !caster.magnitude ? snags(caster, 'power', true).length : 0)
+  const supported = caster && !caster.magnitude
+  const rollRound = () =>
+    companyRoll(draw, companyNet, supported ? w.power : 50, supported ? w.caster : undefined)
+  let roll = await rollRound()
+  if (supported && !roll.ok && !blocked(caster))
     changes[w.caster] = { ...changes[w.caster], 'skills.power.advancement': true }
+  // The Company modifier is automatic. It is not a soldier risking stress for an Edge.
+  if (
+    supported &&
+    !roll.ok &&
+    canRetry(
+      caster,
+      { id: 'support', name: 'Company Power', detail: '', skill: 'power', rating: w.power },
+      companyNet < 0 ? 'snag' : companyNet > 0 ? 'free' : 'normal',
+      roll.dice,
+    ) &&
+    (await retry(roll.dice, w.caster, 'Company Power'))
+  ) {
+    changes[w.caster] = { ...changes[w.caster], stress: caster.stress + 1 }
+    lines.push('Stubborn · ' + roll.text + ' failed · +1 stress')
+    roll = await rollRound()
+  }
   w.resolved = f.round
   if (roll.ok) w.wins++
   else w.losses++
@@ -601,8 +638,15 @@ export function impactPlan(r: Roster, id: string, customSize = 0) {
   const canAvoid = !injuryBlocksDodge && !heldFast(s ?? n) && (s ? able(s) : n.damage < 4)
   return { size, custom, next, hit, canAvoid, injuryBlocksDodge }
 }
-export async function siege(f: Fight, r: Roster, m: SiegeOrder, draw: Draw): Promise<Result> {
+export async function siege(
+  f: Fight,
+  r: Roster,
+  m: SiegeOrder,
+  draw: Draw,
+  retry: Retry = async () => false,
+): Promise<Result> {
   let approach: Live['approach']
+  if (!turn(f, r).result) requireOpening(f, r)
   const result = (...args: Parameters<typeof report>) => ({ ...report(...args), approach })
   const next = structuredClone(f)
   if (m.kind === 'build') {
@@ -672,11 +716,17 @@ export async function siege(f: Fight, r: Roster, m: SiegeOrder, draw: Draw): Pro
           : options[0]
     const reason = testBlock(actor, test, mode, net)
     if (reason) throw Error(reason)
-    const dice = await draw(diceCount(mode), 100, {
-      pc: id,
-      label: 'Siege · ' + skill + ' ' + test.rating + '% · ' + mode,
-    })
-    const t = resolveTest(actor, test, mode, dice, net)
+    const { dice, first } = await skillDice(
+      draw,
+      retry,
+      actor,
+      id,
+      test,
+      mode,
+      'Siege · ' + skill + ' ' + test.rating + '% · ' + mode,
+    )
+    const t = resolveTest(actor, test, mode, dice, net, first)
+    if (first) lines.push('Stubborn · ' + first.join(' / ') + ' failed · +1 stress')
     if (Object.keys(t.changes).length) changes[id] = { ...changes[id], ...t.changes }
     if (plus.length) lines.push('Edge · ' + plus.join(', '))
     if (minus.length) lines.push('Snag · ' + minus.join(', '))

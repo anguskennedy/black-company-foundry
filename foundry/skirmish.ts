@@ -1,3 +1,4 @@
+import { requireOpening } from './anchors'
 import { countAttack, settleRanks, type Ranks } from './ranks'
 import {
   sick,
@@ -9,6 +10,8 @@ import {
   tick,
   spendShot,
   spellReduction,
+  dampeningAreas,
+  dampened,
 } from './arcana'
 import { quality, reloadTime, weaponsFor, wornArmour, wornName } from './equipment'
 import type { War, Site } from './war'
@@ -328,6 +331,7 @@ export type Move = {
   edge: boolean
   pressure: boolean
   blastId?: string
+  sourceArea?: string
   trueName?: boolean
   enemySnag?: boolean
   hook?: boolean
@@ -792,6 +796,11 @@ export function preview(f: Fight, r: Roster, m: Move) {
         : learned.find((sp) => sp.id === m.blastId)
     if (!selected) throw Error('Choose a learned Blast energy.')
     const { id } = selected
+    try {
+      dampened(spellAreas(r, id), m.sourceArea)
+    } catch (err) {
+      errors.push((err as Error).message)
+    }
     name = spell.label.replace('Blast', selected.name)
     magic = {
       action: 'cast',
@@ -800,6 +809,7 @@ export function preview(f: Fight, r: Roster, m: Move) {
         ...basic,
         target: foe,
         pressure: m.pressure,
+        sourceArea: m.sourceArea,
         ingredient: spell.hit > 1,
         exertion: spell.hit === 3 || spell.range === 20,
         spend: { damage: spell.hit - 1, range: spell.range === 20 ? 1 : 0 },
@@ -1050,6 +1060,12 @@ export function spellWound(
   lines.push(r.names[k] + ' · ' + damage[changes[k].damage!])
 }
 // The board shortcuts, prepared releases and the full planner share this resolution.
+export function spellAreas(r: Roster, spell: string) {
+  return dampeningAreas(
+    [...Object.values(r.pc), ...Object.values(r.npc)],
+    spell === 'fire-talent' ? 'fire' : spell.slice('blast-'.length),
+  )
+}
 export function applyBlast(
   f: Fight,
   r: Roster,
@@ -1069,8 +1085,8 @@ export function applyBlast(
     lines.push(label + 'resisted')
     return
   }
-  if (enchant(target, 'dampening-' + spell.slice('blast-'.length))) {
-    lines.push(label + 'energy dampened')
+  if (dampened(spellAreas(r, spell), c.sourceArea)) {
+    lines.push(label + 'energy dampened · ' + spellAreas(r, spell).get(c.sourceArea!))
     return
   }
   if (reduction)
@@ -1089,6 +1105,7 @@ export function resolve(
   rescue = false,
   first?: number[],
 ): Result {
+  requireOpening(f, r)
   const p = preview(f, r, m)
   if (first && p.aid && r.pc[m.pc].stress > 0) throw Error('First aid already costs 1 stress.')
   if (p.errors.length) throw Error(p.errors.join(' '))
@@ -1459,6 +1476,7 @@ export function resolve(
 }
 
 export function advance(f: Fight, r: Roster): Result {
+  requireOpening(f, r)
   if (turn(f, r).phase !== 'Round over') throw Error('Resolve the remaining actions first.')
   const fight = structuredClone(f),
     changes: Updates = {}

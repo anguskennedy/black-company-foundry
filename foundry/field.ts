@@ -1,5 +1,5 @@
 import { cap, skills, type Skill } from '../src/rules/tables'
-import { absorb, enchant, exposure } from './arcana'
+import { absorb, enchant, exposure, dampeningAreas, dampened } from './arcana'
 import { fieldPlan, initialField, type Party } from './campaign'
 import { wornArmour } from './equipment'
 import {
@@ -173,6 +173,7 @@ export const hazards: Record<string, Danger> = {
 export type Attempt = {
   pc: string
   hazard: string
+  sourceArea?: string
   skill: Skill
   participants: string[]
   edge: boolean
@@ -227,6 +228,19 @@ function describe(e: Effect, p: Patch) {
     ]
       .filter(Boolean)
       .join(' · ') || 'Unaffected'
+  )
+}
+export function hazardAreas(party: Party, hazard: string) {
+  const energy = ['fire', 'major', 'oil'].includes(hazard)
+    ? 'fire'
+    : hazard === 'freezing'
+      ? 'cold'
+      : ''
+  return dampeningAreas(
+    Object.values(party)
+      .filter((x) => !x.combat)
+      .map((x) => x.s),
+    energy,
   )
 }
 export function planAttempt(book: RecordBook, party: Party, m: Attempt) {
@@ -313,7 +327,10 @@ export function planAttempt(book: RecordBook, party: Party, m: Attempt) {
       even = show(2)
     return odd === even ? odd : odd + ' (odd) / ' + even + ' (even)'
   })
-  return { ...plan, title, how, danger, outcomes, options }
+  const areas = hazardAreas(party, hazard)
+  const covered = dampened(areas, m.sourceArea)
+  if (areas.size && !covered) notes.push('Source outside Dampening · confirm with GM')
+  return { ...plan, title, how, danger, outcomes, options, covered }
 }
 export function attempt(
   book: RecordBook,
@@ -322,7 +339,17 @@ export function attempt(
   dice: number[],
   first?: number[],
 ) {
-  const { test, mode, net, notes, title, how, danger } = planAttempt(book, party, m)
+  const { test, mode, net, notes, title, how, danger, covered } = planAttempt(book, party, m)
+  if (covered) {
+    if (dice.length || first) throw Error('A dampened source requires no roll.')
+    const summary = party[m.pc].name + ' · ' + title + ' · no harm'
+    return {
+      book: record(book, summary, {}),
+      patch: {} as Patch,
+      summary,
+      lines: ['Source inside Dampening · ' + hazardAreas(party, m.hazard).get(m.sourceArea!)],
+    }
+  }
   const s = party[m.pc].s
   const roll = resolveTest(s, test, mode, dice, net, first)
   const die = dice[roll.kept]

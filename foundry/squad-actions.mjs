@@ -196,9 +196,11 @@ async function roll(before, m) {
   if (!['public', 'ic'].includes(game.settings.get('core', 'messageMode')))
     throw Error('Choose Public in Chat to roll for the squad.')
   if (m.adjust) checkRuling(m.adjust)
-  const { test, mode } = planAttempt(b, party, m)
+  const { test, mode, covered } = planAttempt(b, party, m)
   check(before, m.participants)
-  const { roll, dice, first } = await testRoll(party[m.pc].s, test, mode, 'public')
+  const { roll, dice, first } = covered
+    ? { roll: [], dice: [] }
+    : await testRoll(party[m.pc].s, test, mode, 'public')
   const result = attempt(b, party, m, dice, first)
   check(before, m.participants)
   const message = {
@@ -213,7 +215,8 @@ async function roll(before, m) {
   }
   if (!(await postRoll(roll, message, 'public')))
     throw Error('Field roll missing. Nothing applied.')
-  if (game.user.isGM) await apply(before, result.book, { [m.pc]: result.patch }, m.participants)
+  if (game.user.isGM)
+    await apply(before, result.book, covered ? {} : { [m.pc]: result.patch }, m.participants)
   else ui.notifications.info('Field roll sent for GM review.')
 }
 async function review(message) {
@@ -231,14 +234,14 @@ async function review(message) {
     throw Error('This field roll has expired.')
   const { m, times } = request
   if (m.adjust) checkRuling(m.adjust, false)
-  const { mode } = planAttempt(b, party, m)
+  const { mode, covered } = planAttempt(b, party, m)
   if (
     !game.actors.get(m.pc)?.testUserPermission(message.author, 'OWNER') ||
     m.participants.some(
       (k) => !game.actors.get(k)?.testUserPermission(message.author, 'OBSERVER'),
     ) ||
     !same(times, stamp(m)) ||
-    ![1, 2].includes(message.rolls.length) ||
+    !(covered ? [0] : [1, 2]).includes(message.rolls.length) ||
     message.rolls.some((r) => r.formula !== diceCount(mode) + 'd100')
   )
     throw Error('The soldiers or the roll changed.')
@@ -254,7 +257,7 @@ async function review(message) {
   if (!(await confirm('Apply this field result?', content))) return
   if (!game.actors.get(m.pc)?.testUserPermission(message.author, 'OWNER'))
     throw Error('Check ownership.')
-  await apply(before, result.book, { [m.pc]: result.patch }, m.participants)
+  await apply(before, result.book, covered ? {} : { [m.pc]: result.patch }, m.participants)
   await message.update({ content, ['flags.' + id + '.-=fieldOrder']: null })
 }
 const lastDeal = () => JSON.parse(game.settings.get(id, 'storeUndo') || 'null')

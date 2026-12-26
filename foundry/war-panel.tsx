@@ -274,8 +274,11 @@ export function WarPanel({ f, r, gm, busy, submit: send, delegates }: Props) {
                                 submit({ kind: 'back', id: k, spell: sp.id, description: note })
                               }
                             >
-                              {r.names[k]} · commit {spells.find((a) => a.id === sp.id)?.name} · 1
-                              stress
+                              {r.names[k]} · commit {spells.find((a) => a.id === sp.id)?.name} ·
+                              Spend preparation · +1 stress
+                              {r.pc[k].stress === 1 && r.pc[k].resilience >= r.pc[k].magnitude
+                                ? ' · Distraught'
+                                : ''}
                             </button>
                           )),
                         )}

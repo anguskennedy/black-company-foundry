@@ -4,6 +4,7 @@ import {
   anchorWork,
   recordWork,
   markAnchor,
+  requireOpening,
   knowsSpell,
   canContribute,
   type Work,
@@ -47,6 +48,7 @@ import {
 } from './sorcery'
 import {
   endBoost,
+  dampened,
   exposure,
   absorb,
   crumble,
@@ -72,6 +74,7 @@ import {
   skip,
   spellWound,
   applyBlast,
+  spellAreas,
   resolveFalls,
   type Fight,
   type Roster,
@@ -90,6 +93,7 @@ export type Cast = {
     | 'improve'
     | 'work'
     | 'skipTrigger'
+    | 'classify'
     | 'clearBlend'
     | 'end'
     | 'focus'
@@ -121,6 +125,8 @@ export type Cast = {
   amount?: number
   value?: string
   slots?: string[]
+  casting?: string
+  legacyTargets?: string[]
   risk?: boolean
   target?: string
   skill?: string
@@ -310,6 +316,13 @@ const after = (r: Roster, changes: Changes, k: string): Live | Enemy => ({
   ...actor(r, k),
   ...changes[k],
 })
+export function fixedCastings(r: Roster, k: string) {
+  return Object.keys(r.names).flatMap((target) =>
+    effectsOf(actor(r, target)).flatMap((effect, index) =>
+      effect.seconds > 0 && effect.source === key(r, k) ? [{ target, index, effect }] : [],
+    ),
+  )
+}
 function endFocus(r: Roster, k: string, changes: Changes) {
   const s = r.pc[k]
   if (s) patch(changes, k, interrupt(s, changes[k]))
@@ -321,7 +334,7 @@ function dropEffect(r: Roster, k: string, e: Effect, changes: Changes) {
     if (owner && focus(actor(r, owner)) === e.id) endFocus(r, owner, changes)
   }
   patch(changes, k, {
-    effects: effectsOf(after(r, changes, k)).filter((x) => x.id !== e.id || x.source !== e.source),
+    effects: effectsOf(after(r, changes, k)).filter((x) => x !== e),
   })
 }
 // Reconcile both ends of links before capturing undo. Preserve effects from off-scene casters.
@@ -363,7 +376,11 @@ export function settle(r: Roster, changes: Changes) {
     }
     if (!s || !changes[k]) continue
     const gone = effectsOf(orig).filter(
-      (e) => !kept.some((x) => x.id === e.id && x.source === e.source),
+      (e) =>
+        !kept.some(
+          (x) =>
+            x.id === e.id && x.source === e.source && x.item === e.item && x.casting === e.casting,
+        ),
     )
     if (gone.length) patch(changes, k, crumble(s, gone, changes[k].stock))
     absorb(s, changes[k])
@@ -391,7 +408,7 @@ function spend(f: Fight, r: Roster, k: string) {
   u.careful = u.nimble = false
 }
 // p. 58, indexed by 2d10 minus two.
-const taint = [
+export const taint = [
   'Deathwish',
   'Deathwish',
   'Ailing',
@@ -413,13 +430,17 @@ const taint = [
   'Weakened',
 ]
 export async function weave(
-  field: Field & { chooseErrancy?: (name: string, edges: string[]) => Promise<boolean> },
+  field: Field & {
+    chooseErrancy?: (name: string, edges: string[], pc: string) => Promise<boolean>
+    responseRisk?: (pc: string, label: string) => Promise<boolean>
+    chooseTaint?: () => Promise<string>
+  },
   k: string,
   m: Cast,
   draw: Draw,
   save: () => Promise<boolean> = async () => false,
   gm = true,
-  retry: (dice: number[]) => Promise<boolean> = async () => false,
+  retry: (dice: number[], pc: string, label: string) => Promise<boolean> = async () => false,
   allocate?: (s: Live, req: Request, kept: number) => Promise<Bonus>,
 ): Promise<Result> {
   const { r, combat } = field,
@@ -428,6 +449,14 @@ export async function weave(
     n = r.npc[k],
     a = actor(r, k)
   if (!a) throw Error('Choose a caster.')
+  if (
+    combat &&
+    (['cast', 'prepare', 'release', 'item', 'sustain', 'veil', 'sever', 'forfeit'].includes(
+      m.action,
+    ) ||
+      (m.action === 'trigger' && !s?.anchors[m.index ?? 0]?.permanent))
+  )
+    requireOpening(f, r)
   if (m.bonus !== undefined && (!s || !['cast', 'prepare'].includes(m.action)))
     throw Error('No unstable control test.')
   if (
@@ -496,29 +525,35 @@ export async function weave(
       lines.push('Previous approach · ' + (carry > 0 ? 'Edge' : 'Snag') + ' · ' + r.names[who])
     }
     const net = extra + carry + Number(x.battleEdge) - snags(x, skill, combat).length
+    const useEdge =
+      net > 0 && net < 3 && !cost && x.stress < 4 && field.responseRisk && who !== k
+        ? await field.responseRisk(who, skill)
+        : m.risk
     const mode: Mode =
       net < 0
         ? 'snag'
         : net >= 3
           ? 'free'
-          : net > 0 && m.risk && !cost && x.stress < 4
+          : net > 0 && useEdge && !cost && x.stress < 4
             ? 'edge'
             : 'normal'
-    const dice = await draw(mode === 'normal' ? 1 : 2)
-    const v = resolveTest(
-      x,
-      {
-        skill,
-        id: m.action,
-        name: m.action,
-        detail: '',
-        rating: x.skills[skill].rating,
-        ...(cost === 'risk' ? { risk: m.action } : cost ? { take: m.action } : {}),
-      },
-      mode,
-      dice,
-      net,
-    )
+    const check = {
+      skill,
+      id: m.action,
+      name: m.action,
+      detail: '',
+      rating: x.skills[skill].rating,
+      ...(cost === 'risk' ? { risk: m.action } : cost ? { take: m.action } : {}),
+    }
+    const label = m.action + ' · ' + skill + ' ' + check.rating + '% · ' + mode
+    let dice = await draw(diceCount(mode), 100, { pc: who, label })
+    let first
+    if (canRetry(x, check, mode, dice) && (await retry(dice, who, label))) {
+      first = dice
+      dice = await draw(first.length, 100, { pc: who, label: 'Stubborn · ' + label })
+      lines.push(r.names[who] + ' · Stubborn · ' + first.join(' / ') + ' failed · +1 stress')
+    }
+    const v = resolveTest(x, check, mode, dice, net, first)
     patch(changes, who, v.changes)
     lines.push(
       r.names[who] +
@@ -555,7 +590,9 @@ export async function weave(
     const plan = spellLuckPlan(roller, id)
     const { test, plus, net } = plan
     if (id === 'errancy' && plan.mode === 'edge' && risk === undefined)
-      risk = await field.chooseErrancy?.(r.names[pc], plus)
+      risk = await field.chooseErrancy?.(r.names[pc], plus, pc)
+    if (id === 'fire-luck' && plan.mode === 'edge' && field.responseRisk && pc !== k)
+      risk = await field.responseRisk(pc, label)
     const mode = plan.mode === 'edge' && risk !== true ? 'normal' : plan.mode
     const dice = await draw(diceCount(mode), 100, { pc, label })
     const result = resolveTest(roller, test, mode, dice, net)
@@ -621,41 +658,44 @@ export async function weave(
     return finish(r.names[selected] + ' · Power severed')
   }
   if (m.action === 'stop') {
-    if (!focus(a)) throw Error('No spell to end.')
+    if (!focus(a) || (m.id && m.id !== focus(a)))
+      throw Error('No spell matching the current focus.')
     endFocus(r, k, changes)
     return finish('Concentration ended')
   }
-  if (m.action === 'end') {
-    const e = effectsOf(a)[i]
-    if (!e || e.id !== m.id) throw Error('Choose a current effect.')
-    if (e.source !== key(r, k)) onlyGM()
-    dropEffect(r, k, e, changes)
-    return finish('Effect ended')
-  }
-  if (m.action === 'focus') {
-    const e = effectsOf(a)[i]
+  if (m.action === 'end' || m.action === 'focus') {
+    const e = effectsOf(actor(r, selected))[i]
+    const convert = m.action === 'focus'
+    if (!e || e.id !== m.id || (m.casting && m.casting !== e.casting))
+      throw Error(convert ? 'Choose your own fixed spell.' : 'Choose a current effect.')
+    const own = e.source === key(r, k)
     if (
-      !s ||
-      !e ||
-      e.source !== key(r, k) ||
-      !e.seconds ||
-      s.focus.id ||
-      !spellsOf(s).some((sp) => sp.id === e.id)
+      convert &&
+      (!s || !own || !e.seconds || s.focus.id || !spellsOf(s).some((sp) => sp.id === e.id))
     )
       throw Error('Choose your own fixed spell and end other focus first.')
-    update({ focus: { id: e.id, details: e.details } })
-    for (const id of Object.keys(r.names)) {
-      const rows = effectsOf(actor(r, id))
-      if (rows.some((x) => x.source === e.source && x.id === e.id))
-        patch(changes, id, {
-          effects: rows.map((x) =>
-            x.id === e.id && x.source === e.source
-              ? { ...x, duration: 'Concentration', seconds: 0 }
-              : x,
-          ),
-        })
+    if (!own) onlyGM()
+    if (!e.seconds || !own) {
+      dropEffect(r, selected, e, changes)
+      return finish('Effect ended')
     }
-    return finish('Concentrating')
+    const matches = fixedCastings(r, k).filter(
+      (row) => row.effect.id === e.id && row.effect.casting === e.casting,
+    )
+    if (!e.casting && matches.length > 1 && (!gm || !m.legacyTargets?.includes(selected)))
+      throw Error('Ask the GM to identify the recipients of this older casting.')
+    if (convert) update({ focus: { id: e.id, details: e.details } })
+    for (const { target, effect } of matches) {
+      if (!e.casting && matches.length > 1 && !m.legacyTargets?.includes(target)) continue
+      const rows = effectsOf(after(r, changes, target))
+      patch(changes, target, {
+        effects: convert
+          ? rows.map((x) => (x === effect ? { ...x, duration: 'Concentration', seconds: 0 } : x))
+          : rows.filter((x) => x !== effect),
+      })
+      lines.push(r.names[target] + (effect.item ? ' · ' + effect.item : ''))
+    }
+    return finish(convert ? 'Concentrating' : 'Effect ended')
   }
   if (m.action === 'expire') {
     if (![5, 60, 3600, 86400].includes(amount)) throw Error('Choose elapsed time.')
@@ -669,7 +709,9 @@ export async function weave(
     if (m.id === 'protection' ? !e : focus(a) !== m.id) throw Error('No active spell.')
     action()
     if (m.id === 'protection') {
-      endFocus(r, k, changes)
+      // p. 52. Maintaining this Protection continues its own focus only.
+      if (e?.duration !== 'Concentration' || e.source !== key(r, k) || focus(a) !== m.id)
+        endFocus(r, k, changes)
       update({ effects: effectsOf(a).map((x) => (x.id === m.id ? { ...x, boosted: true } : x)) })
     } else if (m.id === 'pain')
       for (const id of Object.keys(r.names)) {
@@ -726,7 +768,10 @@ export async function weave(
       } else update({ stress: Math.min(4, (changes[k]?.stress ?? s.stress) + 2) })
       if (v.critical) {
         const name = flawsOf(s).some((x) => x.name === 'Tainted')
-          ? taint[(await draw(2, 10)).reduce((a, b) => a + b) - 2]
+          ? (await field.chooseTaint?.()) ||
+            taint[
+              (await draw(2, 10, { label: 'Tainted flaw', gm: true })).reduce((a, b) => a + b) - 2
+            ]
           : 'Tainted'
         if (!flawsOf(s).some((x) => x.name === name))
           update(addFlaw(s, name, name === 'Phobia' ? 'Choose the source with the GM' : ''))
@@ -799,7 +844,8 @@ export async function weave(
     if (m.value === 'spirit') spellWound(f, r, selected, 1, changes, lines, combat)
     if (amount === s.magnitude && !(await test(k, 'power')).ok) {
       if (m.value === 'host') spellWound(f, r, selected, 1, changes, lines, combat)
-      if (m.risk && s.stress < 2) update({ stress: s.stress + 1 })
+      const stress = changes[k]?.stress ?? s.stress
+      if (m.risk && stress < 2) update({ stress: stress + 1 })
       else spellWound(f, r, k, 1, changes, lines, combat)
       endFocus(r, k, changes)
       return finish('Spirit fought through')
@@ -821,6 +867,20 @@ export async function weave(
     ['permanent', 'improve', 'work', 'trigger', 'item'].includes(m.action)
   )
     throw Error('The anchor expired.')
+  if (m.action === 'classify') {
+    onlyGM()
+    if (
+      !anchor ||
+      anchor.id !== m.id ||
+      anchor.activation ||
+      (m.value !== 'item' && m.value !== 'condition')
+    )
+      throw Error('Choose an unclassified anchor.')
+    const anchors = structuredClone(s.anchors)
+    anchors[i].activation = m.value
+    update({ anchors })
+    return finish(m.value === 'item' ? 'Item · deliberate use' : 'Conditional trigger')
+  }
   if (m.action === 'skipTrigger') {
     onlyGM()
     if (!combat || !anchor || anchor.id !== m.id)
@@ -895,6 +955,8 @@ export async function weave(
     release = m.action === 'release'
   const held = s?.prepared.find((x) => x.id === m.id)
   if (triggering && (!anchor || anchor.id !== m.id)) throw Error('Choose a current anchor.')
+  if (triggering && anchor.activation !== (m.action === 'item' ? 'item' : 'condition'))
+    throw Error('Check the anchor activation with the GM.')
   if (release && !held) throw Error('Spell not prepared.')
   const stored = triggering
     ? anchor.choices
@@ -914,6 +976,7 @@ export async function weave(
           item: release && m.id === 'force' ? m.choices.item : m.choices.item || stored.item,
           masks: m.choices.masks,
           fireLuck: m.choices.fireLuck,
+          sourceArea: m.choices.sourceArea,
           // An anchored counter has no live target until activation.
           counterId: triggering ? m.choices.counterId : m.choices.counterId || stored.counterId,
         }
@@ -953,8 +1016,19 @@ export async function weave(
     throw Error('Choose assistants outside reserve.')
   if (!triggering && c.taglock && (!c.tag || !Object.hasOwn(r.names, c.tag)))
     throw Error('Identify the owner of the taglock.')
+  const damagingEnergy = base === 'Blast' || (base === 'Fire Talent' && c.note === 'Ignite')
+  const areas = damagingEnergy ? spellAreas(r, sp.id) : new Map<string, string>()
+  const covered =
+    damagingEnergy &&
+    m.action !== 'prepare' &&
+    (triggering || !v.anchor) &&
+    dampened(areas, c.sourceArea)
+  const counterTarget = (e: Effect) =>
+    (e.casting === c.counterId && !!e.casting) || e.id === c.counterId
   if (['Dispel', 'Thaumaturgy'].includes(base) && (triggering || !v.anchor)) {
-    const effect = effectsOf(actor(r, area.center)).find((e) => e.id === c.counterId)
+    const effect = effectsOf(actor(r, area.center)).find(counterTarget)
+    if (effectsOf(actor(r, area.center)).filter(counterTarget).length > 1)
+      throw Error('Select the individual casting.')
     if (!effect || effect.source === key(r, proxy))
       throw Error('Choose a spell cast by someone else.')
     if (
@@ -995,7 +1069,7 @@ export async function weave(
   if (base === 'Conjuring' && c.note === 'Observed') throw Error('The object must be unseen.')
   if (triggering) {
     onlyGM()
-    if (anchor.permanent && combat) markAnchor(f, s, k, i, true)
+    if (anchor.permanent && combat && m.action === 'trigger') markAnchor(f, s, k, i, true)
     if (!anchor.permanent) {
       const anchors = s.anchors.filter((_, j) => j !== i)
       update({
@@ -1037,7 +1111,11 @@ export async function weave(
     if (roll.test) approach = s.approach
     let dice = roll.test ? await draw(['normal', 'pay'].includes(roll.mode) ? 1 : 2) : []
     let first: number[] | undefined
-    if (roll.test && canRetry(s, roll.test, roll.mode, dice, c.exertion) && (await retry(dice))) {
+    if (
+      roll.test &&
+      canRetry(s, roll.test, roll.mode, dice, c.exertion) &&
+      (await retry(dice, k, 'control'))
+    ) {
       first = dice
       dice = await draw(first.length)
     }
@@ -1097,6 +1175,7 @@ export async function weave(
             id: m.id,
             choices: { ...c, mode: 'auto', ruling: undefined },
             condition: c.trigger!,
+            activation: c.activation === 'item' ? 'item' : 'condition',
             power,
             days: seconds(p.effects.anchor) / 86400,
             permanent: false,
@@ -1184,13 +1263,17 @@ export async function weave(
   if (duration === 'Concentration' && focus(actor(r, proxy)) === sp.id) {
     for (const who of Object.keys(r.names)) {
       const rows = effectsOf(after(r, changes, who))
-      const keep = rows.filter((e) => e.source !== key(r, proxy) || e.id !== sp.id)
+      const keep = rows.filter(
+        (e) => e.duration !== 'Concentration' || e.source !== key(r, proxy) || e.id !== sp.id,
+      )
       if (keep.length !== rows.length) patch(changes, who, { effects: keep })
     }
   }
   if (base === 'Blast' && area.d > 100) {
     // A magic item uses its wielder. A surviving anchor can still fire without an able maker.
-    const pc = r.pc[proxy] && able(r.pc[proxy]) ? proxy : undefined
+    const pc = r.pc[proxy] && able(r.pc[proxy]) ? proxy : m.choices.affected
+    if (pc && (!r.pc[pc] || !able(r.pc[pc]) || !onField(field, pc)))
+      throw Error('Choose the most affected soldier.')
     const g = await luck('errancy', 'Errancy · Luck', pc, m.risk)
     if (g < 2)
       return finish(
@@ -1198,6 +1281,11 @@ export async function weave(
       )
   }
   if (c.note) lines.push(c.note.slice(0, 180))
+  if (covered) {
+    lines.push('Source inside Dampening · ' + areas.get(c.sourceArea!))
+    return finish('Energy dampened · no harm')
+  }
+  if (areas.size) lines.push('Source outside Dampening · confirm with GM')
   if (base === 'Blast' && c.structure && f.site) {
     const site = f.site
     const hit = impact(site.material, site.weak, Math.max(0, (v.damage ?? 0) - 4))
@@ -1223,6 +1311,8 @@ export async function weave(
   ].includes(base)
     ? [proxy]
     : area.ids
+  // One identity per casting, shared by every recipient. It survives actor and scene changes.
+  const casting = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
   for (const id of targets) {
     const a = after(r, changes, id)
     const label = r.names[id] + ' · '
@@ -1265,10 +1355,6 @@ export async function weave(
       lines.push(label + 'masked')
       continue
     }
-    if (base === 'Fire Talent' && enchant(a, 'dampening-fire')) {
-      lines.push(label + 'energy dampened')
-      continue
-    }
     if (base === 'Enervation') {
       if ('profile' in a) patch(changes, id, a.exhausted ? { sick: true } : { exhausted: true })
       else patch(changes, id, exposure(a, 'Exhausted', changes[id]))
@@ -1290,7 +1376,7 @@ export async function weave(
       if (hit) spellWound(f, r, id, hit, changes, lines, combat)
     }
     if (base === 'Dispel' || base === 'Thaumaturgy') {
-      const e = effectsOf(a).find((x) => x.id === c.counterId)
+      const e = effectsOf(a).find(counterTarget)
       if (!e) throw Error('Choose an active spell on the target.')
       if (base === 'Dispel') {
         if (e.power > effective(v.counter)) lines.push(label + 'Dispel insufficient')
@@ -1351,6 +1437,7 @@ export async function weave(
             : blind
     const e: Effect = {
       source: key(r, proxy),
+      casting,
       caster: r.names[proxy],
       name: sp.name,
       id: sp.id,
@@ -1365,7 +1452,15 @@ export async function weave(
       muted: !!v.mute,
       boosted: false,
     }
-    patch(changes, id, { effects: [...effectsOf(a).filter((x) => x.id !== sp.id), e] })
+    patch(changes, id, {
+      effects: [
+        ...effectsOf(a).filter(
+          (x) => x.id !== sp.id || (sp.id === 'keenness' && x.item !== e.item),
+        ),
+        e,
+      ],
+    })
+    if (e.item) lines.push(label + e.item)
     if (base === 'Pain' && combat) skip(f, id)
     if (['Charm', 'Compulsion'].includes(base)) lines.push('End on any threat of harm or stress.')
     if (base === 'Compulsion' && c.note === 'Sleep' && r.pc[id])

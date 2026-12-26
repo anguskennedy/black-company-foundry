@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { cap, skills, type Skill } from '../src/rules/tables'
+import { SourceArea } from './source-area'
 import { Stores } from './stores-panel'
 import type { Move } from './stores'
 import { Awards } from './session-panel'
@@ -7,6 +8,7 @@ import type { Selection, Decision } from './session'
 import { type Party } from './campaign'
 import {
   hazards,
+  hazardAreas,
   initialAttempt,
   method,
   planAttempt,
@@ -336,7 +338,7 @@ function FieldTest({
     ...(hazard ? { hazard: 'march', skill: hazards.march.skill } : {}),
   })
   const edit = (p: Partial<Attempt>) =>
-    set((x) => ({ ...x, ...p, ...(p.pc || p.skill ? { context: [] } : {}) }))
+    set((x) => ({ ...x, ...p, ...(p.pc || p.skill ? { context: [], sourceArea: undefined } : {}) }))
   const pc = rollers.includes(form.pc)
     ? form.pc
     : preferred && rollers.includes(preferred)
@@ -406,6 +408,13 @@ function FieldTest({
                   ))}
                 </select>
               </label>
+            )}
+            {hazard && (
+              <SourceArea
+                areas={hazardAreas(party, move.hazard)}
+                value={move.sourceArea}
+                change={(sourceArea) => edit({ sourceArea })}
+              />
             )}
             <label>
               Skill
@@ -523,33 +532,41 @@ function FieldTest({
               )}
             </div>
           )}
-          {plan && (
-            <>
-              <div className="bc-proposal">
-                <strong>
-                  {plan.title} · {cap(move.skill)} {plan.test.rating}% · {modes[plan.mode]}
-                </strong>
-                {plan.notes.map((n, i) => (
-                  <div key={i}>{n}</div>
-                ))}
-                {plan.outcomes &&
-                  ['Critical success', 'Success', 'Failure', 'Critical failure'].map((name, i) => (
-                    <div className="bc-row" key={i}>
-                      <span>{name}</span>
-                      <strong>{plan.outcomes![3 - i]}</strong>
-                    </div>
+          {plan?.covered ? (
+            <button className="bc-primary" onClick={() => act({ kind: 'roll', move })}>
+              {gm ? 'Confirm' : 'Request GM confirmation'} · no harm or roll
+            </button>
+          ) : (
+            plan && (
+              <>
+                <div className="bc-proposal">
+                  <strong>
+                    {plan.title} · {cap(move.skill)} {plan.test.rating}% · {modes[plan.mode]}
+                  </strong>
+                  {plan.notes.map((n, i) => (
+                    <div key={i}>{n}</div>
                   ))}
-              </div>
-              <button
-                className="bc-primary"
-                onClick={() => {
-                  act({ kind: 'roll', move })
-                  edit({ adjust: 0 })
-                }}
-              >
-                {gm ? 'Roll and apply' : 'Roll for GM review'}
-              </button>
-            </>
+                  {plan.outcomes &&
+                    ['Critical success', 'Success', 'Failure', 'Critical failure'].map(
+                      (name, i) => (
+                        <div className="bc-row" key={i}>
+                          <span>{name}</span>
+                          <strong>{plan.outcomes![3 - i]}</strong>
+                        </div>
+                      ),
+                    )}
+                </div>
+                <button
+                  className="bc-primary"
+                  onClick={() => {
+                    act({ kind: 'roll', move })
+                    edit({ adjust: 0 })
+                  }}
+                >
+                  {gm ? 'Roll and apply' : 'Roll for GM review'}
+                </button>
+              </>
+            )
           )}
         </>
       )}

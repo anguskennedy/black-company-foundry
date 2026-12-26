@@ -6,6 +6,7 @@ import { count, quantity, weaponKey } from './service'
 export type Effect = {
   id: string
   source: string
+  casting?: string
   caster: string
   name: string
   power: number
@@ -23,6 +24,7 @@ export type Anchor = {
   id: string
   choices: Choices
   condition: string
+  activation?: 'condition' | 'item'
   days: number
   permanent: boolean
   later: number
@@ -68,6 +70,24 @@ export const arcanaDefaults = (): Wizardry => ({
 })
 export const effectsOf = (a?: Partial<Mystic>) => a?.effects ?? []
 export const enchant = (a: Partial<Mystic>, id: string) => effectsOf(a).find((e) => e.id === id)
+// p. 46. A row identifies an area, never immunity for the bearer.
+export function dampeningAreas(people: Partial<Mystic>[], energy: string) {
+  const areas = new Map<string, string>()
+  for (const person of people)
+    for (const e of effectsOf(person)) {
+      if (e.id !== 'dampening-' + energy || !(e.seconds > 0 || e.duration === 'Concentration'))
+        continue
+      const ref = e.casting ?? e.source + '/' + e.id
+      if (!areas.has(ref)) areas.set(ref, e.caster + ' · ' + e.details)
+    }
+  return areas
+}
+export function dampened(areas: Map<string, string>, source?: string) {
+  if ((!areas.size && !source) || source === 'outside') return false
+  if (!source || !areas.has(source))
+    throw Error('Confirm the source against the current Dampening area with the GM.')
+  return true
+}
 // A null result means the spell cannot affect this target. Zero is an unopposed hit.
 export function spellReduction(a: Partial<Mystic>, power: number, self: boolean, tagged: boolean) {
   if (a.field === 'dead') return null

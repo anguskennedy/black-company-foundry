@@ -1,3 +1,5 @@
+import { SourceArea } from './source-area'
+import { spellAreas } from './skirmish'
 import { useState } from 'react'
 import { spells, spellIssue, focusRituals } from '../src/rules/spells'
 import { actions } from './play'
@@ -5,6 +7,7 @@ import { carriedAmmo, spellsOf } from './service'
 import { profileFor, out } from './enemies'
 import {
   spellArea,
+  fixedCastings,
   fireResponse,
   spellLuckPlan,
   onField,
@@ -17,7 +20,7 @@ import {
   type ArcaneView,
 } from './weave'
 import { basic, type Choices, type Spell } from './sorcery'
-import { effectsOf, mysticFields, magnitudeSense, heldFast, enchant } from './arcana'
+import { effectsOf, mysticFields, magnitudeSense, heldFast } from './arcana'
 
 const options: Record<string, string[]> = {
   'Fire Talent': ['Shape or extinguish', 'Ignite'],
@@ -63,7 +66,7 @@ function FireLuck({
 }: Pick<TargetProps, 'v' | 'c' | 'change' | 'disabled'> & { id: string }) {
   const { r, self } = v
   const n = r.npc[id]
-  if (!n || heldFast(n) || out(n) || enchant(n, 'dampening-fire')) return null
+  if (!n || heldFast(n) || out(n)) return null
   const { pc, people, enemy, assigned, risk } = fireResponse(v, self, id, c)
   const plan = r.pc[pc] && spellLuckPlan(r.pc[pc], 'fire-luck')
   const set = (value: NonNullable<Choices['fireLuck']>[string]) =>
@@ -182,6 +185,33 @@ export function Targeting({ v, p, c, change, disabled, anchored = false }: Targe
       : []
   return (
     <div className="bc-arcana">
+      {p.base === 'Blast' &&
+        (anchored || r.pc[self]?.anchors.some((x) => x.id === p.sp.id) || !r.pc[self]) && (
+          <label>
+            Long-range Luck · most affected soldier
+            <select
+              value={c.affected ?? ''}
+              onChange={(e) => change({ affected: e.target.value || undefined })}
+            >
+              <option value="">Caster if able</option>
+              {ids
+                .filter((k) => r.pc[k])
+                .map((k) => (
+                  <option value={k} key={k}>
+                    {r.names[k]}
+                  </option>
+                ))}
+            </select>
+          </label>
+        )}
+      {['Blast', 'Fire Talent'].includes(p.base) && (
+        <SourceArea
+          areas={spellAreas(r, p.sp.id)}
+          disabled={disabled}
+          value={c.sourceArea}
+          change={(sourceArea) => change({ sourceArea })}
+        />
+      )}
       <div className="bc-line">
         {!fixed && (
           <label>
@@ -192,6 +222,7 @@ export function Targeting({ v, p, c, change, disabled, anchored = false }: Targe
                 const position = e.target.value === '@site'
                 change({
                   target: position ? '' : e.target.value,
+                  sourceArea: undefined,
                   structure: position ? site?.name : undefined,
                   ...(position || structure || anchored
                     ? { distance: undefined, targets: [] }
@@ -316,8 +347,8 @@ export function Targeting({ v, p, c, change, disabled, anchored = false }: Targe
             >
               <option value="">Choose…</option>
               {effectsOf(pc ?? npc).map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.name} · {e.power}
+                <option key={e.casting ?? e.id} value={e.casting ?? e.id}>
+                  {e.name} {e.item} · {e.caster} · {e.power}
                 </option>
               ))}
             </select>
@@ -360,7 +391,19 @@ export function Targeting({ v, p, c, change, disabled, anchored = false }: Targe
       {!!c.spend.anchor && !anchored && (
         <>
           <label>
-            Object or place · trigger
+            Activation
+            <select
+              value={c.activation ?? 'condition'}
+              onChange={(e) => change({ activation: e.target.value as Choices['activation'] })}
+            >
+              <option value="condition">Conditional trigger</option>
+              <option value="item">Deliberate use · item or potion</option>
+            </select>
+          </label>
+          <label>
+            {c.activation === 'item'
+              ? 'Item or potion · describe use'
+              : 'Object or place · trigger'}
             <input
               type="text"
               disabled={c.keyed === 'name'}
@@ -471,6 +514,81 @@ export function Targeting({ v, p, c, change, disabled, anchored = false }: Targe
   )
 }
 
+function FixedSpell({
+  v,
+  row,
+  send,
+  disabled,
+}: Control & { row: ReturnType<typeof fixedCastings>[number] }) {
+  const { r, self, gm } = v
+  const s = r.pc[self]
+  const { effect: e, index, target } = row
+  const [linked, setLinked] = useState<string[]>([])
+  const others = e.casting
+    ? []
+    : fixedCastings(r, self).filter(
+        (x) => x.target !== target && !x.effect.casting && x.effect.id === e.id,
+      )
+  const command = (action: 'end' | 'focus') =>
+    send({
+      action,
+      id: e.id,
+      index,
+      target,
+      casting: e.casting,
+      choices: basic,
+      ...(others.length && gm ? { legacyTargets: [target, ...linked] } : {}),
+    })
+  return (
+    <section className="bc-held">
+      <b>
+        {e.name} · {r.names[target]}
+        {e.item ? ' · ' + e.item : ''}
+      </b>
+      <small>
+        {e.details} ·{' '}
+        {e.seconds >= 3600 ? +(e.seconds / 3600).toFixed(2) + ' hr' : e.seconds + ' sec'} remaining
+      </small>
+      {!!others.length && (
+        <small>
+          Older spell ·{' '}
+          {gm
+            ? 'Include only recipients of this same casting.'
+            : 'Ask the GM to confirm the recipients.'}
+        </small>
+      )}
+      {gm &&
+        others.map((x) => (
+          <label key={x.target} className="bc-check">
+            <input
+              type="checkbox"
+              checked={linked.includes(x.target)}
+              onChange={(event) =>
+                setLinked(
+                  event.target.checked
+                    ? [...linked, x.target]
+                    : linked.filter((k) => k !== x.target),
+                )
+              }
+            />
+            {r.names[x.target]} {x.effect.item}
+          </label>
+        ))}
+      {(gm || !others.length) && (
+        <div className="bc-line">
+          <button type="button" disabled={disabled} onClick={() => command('end')}>
+            End spell
+          </button>
+          {!s.focus.id && spellsOf(s).some((sp) => sp.id === e.id) && (
+            <button type="button" disabled={disabled} onClick={() => command('focus')}>
+              Convert to focus
+            </button>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
 export function Arcana({ v, send, disabled }: Control) {
   const { r, self, gm, combat } = v,
     s = r.pc[self],
@@ -524,13 +642,28 @@ export function Arcana({ v, send, disabled }: Control) {
         </button>
       )}
       {s?.battleEdge && <b>Company victory · Edge on next test</b>}
+      {s && fixedCastings(r, self).length > 0 && (
+        <>
+          <h4>Your fixed spells</h4>
+          {fixedCastings(r, self).map((row) => (
+            <FixedSpell
+              key={row.target + '-' + (row.effect.casting ?? row.index)}
+              v={v}
+              row={row}
+              send={send}
+              disabled={disabled}
+            />
+          ))}
+        </>
+      )}
       {effectsOf(a).map((e, index) => (
-        <section key={e.id} className="bc-held">
+        <section key={e.casting ?? e.id} className="bc-held">
           <b>
             {e.name} · {e.caster} · {e.power} aug.
           </b>
           <small>
-            {e.details} {e.note} {e.amount ? ' · ' + e.amount + ' steps' : ''}
+            {e.details} {e.note} {e.amount ? ' · ' + (e.amount + Number(e.boosted)) + ' steps' : ''}
+            {e.boosted && ' · includes +1 until next action'}
           </small>
           <div className="bc-line">
             <span>
@@ -540,23 +673,18 @@ export function Arcana({ v, send, disabled }: Control) {
                   : e.seconds + ' sec'
                 : e.duration}
             </span>
-            {(gm || e.source === (r.refs?.[self] ?? self)) && (
-              <button type="button" onClick={() => act('end', { index, id: e.id })}>
-                End effect
-              </button>
-            )}
-            {s &&
-              !!e.seconds &&
-              e.source === (r.refs?.[self] ?? self) &&
-              !s.focus.id &&
-              spellsOf(s).some((sp) => sp.id === e.id) && (
-                <button type="button" onClick={() => act('focus', { index, id: e.id })}>
-                  Convert to focus
+            {!(s && e.seconds && e.source === (r.refs?.[self] ?? self)) &&
+              (gm || e.source === (r.refs?.[self] ?? self)) && (
+                <button
+                  type="button"
+                  onClick={() => act('end', { index, id: e.id, target: self, casting: e.casting })}
+                >
+                  End effect
                 </button>
               )}
             {e.id === 'protection' && (
               <button type="button" onClick={() => act('sustain', { id: e.id })}>
-                Focus · +1 until next action
+                Maintain Protection · 1 action · +1 until next action
               </button>
             )}
           </div>

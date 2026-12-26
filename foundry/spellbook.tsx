@@ -1,4 +1,4 @@
-import { AnchorWork, Permanence } from './anchor-panel'
+import { AnchorWork, Permanence, Classify } from './anchor-panel'
 import { anchorReview } from './anchors'
 import { RollRuling } from './roll-ruling'
 import { Targeting } from './magic-panel'
@@ -63,7 +63,7 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
   const [user, setUser] = useState(v?.self ?? '')
   const act = (action: Action) => {
     if (v && send && !manual && action === 'end')
-      return send({ action: 'stop', id, choices: basic }, clear)
+      return send({ action: 'stop', id: s.focus.id, choices: basic }, clear)
     if (v && send && !manual && (action === 'cast' || action === 'prepare' || action === 'release'))
       return send({ action, id, choices: c }, clear)
     run(
@@ -187,7 +187,7 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
               </button>
             </div>
             <small>{s.focus.details}</small>
-            <small>Damage, combat actions or casting end concentration.</small>
+            <small>Damage, casting and other combat actions end concentration.</small>
           </section>
         )}
         <div className="bc-heading">
@@ -298,40 +298,60 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
                           : 'Keyed by taglock'}
                       </small>
                     )}
+                    {v.gm && !x.activation && (
+                      <Classify
+                        v={v}
+                        index={index}
+                        disabled={disabled}
+                        send={(cast) => send(cast, clear)}
+                      />
+                    )}
                     {v.gm &&
-                      (x.permanent && v.combat && anchorReview(v.f, s, v.self, index).reviewed ? (
+                      x.activation &&
+                      (x.activation === 'condition' &&
+                      x.permanent &&
+                      v.combat &&
+                      anchorReview(v.f, s, v.self, index).reviewed ? (
                         <small>Reviewed this round</small>
                       ) : (
                         <div className="bc-line">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              send({ action: 'trigger', id, choices: c, index }, clear)
-                            }
-                          >
-                            Trigger
-                          </button>
-                          <select
-                            aria-label="Item user"
-                            value={user}
-                            onChange={(e) => setUser(e.target.value)}
-                          >
-                            {Object.keys(v.r.pc)
-                              .filter((k) => onField(v, k))
-                              .map((k) => (
-                                <option key={k} value={k}>
-                                  {v.r.names[k]}
-                                </option>
-                              ))}
-                          </select>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              send({ action: 'item', id, target: user, choices: c, index }, clear)
-                            }
-                          >
-                            Use item · 1 stress
-                          </button>
+                          {x.activation === 'condition' ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                send({ action: 'trigger', id, choices: c, index }, clear)
+                              }
+                            >
+                              Trigger
+                            </button>
+                          ) : (
+                            <>
+                              <select
+                                aria-label="Item user"
+                                value={user}
+                                onChange={(e) => setUser(e.target.value)}
+                              >
+                                {Object.keys(v.r.pc)
+                                  .filter((k) => onField(v, k))
+                                  .map((k) => (
+                                    <option key={k} value={k}>
+                                      {v.r.names[k]}
+                                    </option>
+                                  ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  send(
+                                    { action: 'item', id, target: user, choices: c, index },
+                                    clear,
+                                  )
+                                }
+                              >
+                                Use item · 1 action · 1 stress
+                              </button>
+                            </>
+                          )}
                         </div>
                       ))}
                     {!v.combat && (
