@@ -53,7 +53,7 @@ const dataFor = (a) => ({
   speaker: foundry.documents.ChatMessage.getSpeaker({ actor: a, token: a.token }),
 })
 const systemPatch = (p) => Object.fromEntries(Object.entries(p).map(([k, v]) => ['system.' + k, v]))
-const concerned = (roller, m) => [
+export const concerned = (roller, m) => [
   ...new Set([
     roller,
     ...(m.kind === 'group' ? m.participants : []),

@@ -10,6 +10,7 @@ import {
   type Side,
 } from './objectives'
 import { spellAreas } from './skirmish'
+import { SectionLinks } from './section-links'
 import { SourceArea } from './source-area'
 import { NPCMagic } from './magic-panel'
 import type { ArcaneView } from './weave'
@@ -645,8 +646,17 @@ export function BattleSheet({
           {opposition && 'Opposition · '}Momentum {held ? 'held' : 'spent'}
         </button>
       </div>
+      <SectionLinks
+        name="Encounter shortcuts"
+        links={{
+          Round: 'round',
+          Roster: 'roster',
+          Action: 'action',
+          ...(p ? { 'Roll details': 'resolve' } : {}),
+        }}
+      />
       <div className="bc-scroll">
-        <div className="bc-mission">
+        <div className="bc-mission" tabIndex={-1} data-section="round">
           {o.detail && <p>{o.detail}</p>}
           {gm && (
             <div className="bc-line">
@@ -685,7 +695,8 @@ export function BattleSheet({
         </div>
         {opening && !gm && (
           <p role="status">
-            Waiting for the GM to review permanent anchors. Respond to any spell requests in chat.
+            Waiting for the GM to review permanent anchors. Respond to spell requests in Table or
+            chat.
           </p>
         )}
         {gm && !complete && (
@@ -769,7 +780,7 @@ export function BattleSheet({
           />
         )}
         <div className="bc-field">
-          <div>
+          <div tabIndex={-1} data-section="roster">
             {(Object.keys(sides) as Side[]).map((team) =>
               roster(
                 Object.keys(r.names).filter((k) => side(f, r, k) === team),
@@ -777,7 +788,7 @@ export function BattleSheet({
               ),
             )}
           </div>
-          <div className="bc-orders">
+          <div className="bc-orders" tabIndex={-1} data-section="action">
             {p && (
               <>
                 <div className="bc-heading">
@@ -1113,7 +1124,7 @@ export function BattleSheet({
                       Risk 1 stress for Edge
                     </label>
                   )}
-                <div className="bc-formula">
+                <div className="bc-formula" tabIndex={-1} data-section="resolve">
                   {p.reasons.map((line, i) => (
                     <small key={i}>{line}</small>
                   ))}
@@ -1151,9 +1162,15 @@ export function BattleSheet({
                       : 'Resolve action'}
                   </button>
                   <small>
-                    {gm
-                      ? 'Public rolls apply immediately.'
-                      : 'The GM applies your public result from chat.'}
+                    {opening
+                      ? 'Review permanent anchors at the top of the round first.'
+                      : gm
+                        ? 'Public rolls apply immediately.'
+                        : !owned.includes(pc)
+                          ? 'Only the owner of ' + r.names[pc] + ' or the GM can roll this action.'
+                          : t.reacting && !p.defending && !p.grappling
+                            ? 'The GM resolves this NPC action.'
+                            : 'The GM reviews your public result in Table or chat.'}
                   </small>
                 </div>
                 <small>

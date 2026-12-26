@@ -61,6 +61,8 @@ export function reactWindow(Base) {
         this.root = createRoot(content)
       }
       flushSync(() => this.root.render(component))
+      const header = content.closest?.('.bc-window')?.querySelector('.window-header')
+      if (header) Hooks.callAll?.('blackCompanyHeader', header)
     }
     _onClose(options) {
       this.root?.unmount()
@@ -734,7 +736,7 @@ async function commit(combat, before, result, remember = true, move) {
 // The GM's combat flag is the authoritative request. A player supplies only dice and
 // the legal stress choice. The request survives reconnects and expires on revision.
 const callKey = 'flags.' + id + '.tacticCall'
-function currentCall(combat) {
+export function currentCall(combat) {
   const v = combat?.getFlag(id, 'tacticCall')
   if (!v) return
   const call = JSON.parse(v)
@@ -758,7 +760,7 @@ function validateCall(combat, before, ref, user) {
   checkApproach(call.approach)
   return call
 }
-function submitted(call) {
+export function submitted(call) {
   return game.messages?.contents?.find(
     (m) => m.author?.id === call.player && m.getFlag(id, 'tacticRoll')?.ref === call.ref,
   )
@@ -1540,8 +1542,26 @@ function button(el, label, action) {
   b.onclick = () => lock(action).catch(error)
   el.append(b)
 }
+function onScene() {
+  const scene = globalThis.canvas?.scene
+  return scene && game.combats.find((c) => state(c) && c.scene?.id === scene.id)
+}
+export function encounterLink() {
+  const current = onScene()
+  if (!current && (!game.user.isGM || !globalThis.canvas?.scene)) return
+  return {
+    label: current ? 'Open encounter' : 'New encounter',
+    run: () =>
+      lock(async () => {
+        const active = onScene()
+        if (active) return show(active)
+        if (!game.user.isGM) throw Error('Ask the GM to start an encounter.')
+        return orders(globalThis.canvas?.scene)
+      }).catch(error),
+  }
+}
 export function directory(row, enlist) {
-  const current = game.combats.find((c) => state(c) && c.scene?.id === globalThis.canvas?.scene?.id)
+  const current = onScene()
   if (current) button(row, 'Open encounter', () => show(current))
   else if (game.user.isGM) button(row, 'New encounter', () => orders(globalThis.canvas?.scene))
   const fight = game.combats.find((c) => state(c) && c.scene?.getFlag(id, 'site') === key)
@@ -1648,33 +1668,31 @@ Hooks.on('renderCombatTracker', (app, html) => {
     button(wrap, 'Skirmish on this scene', () => orders(canvas.scene))
   header.append(wrap)
 })
-Hooks.on('renderChatMessageHTML', (message, html) => {
+export function encounterRequests(message, add) {
+  const offer = (label, job, group = false) => add(label, () => lock(job).catch(error), group)
   const request = message.getFlag(id, 'tacticRequest')
   if (request) {
     const combat = game.combats.get(request.combat)
     const call = currentCall(combat)
     if (call && call.ref === request.ref && call.player === game.user.id && !submitted(call))
-      button(html, 'Roll ' + call.order.kind, () => rollTactic(combat, call.ref))
+      offer('Roll ' + call.order.kind, () => rollTactic(combat, call.ref))
     return
   }
-  if (game.user.isGM && message.getFlag(id, 'tacticRoll')) {
-    const wrap = document.createElement('div')
-    button(
-      wrap,
-      message.getFlag(id, 'tacticRoll').war ? 'Review battle or siege' : 'Review ambush or pursuit',
+  const roll = message.getFlag(id, 'tacticRoll')
+  if (game.user.isGM && roll) {
+    offer(
+      roll.war ? 'Review battle or siege' : 'Review ambush or pursuit',
       () => reviewTactic(message),
+      true,
     )
-    html.append(wrap)
     return
   }
-  if (sharedSpells.render(message, html)) return
-  const treatment = message.getFlag(id, 'treatment')
-  if (!game.user.isGM || (!treatment && !message.getFlag(id, 'proposal'))) return
-  const wrap = document.createElement('div')
-  if (treatment) button(wrap, 'Review treatment', () => reviewTreatment(message))
-  else button(wrap, 'Review action', () => approve(message))
-  html.append(wrap)
-})
+  if (sharedSpells.requests(message, offer)) return
+  if (!game.user.isGM) return
+  if (message.getFlag(id, 'treatment'))
+    offer('Review treatment', () => reviewTreatment(message), true)
+  else if (message.getFlag(id, 'proposal')) offer('Review action', () => approve(message), true)
+}
 Hooks.on('preUpdateCombat', (combat, change, options) => {
   if (state(combat) && ('round' in change || 'turn' in change) && !options.companyRound) {
     ui.notifications.info('Use Open skirmish to resolve actions in any order.')
@@ -1912,7 +1930,6 @@ const sharedSpells = spellFlow({
   save: saveSpell,
   verify: verifyField,
   card: resultCard,
-  button,
   fieldFor(series, author) {
     const doc = series.combat ? game.combats.get(series.combat) : null
     const a = doc

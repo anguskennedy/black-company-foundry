@@ -155,21 +155,31 @@ async function handover(before, player, target) {
   )
     throw Error('Ownership changed. Check the sheets.')
   const access = async (a, n) => {
-    const patch = n === null ? { ['ownership.-=' + player]: null } : { ['ownership.' + player]: n }
-    if (!(await a.update(patch)) || (a.ownership[player] ?? null) !== n)
-      throw Error('Could not change ownership.')
+    // Core 14.371 ignores a dotted deletion inside ownership. To restore
+    // inherited access, remove only our grant from the current permissions.
+    if (n === null) {
+      const ownership = { ...a.ownership }
+      delete ownership[player]
+      await a.update({ ownership }, { diff: false, recursive: false })
+    } else await a.update({ ['ownership.' + player]: n })
+    if ((a.ownership[player] ?? null) !== n) throw Error('Could not change ownership.')
   }
   const assign = async (a) => {
     if (!(await user.update({ character: a?.id ?? null })) || user.character?.id !== a?.id)
       throw Error('Could not assign the character.')
   }
+  let restored = false
   try {
     if (grant) {
       await access(actor, owner())
       grants.push({ player, actor: target, before: prior })
     }
     await assign(actor)
-    if (restore) await access(granted, oldGrant.before)
+    if (restore) {
+      if (granted.ownership[player] !== owner()) throw Error('Ownership changed during handover.')
+      await access(granted, oldGrant.before)
+      restored = true
+    }
     await store(
       before,
       record(b, text, {
@@ -179,7 +189,7 @@ async function handover(before, player, target) {
       }),
     )
   } catch (e) {
-    if (restore && (granted.ownership[player] ?? null) === oldGrant.before)
+    if (restored && (granted.ownership[player] ?? null) === oldGrant.before)
       await access(granted, owner())
     if (user.character?.id === actor?.id) await assign(previous)
     if (grant && actor.ownership[player] === owner()) await access(actor, prior)
@@ -613,15 +623,12 @@ export function squadButton(row) {
   b.type = 'button'
   b.className = 'bc-field-button'
   b.textContent = 'Squad and field play'
-  b.onclick = async () => {
-    try {
-      if (!windowApp?.rendered) windowApp = new Squad()
-      await windowApp.render({ force: true })
-    } catch (e) {
-      error(e)
-    }
-  }
+  b.onclick = () => openSquad().catch(error)
   row.append(b)
+}
+export async function openSquad() {
+  if (!windowApp?.rendered) windowApp = new Squad()
+  await windowApp.render({ force: true })
 }
 export function registerSquad() {
   game.settings.register(id, 'squad', {
@@ -658,28 +665,14 @@ export function registerSquad() {
     'deleteCombat',
   ])
     Hooks.on(hook, refresh)
-  Hooks.on('renderChatMessageHTML', (message, html) => {
-    if (!game.user.isGM) return
-    if (message.getFlag(id, 'moneyOrder')) {
-      const submit = document.createElement('button')
-      submit.textContent = 'Review money test'
-      submit.onclick = () => run(() => reviewMoney(message)).catch(error)
-      html.append(submit)
-      return
-    }
-    const choices = message.getFlag(id, 'awardRequest')
-    if (choices?.kind === 'marks' && !message.blind && !message.whisper.length) {
-      const submit = document.createElement('button')
-      submit.textContent = 'Review player choices'
-      submit.onclick = () => run(() => sessionAction(read(), choices, message)).catch(error)
-      html.append(submit)
-      return
-    }
-    if (!message.getFlag(id, 'fieldOrder')) return
-    const b = document.createElement('button')
-    b.type = 'button'
-    b.textContent = 'Review field result'
-    b.onclick = () => run(() => review(message)).catch(error)
-    html.append(b)
-  })
+}
+export function squadRequests(message, add) {
+  if (!game.user.isGM) return
+  const offer = (label, job) => add(label, () => run(job).catch(error))
+  if (message.getFlag(id, 'moneyOrder'))
+    return offer('Review money test', () => reviewMoney(message))
+  const choices = message.getFlag(id, 'awardRequest')
+  if (choices?.kind === 'marks' && !message.blind && !message.whisper.length)
+    return offer('Review player choices', () => sessionAction(read(), choices, message))
+  if (message.getFlag(id, 'fieldOrder')) offer('Review field result', () => review(message))
 }

@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "build:foundry": "tsc --noEmit && node foundry/build.mjs",
-    "test:foundry": "npm run build:foundry && vitest run tests/foundry.test.ts tests/sorcery.test.ts tests/skirmish.test.ts tests/encounters.test.ts tests/campaign.test.ts tests/war-magic.test.ts tests/tactics.test.ts tests/field.test.ts tests/stores.test.ts && node foundry/verify-core.mjs",
+    "test:foundry:live": "npm run build:foundry && node foundry/playtests/live.mjs",
+    "test:foundry": "npm run build:foundry && vitest run tests/foundry.test.ts tests/sorcery.test.ts tests/skirmish.test.ts tests/encounters.test.ts tests/campaign.test.ts tests/war-magic.test.ts tests/tactics.test.ts tests/field.test.ts tests/stores.test.ts tests/table.test.ts && node foundry/verify-core.mjs",
     "forms": "node scripts/forms.mjs",
     "dev": "npm run forms && vite",
     "build": "node scripts/build.mjs",

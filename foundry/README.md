@@ -1,8 +1,27 @@
 # The Black Company for Foundry
 
-Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 0.14.0
+Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 0.15.0
 
-The [0.13.0 rulebook audit](RULEBOOK-AUDIT-0130.md) lists the findings, current status and repeatable checks.
+**[Start your first session](TABLE-GUIDE.md)** · [Player reference](TABLE-GUIDE.md#player-reference) · [If play stalls](TABLE-GUIDE.md#if-play-stalls) · [Multiplayer checks](playtests/MULTIPLAYER.md)
+
+Open **Actors → Table & guide** or use the Table button in a sheet or encounter title bar. Check **Requests** for your next action. Use **Quick guide** for the steps specific to your role.
+
+| At the table | Reference |
+| --- | --- |
+| Form the squad and set a task | [Handover](#running-a-squad) · [Objectives and hazards](#objectives-and-hazards) · [Stores and pay](#changes-in-0100) |
+| Resolve combat | [Encounter setup](#running-an-encounter) · [Combat options](#combat-options-and-equipment-in-070) · [Battles and sieges](#changes-in-0110) |
+| Cast a spell | [Shared sorcery](#shared-sorcery-in-060) · [Persistent sorcery](#persistent-sorcery) · [Counterspells](#changes-in-0132) |
+| After the fight | [Treatment](#care-and-recovery) · [Trauma](#trauma) · [Advancement](#advancement-and-milestones) |
+| Try a sample | [Stitch](#play-stitch) · [Flint](#play-flint) · [Optional encounter](#optional-sample) |
+
+## Changes in 0.15.0
+
+- **Table & guide** collects the requests you can act on and separates them from results awaiting another person. Its count follows your account. The buttons use the same rolls, review checks and confirmations as chat. Reconnect with the same account to pick up an outstanding decision.
+- **Spell responses** close when a GM reviews a refusal or cancels the exchange. A double-click on a review opens one decision. The Table list drops superseded field attempts when the squad moves on.
+- **Player handover** restores inherited permissions on a borrowed soldier when the player changes back. Other owners and observers keep their permissions.
+- **Encounter shortcuts** go to Round, Roster, Action or Roll details without resetting your selection. The board explains who can use a disabled roll.
+- **Spell shortcuts** go to Magic, Grimoire, Target, Augment or Summary. Search the grimoire by name or status, including Prepared, Spent and Active.
+- **Installation** requires a restart. No world conversion or rules change is needed. The [0.13.0 rulebook audit](RULEBOOK-AUDIT-0130.md) remains the record of the agreed rules work.
 
 ## Changes in 0.14.0
 
@@ -481,13 +500,15 @@ node foundry/playtests/rule-checks-0120.mjs
 node foundry/playtests/rule-checks-0130.mjs
 ```
 
-The four comparison scripts report 220 matches in 0.14.0. The last reports 74 of 74, including the original 65 comparisons and nine checks for the agreed rulings and workflows.
+The four comparison scripts report 220 matches in 0.15.0. The last reports 74 of 74, including the original 65 comparisons and nine checks for the agreed rulings and workflows.
 
 The Foundry test command rebuilds, runs the play tests and uses the installed core's common data classes to check the manifest, both soldiers and enemies. Adapter tests simulate private, blind and public rolls, ownership, player approval, concurrent edits, defeated markers, undo and replay with stubbed client and transport. It assumes the standard Mac app location. Set `FOUNDRY_APP` to the directory containing `common/server.mjs` and `package.json` to override it. No licence file or world database is read by these tests.
 
 The build produces [black-company.zip](../output/foundry/black-company.zip) and its unpacked sibling folder. For a new installation, place the entire `black-company` folder under Foundry's `Data/systems/` and restart Foundry. On this Mac the system manifest is at `~/Library/Application Support/FoundryVTT/Data/systems/black-company/system.json`. Rebuilding the archive leaves the installed copy alone.
 
 ## Live rehearsal
+
+In 0.15.0 a GM and two players passed the [three-client rehearsal](playtests/MULTIPLAYER.md) in a temporary Foundry 14.371 world. Stitch reconnected mid-response. The GM applied a spell, used Undo and closed a refusal. Two simultaneous field attempts survived a GM reconnect. The first applied once after a double-click and the other expired. A handover to a reserve and back restored the exact previous permissions. Run this check separately with `npm run test:foundry:live`.
 
 For 0.14.0, a GM and two players used test copies of Flint and Stitch in a temporary Foundry 14.371 world. A prepared Fire Talent spared Flint on release. The sheet refused a weapon roll while a permanent anchor awaited review and directed the attack to the board afterwards. From his sheet Flint chose Ignite. Stitch’s player chose one stress before rolling Agility, and the GM applied the result. Undo restored treatment, stress and the original spell. After all three clients reloaded, Flint chose Extinguish with the same exemption and no further damage. The GM also used controlled critical rolls to record a narrative benefit and double progress on an ordinary field objective.
 

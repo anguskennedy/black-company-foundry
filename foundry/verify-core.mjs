@@ -15,7 +15,7 @@ globalThis.release = { ...release, version: release.generation + '.' + release.b
 globalThis.getDocumentClass = (name) => core.documents['Base' + name]
 const system = new core.packages.BaseSystem(await json(join(pkg, 'system.json')), { strict: true })
 assert.equal(system.availability, core.CONST.PACKAGE_AVAILABILITY_CODES.VERIFIED)
-assert.equal(system.version, '0.14.0')
+assert.equal(system.version, '0.15.0')
 const cover = system.media.find((entry) => entry.type === 'setup')
 const coverPath = cover?.thumbnail || cover?.url
 assert.equal(coverPath, `systems/${system.id}/company-cover.webp`)
@@ -1332,8 +1332,10 @@ assert.equal((await board()).f.site, null)
       prepare()
     }
     await startCast()
-    await respond(player, 84, true)
+    const declinedReply = await respond(player, 84, true)
     await approveLatest()
+    assert.equal(declinedReply.getFlag('black-company', 'spellReply'), undefined)
+    assert.equal(buttons(declinedReply).length, 0)
     assert.equal((await board()).f.units.find((x) => x.id === 'medic').spent, false)
     await startCast()
     const reply = await respond(player, 84)
@@ -2042,14 +2044,18 @@ await assert.rejects(
     actor.ownership = { default: 0, player: actor === original ? 3 : 2 }
     actor.testUserPermission = (user, level) =>
       user.isGM || actor.ownership[user.id] >= core.CONST.DOCUMENT_OWNERSHIP_LEVELS[level]
-    actor.update = async (data) => {
+    actor.update = async (data, options) => {
       const system = core.utils.expandObject(data).system
       if (system) {
         actor.system.updateSource(system)
         return actor
       }
-      if (Object.hasOwn(data, 'ownership.-=player')) delete actor.ownership.player
-      else actor.ownership.player = data['ownership.player']
+      if (data.ownership) {
+        assert.deepEqual(options, { diff: false, recursive: false })
+        actor.ownership = { ...data.ownership }
+      } else if (Object.hasOwn(data, 'ownership.player'))
+        actor.ownership.player = data['ownership.player']
+      else throw Error('Unsupported ownership update')
       actor.isOwner = actor.ownership.player === 3
       return actor
     }
@@ -2086,10 +2092,12 @@ await assert.rejects(
   assert.equal(remote.ownership.player, 2)
   assert.equal(original.ownership.player, 3)
   delete remote.ownership.player
+  remote.ownership.otherOwner = 3
   await order(swap)
+  remote.ownership.observer = 2
   await order({ ...swap, target: '' })
   assert.equal(player.character, null)
-  assert.equal(remote.ownership.player, undefined)
+  assert.deepEqual(remote.ownership, { default: 0, otherOwner: 3, observer: 2 })
   await order({ ...swap, target: 'hero' })
   remote.ownership.player = 2
   const oldView = await squad()
@@ -2418,5 +2426,5 @@ for (const term of [
 console.log(
   'Foundry',
   globalThis.release.version,
-  'verified 0.14.0, critical field benefits, round opening, continued Fire Talent, exemptions, paid Snags and Undo, group Dispel and undo, enchanted weapon transfer and undo, multi-owner spells and retries, anchor requests, support expiry, siege injuries, errancy, stun timing, conscious casualties, persistent sorcery, multi-player captures, siege days and positions, player awards, stores and money, shared approaches, field wounds, delegated rolls, actors, visibility, player approval, treatment, trauma, group tests, advancement, supplies, equipment, ambush, restraint, pursuit, battles, sieges, spell approval, preparation, undo, replay, squad handover, objectives, hazards, shared awards and wider losses.',
+  'verified 0.15.0, closed spell replies, critical field benefits, round opening, continued Fire Talent, exemptions, paid Snags and Undo, group Dispel and undo, enchanted weapon transfer and undo, multi-owner spells and retries, anchor requests, support expiry, siege injuries, errancy, stun timing, conscious casualties, persistent sorcery, multi-player captures, siege days and positions, player awards, stores and money, shared approaches, field wounds, delegated rolls, actors, visibility, player approval, treatment, trauma, group tests, advancement, supplies, equipment, ambush, restraint, pursuit, battles, sieges, spell approval, preparation, undo, replay, squad handover, objectives, hazards, shared awards and wider losses.',
 )

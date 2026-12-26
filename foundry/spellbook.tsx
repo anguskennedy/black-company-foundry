@@ -35,6 +35,7 @@ type Props = {
 export function Spellbook({ s, disabled, save, run, v, send }: Props) {
   const spells = spellsOf(s)
   const [id, select] = useState(spells[0].id)
+  const [search, filter] = useState('')
   const [choice, set] = useState(basic)
   const [preparing, prepare] = useState(false)
   const [riskLuck, setRiskLuck] = useState(false)
@@ -147,16 +148,30 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
     ]
       .filter(Boolean)
       .join(' · ')
+  const query = search.trim().toLowerCase()
+  const matches = spells.filter((spell) =>
+    [spell.name, badges(spell.id)].some((label) => label.toLowerCase().includes(query)),
+  )
   const preparedDetails = held?.details || plan(s, id).details
   return (
     <div className="bc-book">
-      <aside>
+      <aside tabIndex={-1} data-section="grimoire">
         <div className="bc-heading">
           <h3>Grimoire</h3>
           <small>{spells.length} learned</small>
         </div>
+        <input
+          type="search"
+          aria-label="Find a spell by name or status"
+          placeholder="Name or status"
+          value={search}
+          onChange={(e) => filter(e.target.value)}
+        />
+        {!matches.length && (
+          <small role="status">No matches. Clear the search to see all spells.</small>
+        )}
         <div className="bc-leaves">
-          {spells.map((spell) => (
+          {matches.map((spell) => (
             <button
               key={spell.id}
               type="button"
@@ -182,7 +197,7 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
           <small>{dull ? 'Psychic senses unavailable.' : '10 yd base · No action'}</small>
         </section>
       </aside>
-      <div className="bc-casting">
+      <div className="bc-casting" tabIndex={-1} data-section="casting">
         {active && (
           <section className="bc-held">
             <div className="bc-row">
@@ -420,7 +435,7 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
             </small>
           </section>
         )}
-        <section className="bc-formula">
+        <section className="bc-formula" tabIndex={-1} data-section="formula">
           <div className="bc-heading">
             <h3>
               {preparing ? 'Prepare' : 'Cast'} · {p.casting}
@@ -510,7 +525,7 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
           {tick('pressure', 'Under attack or moving fast')}
           {tick('subtle', 'Secret beyond 3 yd')}
         </div>
-        <div className="bc-heading">
+        <div className="bc-heading" tabIndex={-1} data-section="augment">
           <h3>Augmentations</h3>
           {p.base === 'Blast' && (
             <button

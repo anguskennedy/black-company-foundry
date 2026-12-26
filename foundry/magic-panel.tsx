@@ -922,7 +922,7 @@ export function Arcana({ v, send, disabled }: Control) {
     </label>
   )
   return (
-    <fieldset disabled={disabled} className="bc-arcana">
+    <fieldset disabled={disabled} className="bc-arcana" data-section="magic" tabIndex={-1}>
       {s?.focus.id && !spellsOf(s).some((sp) => sp.id === s.focus.id) && (
         <button type="button" onClick={() => act('stop')}>
           End item concentration

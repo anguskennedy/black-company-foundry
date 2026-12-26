@@ -1,0 +1,183 @@
+import { useState } from 'react'
+import { BookOpen, Shield, Users, User } from 'lucide-react'
+import { requestTitle, type PendingRow } from './requests'
+
+type Shortcut = { label: string; run: () => Promise<unknown> }
+type Props = {
+  gm: boolean
+  rows: PendingRow[]
+  error: (e: unknown) => void
+  soldier?: Shortcut
+  squad: () => Promise<unknown>
+  encounter?: Shortcut
+  activeGM?: string
+}
+function guide(gm: boolean) {
+  return [
+    [
+      gm ? 'Seat the players' : 'Find your soldier',
+      gm
+        ? 'In Actors, import a soldier or add Stitch and Flint. In Squad and field play, assign each player a soldier and review the ownership change. A soldier on duty can join field tests.'
+        : 'Open your assigned soldier above or in Actors. Ask the GM for Owner access if you can only read the sheet. Open In play, choose a skill and check the roll options.',
+    ],
+    [
+      'Start a field objective',
+      gm
+        ? 'Open Squad and field play → Objective. Name the goal and set the successes needed. Choose an approach if one applies. Review public attempts here.'
+        : 'Open Squad and field play → Objective. Choose an on-duty soldier you control, the skill and everyone taking part. Use Public chat. The GM reviews the result.',
+    ],
+    [
+      'Fight on the map',
+      gm
+        ? 'Place tokens on the active scene. Use New encounter to choose sides and a goal. Review permanent triggers first. Run attacks and round changes on the encounter board.'
+        : 'Use Open encounter or select a weapon on your sheet. Check who can act, select the opponent and review range before rolling. The GM applies your proposal.',
+    ],
+    [
+      'Resolve a spell',
+      gm
+        ? 'Review the cast, then request any outstanding response. When the owner replies, review the same spell again. Apply the final result once. Cancel if the target or situation has changed.'
+        : 'Select Spells, check the centre and everyone affected, then cast. If asked to respond, make your choice here. A dice request may follow after the GM reviews it.',
+    ],
+    [
+      'After a pause',
+      'Reconnect with the same user. Check Requests before rolling again. A changed actor, encounter or squad can expire a proposal. Check the last chat result and the sheet with the GM before repeating a roll.',
+    ],
+    [
+      'Finish the session',
+      gm
+        ? 'Use Squad and field play → Session to record decisions and review player choices. Check the annals before closing the session.'
+        : 'Use Squad and field play → Session for player choices. Use Session on the soldier sheet for advancement. Check Wounds and Kit before the next session.',
+    ],
+  ]
+}
+export function TableView({ gm, rows, error, soldier, squad, encounter, activeGM }: Props) {
+  const [help, showHelp] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const ready = rows.filter((row) => !row.waiting)
+  const waiting = rows.filter((row) => row.waiting)
+  async function run(action: () => Promise<unknown>) {
+    if (busy) return
+    setBusy(true)
+    try {
+      await action()
+    } catch (e) {
+      error(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const list = (items: PendingRow[]) =>
+    items.map((row) => (
+      <li key={row.id}>
+        <div>
+          <strong>{requestTitle(row)}</strong> · {row.who}
+          {row.detail && <small>{row.detail}</small>}
+        </div>
+        {row.actions.length > 0 && (
+          <div className="bc-table-actions">
+            {row.actions.map((a, i) => (
+              <button
+                type="button"
+                key={a.label}
+                className={i === 0 && !row.waiting ? 'bc-primary' : ''}
+                disabled={busy}
+                onClick={() => run(a.run)}
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </li>
+    ))
+  return (
+    <div className="bc-paper bc-desk">
+      <div className="bc-head">
+        <div className="bc-identity">
+          <div className="bc-crest" aria-hidden="true" />
+          <div>
+            <h3>{gm ? 'Game Master' : 'Player'}</h3>
+            <h2>At the table</h2>
+            <small>
+              {activeGM ? 'Active GM · ' + activeGM : 'No active GM · reviews will wait'}
+            </small>
+          </div>
+        </div>
+      </div>
+      <div className="bc-shortcuts">
+        {soldier && (
+          <button type="button" onClick={() => run(soldier.run)}>
+            <User />
+            {soldier.label}
+          </button>
+        )}
+        <button type="button" onClick={() => run(squad)}>
+          <Users />
+          Squad and field play
+        </button>
+        {encounter && (
+          <button type="button" onClick={() => run(encounter.run)}>
+            <Shield />
+            {encounter.label}
+          </button>
+        )}
+      </div>
+      <nav aria-label="Table sections">
+        <button type="button" aria-pressed={!help} onClick={() => showHelp(false)}>
+          Requests · {ready.length}
+        </button>
+        <button type="button" aria-pressed={help} onClick={() => showHelp(true)}>
+          <BookOpen />
+          Quick guide
+        </button>
+      </nav>
+      <div key={String(help)} className="bc-scroll">
+        {help ? (
+          <div className="bc-table-guide">
+            {guide(gm).map(([title, text], i) => (
+              <details key={title} open={i === 0 || undefined}>
+                <summary>{title}</summary>
+                <p>{text}</p>
+              </details>
+            ))}
+          </div>
+        ) : (
+          <>
+            <div aria-live="polite" className="bc-heading">
+              <h3>Your next action</h3>
+              <small>{ready.length} pending</small>
+            </div>
+            {ready.length ? (
+              <ul>{list(ready)}</ul>
+            ) : (
+              <p>
+                You're up to date.{' '}
+                {waiting.length
+                  ? 'Wait for the other person before rolling again.'
+                  : gm
+                    ? 'Open the squad to set an objective or manage the roster.'
+                    : soldier
+                      ? 'Open your soldier above to choose a skill.'
+                      : 'Ask the GM to assign your soldier in the squad.'}
+              </p>
+            )}
+            {waiting.length > 0 && (
+              <>
+                <div className="bc-heading">
+                  <h3>{gm ? 'Waiting for a player' : 'Waiting for GM review'}</h3>
+                </div>
+                <ul>{list(waiting)}</ul>
+              </>
+            )}
+            <small className="bc-table-hint">
+              These are the same requests as in chat.{' '}
+              {gm
+                ? 'Review the original dice before applying a result.'
+                : 'You can answer here or in chat. Use Public for shared rolls.'}
+            </small>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}

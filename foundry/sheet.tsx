@@ -31,6 +31,7 @@ import { trait, techniques, circumstances, reliefFlaws, relief } from './traits'
 import { usableArms, sheetPlan, type TestOptions } from './play'
 import { Arcana } from './magic-panel'
 import { gifted, type ArcaneView } from './weave'
+import { SectionLinks } from './section-links'
 import { Spellbook } from './spellbook'
 import { concentrating, type Request, type Patch } from './sorcery'
 import { cap, skills } from '../src/rules/tables'
@@ -366,6 +367,18 @@ export function CompanySheet({
         ))}
         {!editable && <small>Read only</small>}
       </nav>
+      {page === 'Spells' && !!r.spells.length && (
+        <SectionLinks
+          name="Spell shortcuts"
+          links={{
+            ...(arcane ? { Magic: 'magic' } : {}),
+            Grimoire: 'grimoire',
+            Target: 'casting',
+            Augment: 'augment',
+            Summary: 'formula',
+          }}
+        />
+      )}
       <div key={page} className="bc-scroll">
         {page === 'Spells' && arcane && (
           <Arcana v={arcane} send={(m) => perform(() => arcane.run(m))} disabled={disabled} />

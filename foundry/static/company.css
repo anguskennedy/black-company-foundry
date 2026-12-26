@@ -628,7 +628,7 @@
   }
 }
 
-.bc-enlist button:nth-child(3) {
+.bc-enlist button:nth-child(4) {
   grid-column: 1/-1;
 }
 .bc-skirmish button {
@@ -1191,4 +1191,104 @@
     flex-wrap: wrap;
     gap: 6px;
   }
+}
+
+/* Request access stays visible when the chat log or sidebar is closed. */
+.bc-enlist > .bc-table-open {
+  grid-column: 1 / -1;
+}
+.bc-window .window-header .bc-table-open {
+  flex: none;
+  color: var(--color-light-2, #f4ead5);
+  background: #552b24;
+  border: 1px solid #be926178;
+  height: 25px;
+  padding: 0 9px;
+  font:
+    500 12px BCPlex,
+    sans-serif;
+}
+.bc-window .bc-desk .bc-crest {
+  width: 70px;
+  height: 70px;
+}
+.bc-window .bc-desk .bc-head {
+  padding-bottom: 4px;
+}
+.bc-window .bc-desk :is(.bc-shortcuts, .bc-table-actions) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.bc-window .bc-desk .bc-shortcuts {
+  padding: 6px 18px 12px;
+}
+.bc-window .bc-desk .bc-shortcuts button {
+  flex: auto;
+}
+.bc-window .bc-desk {
+  overflow-wrap: anywhere;
+}
+.bc-window .bc-desk ul {
+  padding: 0;
+  margin: 0 0 18px;
+  list-style: none;
+}
+.bc-window .bc-desk li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.bc-window .bc-desk li > div:first-child {
+  flex: 1 1 170px;
+}
+.bc-window .bc-desk li strong,
+.bc-window .bc-table-guide summary {
+  font: 20px var(--serif);
+}
+.bc-window .bc-desk :is(li small, .bc-table-hint) {
+  display: block;
+  margin-top: 5px;
+}
+.bc-window .bc-table-guide details {
+  border-bottom: 1px solid var(--rule);
+}
+.bc-window .bc-table-guide summary {
+  padding: 10px 0;
+  color: var(--red);
+  cursor: pointer;
+}
+.bc-window .bc-table-guide p {
+  margin: 0 0 12px;
+  line-height: 1.5;
+}
+.bc-window .bc-jumps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  border-bottom: 1px solid var(--rule);
+  padding: 3px 10px;
+  background: #8a603312;
+}
+.bc-window .bc-jumps button {
+  background: transparent;
+  border: none;
+  padding: 4px 9px;
+  color: var(--red);
+  font-size: 13px;
+}
+.bc-window [data-section] {
+  scroll-margin-block-start: 10px;
+}
+.bc-window [data-section]:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+}
+.bc-window .bc-book aside input[type='search'] {
+  margin: 6px 0;
+  width: 100%;
 }

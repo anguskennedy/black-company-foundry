@@ -229,7 +229,7 @@ async function evaluate(field, author, series, initial = false) {
   }
 }
 
-export function spellFlow({ fieldFor, save, verify, card, button }) {
+export function spellFlow({ fieldFor, save, verify, card }) {
   const view = (title, outcome, lines = []) => card({ title, outcome, lines })
   const current = (series) => {
     const author =
@@ -415,7 +415,16 @@ export function spellFlow({ fieldFor, save, verify, card, button }) {
     if (!game.user.isGM || !request.author?.isGM || !ask) throw Error('Expired request.')
     const queue = game.messages.get(ask.queue)
     if (flag(queue, 'spellQueue')) await close(queue, 'spellQueue', 'Spell cancelled.')
+    const reply = replyFor(ask)
     await close(request, 'spellAsk', 'Spell cancelled. No changes applied.')
+    if (reply && flag(reply, 'spellReply')?.request === request.id)
+      await close(
+        reply,
+        'spellReply',
+        flag(reply, 'spellReply').decline
+          ? 'Response declined. Spell cancelled.'
+          : 'Spell cancelled. No changes applied.',
+      )
   }
   async function review(message) {
     if (
@@ -512,25 +521,21 @@ export function spellFlow({ fieldFor, save, verify, card, button }) {
     if (request) await close(request, 'spellAsk', 'Response reviewed.')
     await close(message, reply ? 'spellReply' : 'casting', content)
   }
-  function render(message, html) {
+  function requests(message, offer) {
     const ask = issued(message)
     if (ask && message.author?.isGM) {
       if (ask.step.player === game.user.id && !replyFor(ask)) {
-        button(html, ask.step.formula ? 'Roll ' + ask.step.formula : 'Respond', () =>
-          respond(message),
-        )
-        button(html, 'Decline spell request', () => respond(message, true))
+        offer(ask.step.formula ? 'Roll ' + ask.step.formula : 'Respond', () => respond(message))
+        offer('Decline spell request', () => respond(message, true))
       }
-      if (game.user.isGM) button(html, 'Cancel spell', () => cancel(message))
+      if (game.user.isGM) offer('Cancel spell', () => cancel(message))
       return true
     }
     if (game.user.isGM && (flag(message, 'casting') || flag(message, 'spellReply'))) {
-      const wrap = document.createElement('div')
-      button(wrap, 'Review spell', () => review(message))
-      html.append(wrap)
+      offer('Review spell', () => review(message), true)
       return true
     }
     return false
   }
-  return { start, render }
+  return { start, requests }
 }

@@ -1,4 +1,5 @@
 import { snapshot, checkApproach, withApproach, checkRuling } from './approach.mjs'
+import { registerTable, tableButton } from './table.mjs'
 import { registerSquad, squadButton } from './squad-actions.mjs'
 import { strengthLocked } from './service'
 import { absorb, floor, crumble, sick } from './arcana'
@@ -473,12 +474,10 @@ class SoldierSheet extends reactWindow(foundry.applications.sheets.ActorSheetV2)
   }
 }
 
-Hooks.on('renderChatMessageHTML', (message, html) => {
+function skillRequest(message, add) {
   const ask = message.getFlag(id, 'skillTest')
   if (!game.user.isGM || !ask) return
-  const button = document.createElement('button')
-  button.textContent = 'Review skill test'
-  button.onclick = async () => {
+  add('Review skill test', async () => {
     try {
       const a = [
         ...game.actors.contents,
@@ -498,9 +497,9 @@ Hooks.on('renderChatMessageHTML', (message, html) => {
     } catch (e) {
       error(e)
     }
-  }
-  html.append(button)
-})
+  })
+}
+registerTable(skillRequest)
 
 Hooks.once('init', () => {
   registerEncounter()
@@ -518,6 +517,7 @@ Hooks.on('renderActorDirectory', (_app, html) => {
   if (!header || header.querySelector('.bc-enlist')) return
   const row = document.createElement('div')
   row.className = 'bc-enlist'
+  tableButton(row)
   if (game.user.isGM)
     for (const [name, sample] of [
       ['Add Stitch', 'stitch'],
