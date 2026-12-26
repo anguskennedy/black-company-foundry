@@ -423,3 +423,26 @@ test('G2 · the approach is shared across skill tests and separate from personal
   expect(sheetPlan(b, lore).net).toBe(0)
   expect(fieldPlan(party, 'b', { ...initialField, kind: 'aid', target: 'a' }).net).toBe(0)
 })
+
+test('T2 · only an ordinary critical field success offers one GM benefit', () => {
+  const { book, m, party, danger } = setup()
+  const outcome = (kind: 'double' | 'quick' | 'story') =>
+    attempt(book, party, m, [1], undefined, { kind, detail: 'Enemy numbers' })
+  const preview = attempt(book, party, m, [1])
+  expect(preview.pending).toBe(true)
+  expect(book.objective?.progress).toBe(0)
+  expect(outcome('double').book.objective?.progress).toBe(2)
+  expect(outcome('quick').book.objective?.progress).toBe(1)
+  expect(outcome('quick').book.history.at(-1)).toContain('Half the time')
+  expect(outcome('story').book.objective?.progress).toBe(1)
+  expect(outcome('story').book.history.at(-1)).toContain('Enemy numbers')
+  expect(outcome('story').pending).toBe(false)
+  expect(
+    attempt(progress(book, 1), party, m, [11], undefined, { kind: 'double' }).book.objective
+      ?.progress,
+  ).toBe(2)
+  expect(attempt(book, party, m, [24]).pending).toBe(false)
+  expect(() => attempt(book, party, m, [24], undefined, { kind: 'double' })).toThrow('critical')
+  expect(danger('forage', 1).pending).toBe(false)
+  expect(danger('fall10', 1).pending).toBe(false)
+})

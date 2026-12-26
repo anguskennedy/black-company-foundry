@@ -37,6 +37,7 @@ export type Anchor = {
 }
 export type Blend = Anchor & { partner?: string; round?: number; encounter?: string }
 export type Mystic = {
+  fireFocus: string
   effects: Effect[]
   magnitude: number
   field: string
@@ -56,6 +57,7 @@ export type Wizardry = Mystic & {
   blends: Blend[]
 }
 export const arcanaDefaults = (): Wizardry => ({
+  fireFocus: '',
   effects: [],
   magnitude: 0,
   field: 'ordinary',

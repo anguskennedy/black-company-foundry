@@ -24,7 +24,7 @@ export function increases(s: Live, x: Anchor) {
   const formula = plan(s, x.id, x.choices)
   return Object.entries(formula.fields).flatMap(([key, f]) => {
     const current = x.choices.spend[key] ?? 0
-    if (['anchor', 'blend'].includes(key)) return []
+    if (['anchor', 'blend', 'exempt'].includes(key)) return []
     return f.options.flatMap((o, i) => {
       if (i <= current || o.cost - f.options[current].cost !== 1) return []
       const spend = { ...x.choices.spend, [key]: i }
@@ -139,6 +139,10 @@ export function pendingAnchors(f: Fight, r: Roster) {
   )
 }
 
+export function requireBoardAttack(f: Fight, r: Roster) {
+  requireOpening(f, r)
+  throw Error('Use the encounter board for weapon attacks during combat.')
+}
 export function requireOpening(f: Fight, r: Roster) {
   if (pendingAnchors(f, r).length)
     throw Error('Review permanent anchors before anyone acts this round.')

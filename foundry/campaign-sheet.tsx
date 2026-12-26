@@ -23,6 +23,7 @@ import {
 } from './campaign'
 import {
   allFeats,
+  needsBackground,
   equipStock,
   flawsOf,
   featsOf,
@@ -905,6 +906,7 @@ function Milestones({ p }: { p: PanelProps }) {
   const { s, disabled, gm, run } = p
   const [m, set] = useState<Milestone>({ kind: 'Skill', value: '', replace: -1, detail: '' })
   const fs = featsOf(s)
+  const restricted = m.kind === 'Feat' && m.value === 'Sorcerer' && needsBackground(s)
   const values =
     m.kind === 'Skill'
       ? skills.filter((k) => s.skills[k].rating <= 70 && !(k === 'strength' && strengthLocked(s)))
@@ -939,7 +941,7 @@ function Milestones({ p }: { p: PanelProps }) {
             <select
               aria-label="Benefit"
               value={m.value}
-              onChange={(e) => set({ ...m, value: e.target.value, detail: '' })}
+              onChange={(e) => set({ ...m, value: e.target.value, detail: '', exception: false })}
             >
               <option value="">
                 {m.kind === 'Skill' ? 'Choose skill · +10' : 'Choose benefit'}
@@ -969,6 +971,20 @@ function Milestones({ p }: { p: PanelProps }) {
               ))}
             </select>
           )}
+          {m.kind === 'Feat' && m.value === 'Initiate' && (
+            <small>Awarding Initiate gives GM permission.</small>
+          )}
+          {restricted && (
+            <label className="bc-check">
+              <input
+                type="checkbox"
+                checked={!!m.exception}
+                onChange={(e) => set({ ...m, exception: e.target.checked })}
+              />
+              GM exception · {s.enlistment.background} does not meet the Priest, Shaman or Sorcerer
+              requirement.
+            </label>
+          )}
           {m.kind === 'Feat' && ['Specialist', 'Spell Expert'].includes(m.value) && (
             <select
               aria-label="Speciality"
@@ -981,8 +997,11 @@ function Milestones({ p }: { p: PanelProps }) {
           )}
           <button
             type="button"
-            disabled={disabled || !m.value || !!s.review.length}
-            onClick={() => run({ type: 'milestone', choice: m })}
+            disabled={disabled || !m.value || !!s.review.length || (restricted && !m.exception)}
+            onClick={() => {
+              run({ type: 'milestone', choice: m })
+              if (m.exception) set({ ...m, exception: false })
+            }}
           >
             Award milestone
           </button>

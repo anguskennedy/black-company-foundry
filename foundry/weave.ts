@@ -1,3 +1,4 @@
+import { fireIntent, sustainedFire } from './fire'
 import { alterSpell } from './alterations'
 import {
   increases,
@@ -14,6 +15,8 @@ import { failedTrauma, traumas } from './campaign'
 import { spells, rituals, focusRituals, spellIssue } from '../src/rules/spells'
 import {
   able,
+  activeInjuries,
+  rollOptions,
   canRetry,
   diceCount,
   grade,
@@ -132,6 +135,7 @@ export type Cast = {
   value?: string
   slots?: string[]
   casting?: string
+  studyException?: boolean
   legacyTargets?: string[]
   risk?: boolean
   target?: string
@@ -157,7 +161,14 @@ export function itemBlock(user?: Live) {
   if (user.field === 'dead') return 'A magic item cannot be used in a dead field.'
   if (user.stress >= 2) return 'Choose a user who can take 1 stress.'
 }
-export function learning(s: Live, sp: string, source: string) {
+export function readingBlock(s: Live) {
+  if (flawsOf(s).some((f) => f.name === 'Illiterate')) return 'Illiterate · cannot read a grimoire.'
+  if (activeInjuries(s).includes('Head'))
+    return 'Maimed head · cannot read a grimoire until healed.'
+}
+export function learning(s: Live, sp: string, source: string, exception = false) {
+  const whyBlocked = readingBlock(s)
+  if (whyBlocked && ['Both', 'Grimoire'].includes(source) && !exception) throw Error(whyBlocked)
   const magic = spells.find((x) => x.id === sp)
   if (!magic) throw Error('Choose a spell.')
   const why = spellIssue(magic, spellsOf(s))
@@ -224,6 +235,57 @@ export const spellLuckPlan = (s: Live, id: 'fire-luck' | 'errancy') =>
     rating: 50,
     detail: '',
   })
+
+// p. 38. Save stable actor references, since a preparation can be released
+// with different combatant IDs. The GM sets one allocation for the selection.
+export function exemptions(
+  r: Roster,
+  ids: string[],
+  target: string,
+  c: Choices,
+  stored = false,
+  deferred = false,
+) {
+  const { actors = [], objects = '', site = '' } = c.exemptions ?? {}
+  const points = c.spend.exempt ?? 0
+  const skip = new Set<string>()
+  if (
+    !Array.isArray(actors) ||
+    actors.some((x) => typeof x !== 'string' || !x) ||
+    new Set(actors).size !== actors.length ||
+    typeof objects !== 'string' ||
+    objects.length > 160 ||
+    typeof site !== 'string'
+  )
+    throw Error('Check the selected exemptions.')
+  if (!actors.length && !objects.trim() && !site && !points)
+    return { skip, site: false, summary: '' }
+  if (!target.includes('radius') || !Number.isInteger(points) || points < 1)
+    throw Error('An area exemption needs a positive allocation of augmentation points.')
+  const names = actors.map((ref) => {
+    const id = Object.keys(r.names).find((k) => key(r, k) === ref)
+    if (!stored && (!id || (!deferred && !ids.includes(id))))
+      throw Error('Choose exemptions from the current area.')
+    if (id && ids.includes(id)) skip.add(id)
+    return id ? r.names[id] : 'Previously selected actor outside roster'
+  })
+  if (site && !stored && site !== c.structure) throw Error('Check the exempt siege position.')
+  if (site) names.push(site)
+  if (objects.trim()) names.push(objects.trim())
+  if (!names.length) throw Error('Identify the exempt characters or objects.')
+  return {
+    skip,
+    site: !!site && site === c.structure,
+    summary:
+      'Exempt · ' +
+      names.join(', ') +
+      ' · ' +
+      points +
+      ' augmentation point' +
+      (points === 1 ? '' : 's') +
+      ' · GM review',
+  }
+}
 
 export function spellArea(
   field: Field,
@@ -403,6 +465,12 @@ export function settle(r: Roster, changes: Changes) {
             .filter((e) => e.id !== 'protection' || e.amount > 0),
         })
     }
+    if (
+      changes[k] &&
+      after(r, changes, k).fireFocus &&
+      focus(after(r, changes, k)) !== 'fire-talent'
+    )
+      patch(changes, k, { fireFocus: '' })
     if (!s || !changes[k]) continue
     const gone = effectsOf(orig).filter(
       (e) =>
@@ -461,6 +529,8 @@ export const taint = [
 export async function weave(
   field: Field & {
     chooseErrancy?: (name: string, edges: string[], pc: string) => Promise<boolean>
+    confirmArea?: (text: string) => Promise<void>
+    responsePay?: (pc: string, label: string) => Promise<boolean>
     responseRisk?: (pc: string, label: string) => Promise<boolean>
     chooseTaint?: () => Promise<string>
   },
@@ -558,9 +628,13 @@ export async function weave(
       net > 0 && net < 3 && !cost && x.stress < 4 && field.responseRisk && who !== k
         ? await field.responseRisk(who, skill)
         : m.risk
+    // Ask the roller before any dice. The caster cannot spend someone else's stress.
+    const pay = rollOptions(x, net, cost).includes('pay') && (await field.responsePay?.(who, skill))
     const mode: Mode =
       net < 0
-        ? 'snag'
+        ? pay
+          ? 'pay'
+          : 'snag'
         : net >= 3
           ? 'free'
           : net > 0 && useEdge && !cost && x.stress < 4
@@ -574,6 +648,10 @@ export async function weave(
       rating: x.skills[skill].rating,
       ...(cost === 'risk' ? { risk: m.action } : cost ? { take: m.action } : {}),
     }
+    if (net < 0)
+      lines.push(
+        r.names[who] + (pay ? ' · Took 1 stress to cancel the Snag' : ' · Snag · keep worse'),
+      )
     const label = m.action + ' · ' + skill + ' ' + check.rating + '% · ' + mode
     let dice = await draw(diceCount(mode), 100, { pc: who, label })
     let first
@@ -734,7 +812,13 @@ export async function weave(
     update(tick(a, amount))
     return finish('Time passed · ' + amount + ' seconds')
   }
-  if (m.action === 'sustain') {
+  const continuing = m.action === 'sustain' && m.id === 'fire-talent' && !!m.choices.note
+  if (continuing) {
+    if (!canMaintain(a) || focus(a) !== m.id)
+      throw Error('Requires active Fire Talent concentration and an available action.')
+    if (n) onlyGM()
+  }
+  if (m.action === 'sustain' && !continuing) {
     if (!canMaintain(a)) throw Error('Unable to spend an action maintaining a spell.')
     const e = enchant(a, m.id)
     if (m.id === 'protection' ? !e : focus(a) !== m.id) throw Error('No active spell.')
@@ -779,7 +863,9 @@ export async function weave(
     downtime()
     if (!['Tutor', 'Grimoire', 'Both', 'Experiment'].includes(m.value ?? ''))
       throw Error('Choose a study method.')
-    const d = learning(s, m.id, m.value ?? '')
+    if (m.studyException) onlyGM()
+    const d = learning(s, m.id, m.value ?? '', gm && m.studyException === true)
+    if (m.studyException) lines.push('GM exception · grimoire study')
     const roll = await test(k, d.skill, Number(d.edge), 'pay')
     if (roll.ok) update({ learned: [...s.learned, m.id] })
     return finish(d.duration + (roll.ok ? ' · learned' : ' · study again'))
@@ -996,7 +1082,7 @@ export async function weave(
     update({ anchors })
     return finish(m.action === 'permanent' ? 'Permanent anchor' : 'Anchor augmented')
   }
-  if (!['cast', 'prepare', 'release', 'trigger', 'item'].includes(m.action))
+  if (!continuing && !['cast', 'prepare', 'release', 'trigger', 'item'].includes(m.action))
     throw Error('Unknown spell action.')
   const triggering = m.action === 'item' || m.action === 'trigger',
     release = m.action === 'release'
@@ -1015,8 +1101,24 @@ export async function weave(
     : release && held?.formula
       ? JSON.parse(held.formula)
       : basic
-  let c: Choices =
-    triggering || release
+  const fire = continuing ? sustainedFire(a.fireFocus ?? '') : undefined
+  let c: Choices = fire
+    ? {
+        ...basic,
+        spend: fire.focus.spend,
+        exemptions: fire.focus.exemptions,
+        target: m.choices.target,
+        targets: m.choices.targets,
+        distance: m.choices.distance,
+        note: m.choices.note,
+        fireLevel: m.choices.fireLevel,
+        fireSource: m.choices.fireSource,
+        fireLuck: m.choices.fireLuck,
+        sourceArea: m.choices.sourceArea,
+        taglock: !!fire.focus.tagRef,
+        tag: Object.keys(r.names).find((id) => key(r, id) === fire.focus.tagRef),
+      }
+    : triggering || release
       ? {
           ...stored,
           target: m.choices.target,
@@ -1045,7 +1147,7 @@ export async function weave(
     )
       throw Error('Invalid spell choices.')
   }
-  let p = s ? plan(s, m.id, c, m.action === 'prepare') : npcPlan(n, i, c)
+  let p = fire ?? (s ? plan(s, m.id, c, m.action === 'prepare') : npcPlan(n, i, c))
   const { sp, base } = p
   let { reach, target, details } = p
   let duration = base === 'Healing' ? '1 day' : p.duration
@@ -1068,15 +1170,54 @@ export async function weave(
   let area = spellArea(field, proxy, reach, target, c, base, m.action === 'trigger')
   if (!release && !triggering && c.assistants?.some((id) => !onField(field, id)))
     throw Error('Choose assistants outside reserve.')
-  if (!triggering && c.taglock && (!c.tag || !Object.hasOwn(r.names, c.tag)))
+  if (!continuing && !triggering && c.taglock && (!c.tag || !Object.hasOwn(r.names, c.tag)))
     throw Error('Identify the owner of the taglock.')
   const damagingEnergy = base === 'Blast' || (base === 'Fire Talent' && c.note === 'Ignite')
   const areas = damagingEnergy ? spellAreas(r, sp.id) : new Map<string, string>()
   const covered =
     damagingEnergy &&
     m.action !== 'prepare' &&
-    (triggering || !v.anchor) &&
+    (continuing || triggering || !v.anchor) &&
     dampened(areas, c.sourceArea)
+  const selectedExemptions = () =>
+    exemptions(
+      r,
+      area.ids,
+      target,
+      c,
+      triggering || release || continuing,
+      m.action === 'prepare' || !!v.anchor,
+    )
+  let exceptions = selectedExemptions()
+  let reviewed = ''
+  const confirmArea = async () => {
+    if (!exceptions.summary && !continuing) return
+    const affected = area.ids.filter((id) => !exceptions.skip.has(id)).map((id) => r.names[id])
+    if (c.structure && !exceptions.site) affected.unshift(c.structure)
+    const source = covered
+      ? 'Source inside Dampening · ' + areas.get(c.sourceArea!)
+      : areas.size
+        ? 'Source outside Dampening'
+        : ''
+    const review = [
+      sp.name,
+      continuing ? fireIntent(c) : '',
+      source,
+      'Centre · ' + (c.structure || r.names[area.center]),
+      reach,
+      target,
+      'Affected · ' + (affected.join(', ') || 'none'),
+      exceptions.summary,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    if (review === reviewed) return
+    await field.confirmArea?.(review)
+    reviewed = review
+  }
+  await confirmArea()
+  if (continuing) lines.push(reviewed)
+  else if (exceptions.summary) lines.push(exceptions.summary)
   const counterTarget = (e: Effect) =>
     (e.casting === c.counterId && !!e.casting) || e.id === c.counterId
   if (
@@ -1132,7 +1273,9 @@ export async function weave(
   if (base === 'Scrying' && v.contact && area.center === k)
     throw Error('Choose a different observer.')
   if (base === 'Conjuring' && c.note === 'Observed') throw Error('The object must be unseen.')
-  if (triggering) {
+  if (fire) {
+    action()
+  } else if (triggering) {
     if (anchor.permanent && combat && m.action === 'trigger') markAnchor(f, s, k, i, true)
     if (!anchor.permanent) {
       const anchors = s.anchors.filter((_, j) => j !== i)
@@ -1202,6 +1345,9 @@ export async function weave(
       v = c.spend
       power = p.used
       area = spellArea(field, proxy, reach, target, c, base)
+      // An unstable field can expand the area after the control roll.
+      exceptions = selectedExemptions()
+      await confirmArea()
     }
     update(magic.changes)
     lines.push(...magic.lines)
@@ -1349,13 +1495,26 @@ export async function weave(
         'Miss by ' + (area.d / 10).toFixed(1) + ' yd' + (g === 0 ? ' toward allies' : ''),
       )
   }
-  if (c.note) lines.push(c.note.slice(0, 180))
+  const casting =
+    fire?.focus.casting ?? Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
+  if (base === 'Fire Talent' && duration === 'Concentration' && !fire) {
+    patch(changes, proxy, {
+      fireFocus: JSON.stringify({
+        spend: v,
+        exemptions: c.exemptions,
+        power,
+        casting,
+        tagRef: c.taglock && c.tag ? key(r, c.tag) : undefined,
+      }),
+    })
+  }
+  if (c.note && !continuing) lines.push(c.note.slice(0, 180))
   if (covered) {
     lines.push('Source inside Dampening · ' + areas.get(c.sourceArea!))
     return finish('Energy dampened · no harm')
   }
   if (areas.size) lines.push('Source outside Dampening · confirm with GM')
-  if (base === 'Blast' && c.structure && f.site) {
+  if (base === 'Blast' && c.structure && f.site && !exceptions.site) {
     const site = f.site
     const hit = impact(site.material, site.weak, Math.max(0, (v.damage ?? 0) - 4))
     site.weak = hit.weak
@@ -1380,9 +1539,8 @@ export async function weave(
   ].includes(base)
     ? [proxy]
     : area.ids
-  // One identity per casting, shared by every recipient. It survives actor and scene changes.
-  const casting = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
   for (const id of targets) {
+    if (exceptions.skip.has(id)) continue
     const a = after(r, changes, id)
     const label = r.names[id] + ' · '
     if (base === 'Blast') {
@@ -1431,7 +1589,7 @@ export async function weave(
       continue
     }
     if (base === 'Fire Talent' && c.note === 'Ignite') {
-      let hit = 2 + effective(v.fire)
+      let hit = 2 + effective(continuing ? (c.fireLevel ?? v.fire) : v.fire)
       // The printed fire severity applies unless a response modifies it.
       // Inability to defend is not a critical failure.
       if (heldFast(a) || ('profile' in a ? out(a) : !able(a))) {
@@ -1537,5 +1695,5 @@ export async function weave(
         (projectile ? ' · ' + projectile.name + ' · ' + reach : ''),
     )
   }
-  return finish('Cast · ' + sp.name)
+  return finish((continuing ? 'Maintain · ' : 'Cast · ') + sp.name)
 }

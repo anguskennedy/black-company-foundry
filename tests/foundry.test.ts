@@ -192,7 +192,7 @@ test('H5 · Toughened stops escalation but only full protection preserves treatm
   const s = newSoldier(shared(example(false, { feat: 94, special: 'Spear' })))
   Object.assign(s, { damage: 2, treated: true })
   expect(incoming(s, 1, false).changes).toEqual({})
-  expect(incoming(s, 1, true).changes).toEqual({ treated: false })
+  expect(incoming(s, 1, true).changes).toEqual({ treated: false, actionOwed: true })
 })
 test('observer view is read only and imported text stays inert', () => {
   const live = getStitch()

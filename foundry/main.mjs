@@ -8,6 +8,8 @@ import { createElement } from 'react'
 import {
   arcane,
   inCombat,
+  checkSheetAttack,
+  openEncounter,
   reactWindow,
   directory,
   registerEncounter,
@@ -61,6 +63,7 @@ class SoldierData extends foundry.abstract.TypeDataModel {
       resilience: counter(4),
       resilientFocus: flag(),
       questionsLeft: counter(15),
+      fireFocus: new StringField({ initial: '', nullable: false }),
       spirit: new StringField({ initial: '', nullable: false }),
       drainedPower: counter(99),
       drainedStrength: counter(99),
@@ -267,6 +270,7 @@ class SoldierSheet extends reactWindow(foundry.applications.sheets.ActorSheetV2)
       editable: this.isEditable,
       update: (changes, hit) => this.save(changes, hit),
       combat: inCombat(this.actor),
+      openEncounter: () => openEncounter(this.actor),
       roll: (key, mode, opts) => this.test(key, mode, opts),
       magic: (request) => this.magic(request),
       error,
@@ -342,6 +346,7 @@ class SoldierSheet extends reactWindow(foundry.applications.sheets.ActorSheetV2)
     })
     const reason = testBlock(s, test, mode, net)
     if (reason) throw Error(reason)
+    checkSheetAttack(this.actor, test)
     const messageMode = review ? 'public' : game.settings.get('core', 'messageMode')
     const { roll, dice, first } = review
       ? reviewedDice(review, mode)
@@ -433,6 +438,7 @@ class SoldierSheet extends reactWindow(foundry.applications.sheets.ActorSheetV2)
     const actor = a.uuid ?? a.id
     const stamp = a._stats?.modifiedTime ?? 0
     const save = async () => {
+      checkSheetAttack(a, test)
       if (JSON.stringify(snapshot(a)) !== JSON.stringify(before))
         throw Error('The soldier changed during the action. Check chat and apply changes manually.')
       await withApproach(ticket, () => this.save(changes))

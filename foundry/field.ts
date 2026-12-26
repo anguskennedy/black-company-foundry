@@ -332,12 +332,16 @@ export function planAttempt(book: RecordBook, party: Party, m: Attempt) {
   if (areas.size && !covered) notes.push('Source outside Dampening · confirm with GM')
   return { ...plan, title, how, danger, outcomes, options, covered }
 }
+// p. 3. The GM decides what twice the achievement means for an ordinary
+// objective. A named hazard already has its own critical outcome.
+export type FieldBenefit = { kind: 'double' | 'quick' | 'story'; detail?: string }
 export function attempt(
   book: RecordBook,
   party: Party,
   m: Attempt,
   dice: number[],
   first?: number[],
+  benefit?: FieldBenefit,
 ) {
   const { test, mode, net, notes, title, how, danger, covered } = planAttempt(book, party, m)
   if (covered) {
@@ -345,6 +349,7 @@ export function attempt(
     const summary = party[m.pc].name + ' · ' + title + ' · no harm'
     return {
       book: record(book, summary, {}),
+      pending: false,
       patch: {} as Patch,
       summary,
       lines: ['Source inside Dampening · ' + hazardAreas(party, m.hazard).get(m.sourceArea!)],
@@ -356,16 +361,36 @@ export function attempt(
   const effect = danger?.outcomes[(roll.ok ? 2 : 1) + (roll.critical ? (roll.ok ? 1 : -1) : 0)]
   const patch = hazardPatch(s, effect ?? {}, die, m.armour, roll.changes)
   const o = book.objective
+  const critical = !danger && !!o && roll.ok && roll.critical
+  if (benefit && (!critical || !['double', 'quick', 'story'].includes(benefit.kind)))
+    throw Error('Choose a benefit for a critical field success.')
+  const detail = benefit?.detail?.trim().slice(0, 160)
+  const award =
+    benefit?.kind === 'double'
+      ? 'Double achievement'
+      : benefit?.kind === 'quick'
+        ? 'Half the time'
+        : benefit?.kind === 'story'
+          ? 'Greater achievement' + (detail ? ' · ' + detail : '')
+          : ''
   const next =
     !danger && o
       ? {
           ...o,
-          progress: o.progress + Number(roll.ok),
+          progress: Math.min(
+            o.goal,
+            o.progress + Number(roll.ok) + Number(benefit?.kind === 'double'),
+          ),
           approach: o.skill === m.skill ? ('ordinary' as const) : o.approach,
         }
       : o
   const carry = how === 'best' && roll.ok ? 1 : how === 'worst' && !roll.ok ? -1 : 0
-  const result = effect ? describe(effect, patch) : next!.progress + '/' + next!.goal + ' successes'
+  const pending = critical && !benefit
+  const result = effect
+    ? describe(effect, patch)
+    : pending
+      ? 'Awaiting decision · currently ' + o!.progress + '/' + o!.goal
+      : next!.progress + '/' + next!.goal + ' successes'
   const summary =
     party[m.pc].name +
     ' · ' +
@@ -377,12 +402,15 @@ export function attempt(
     ' · ' +
     roll.outcome +
     ' · ' +
-    result
+    result +
+    (award ? ' · ' + award : '')
   const lines = [
     cap(m.skill) + ' ' + test.rating + '% · ' + modes[mode] + ' · ' + dice.join(' / '),
     ...notes,
     ...roll.hints,
   ]
+  if (pending)
+    lines.push('GM chooses double progress, half the time or greater narrative achievement.')
   if (carry) lines.push(carry > 0 ? 'Edge on the next skill test.' : 'Snag on the next skill test.')
   if (patch.injuries)
     lines.push('Hit location · ' + location(die) + (patch.unconscious ? ' · Unconscious' : ''))
@@ -390,6 +418,7 @@ export function attempt(
   if (patch['skills.' + m.skill + '.advancement'])
     lines.push('Mark ' + cap(m.skill) + ' for advancement.')
   return {
+    pending,
     book: record(book, summary, {
       objective: next,
       carry,

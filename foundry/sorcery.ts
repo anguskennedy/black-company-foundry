@@ -26,6 +26,9 @@ export type Choices = {
   target?: string
   structure?: string
   targets?: string[]
+  exemptions?: { actors?: string[]; objects?: string; site?: string }
+  fireLevel?: number
+  fireSource?: string
   tag?: string
   note?: string
   item?: string
@@ -126,8 +129,8 @@ const blast = [
   'Slain + Shattering',
   'Slain + Devastating',
 ]
-const limit = 14
-const numbers = Array.from({ length: limit + 1 }, (_, i) => String(i))
+export const augmentationLimit = 14
+const numbers = Array.from({ length: augmentationLimit + 1 }, (_, i) => String(i))
 const potent = [
   'Blast',
   'Dampening',
@@ -262,6 +265,8 @@ export function capacities(sp: Spell, base: string, ritual: boolean, magnitude =
     fields.area = scale('Radius', extend(sp.target.replace(' radius', ''), steps))
   else if (sp.target === '1 target' || base === 'Animal Charm' || base === 'Animation')
     fields.area = scale('Radius', ['Single', ...steps], firstTwo)
+  if (fields.area || sp.target.endsWith(' yd radius'))
+    fields.exempt = scale('Exemption points · GM', numbers)
   if (time.includes(sp.duration)) fields.duration = scale('Duration', extend(sp.duration, time))
   if (base === 'Sense') fields.duration = scale('Duration', ['Concentration', ...time], firstTwo)
   if (base === 'Fire Talent')
@@ -308,7 +313,7 @@ export const concentrating = (s: Live) =>
 // Older preparations and active rituals recorded purchases in the description.
 // They did not record previous answers. The GM checks these against table notes.
 const purchasedQuestions = (details: string) =>
-  Math.max(1, Math.min(limit + 1, Number(details.match(/Questions (\d+)/)?.[1] ?? 1)))
+  Math.max(1, Math.min(augmentationLimit + 1, Number(details.match(/Questions (\d+)/)?.[1] ?? 1)))
 export const remainingQuestions = (s: Live) =>
   s.focus.id === 'necromancy' ? s.questionsLeft || purchasedQuestions(s.focus.details) : 0
 export function beginFocus(id: string, details: string, spend?: Choices['spend']): Patch {
@@ -326,6 +331,7 @@ export function interrupt(s: Live, patch: Patch = {}, unconscious = false): Patc
   const changes = { ...patch }
   if (sp) {
     changes.focus = { id: '', details: '' }
+    if (sp.id === 'fire-talent') changes.fireFocus = ''
     if (sp.id === 'necromancy') changes.questionsLeft = 0
     if (s.resilientFocus) changes.resilientFocus = false
     else if (focusRituals.includes(sp.name)) changes.stress = relieve(s, patch.stress ?? s.stress)
@@ -338,6 +344,13 @@ export function interrupt(s: Live, patch: Patch = {}, unconscious = false): Patc
 
 export function incompatibleEffects(c: Choices) {
   const { flash, duration, fog, volume, faster } = c.spend
+  if (
+    c.spend.exempt &&
+    !c.exemptions?.actors?.length &&
+    !c.exemptions?.objects?.trim() &&
+    !c.exemptions?.site
+  )
+    return 'Select the exemptions for these points.'
   if (flash && duration) return 'Flash is instant.'
   if (fog && volume) return 'Choose either fog or liquid.'
   if (faster && c.time) return 'Choose either extra time or faster casting.'
@@ -456,6 +469,7 @@ export function plan(s: Live, id: string, c: Choices = basic, prepare = false, u
   if (block) errors.push(block)
   const conflict = incompatibleEffects(c)
   if (conflict) errors.push(conflict)
+  if (c.spend.exempt && !target.includes('radius')) errors.push('Exemptions require an area spell.')
   if (
     effects.anchor &&
     (!c.trigger?.trim() ||
@@ -543,6 +557,7 @@ export function extraEffects(s: Live, req: Request) {
   const one: { key: string; index: number }[] = []
   const candidates: Bonus[] = []
   for (const [key, f] of Object.entries(base.fields)) {
+    if (key === 'exempt') continue
     // New anchors and blends require prior contact or a paired casting.
     if ((key === 'anchor' || key === 'blend') && !c.spend[key]) continue
     const from = c.spend[key] ?? 0

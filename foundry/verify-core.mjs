@@ -15,7 +15,7 @@ globalThis.release = { ...release, version: release.generation + '.' + release.b
 globalThis.getDocumentClass = (name) => core.documents['Base' + name]
 const system = new core.packages.BaseSystem(await json(join(pkg, 'system.json')), { strict: true })
 assert.equal(system.availability, core.CONST.PACKAGE_AVAILABILITY_CODES.VERIFIED)
-assert.equal(system.version, '0.13.2')
+assert.equal(system.version, '0.14.0')
 const cover = system.media.find((entry) => entry.type === 'setup')
 const coverPath = cover?.thumbnail || cover?.url
 assert.equal(coverPath, `systems/${system.id}/company-cover.webp`)
@@ -828,6 +828,9 @@ await (await board()).run('restart')
     work: { required: 10, sessions: [{ helpers: ['Ash'], days: 2 }] },
   }
   medic.updateSource({ field: 'ordinary', anchors: [anchor] })
+  const beforeOpening = medic.toObject()
+  await assert.rejects(sheet.test('weapon-crossbow', 'normal'), /permanent anchors/)
+  assert.deepEqual(medic.toObject(), beforeOpening)
   assert.deepEqual(new Soldier(medic.toObject(), { strict: true }).anchors[0].work, anchor.work)
   const order = {
     pc: 'medic',
@@ -1279,6 +1282,55 @@ assert.equal((await board()).f.site, null)
       await approveLatest()
       assert.equal(hero.damage, 0)
     }
+    // 0.14.0 · sustained fire, a fixed exemption and the target owner's Snag.
+    {
+      const formula = {
+        ...ignite.choices,
+        spend: { duration: 1, exempt: 1 },
+        note: 'Shape or extinguish',
+        exemptions: { actors: ['medic'] },
+      }
+      const stored = {
+        id: flame.id,
+        details: 'Fire Talent',
+        formula: JSON.stringify(formula),
+        focused: true,
+      }
+      medic.updateSource({ prepared: [stored], stress: 1 })
+      hero.updateSource({ 'conditions.Overencumbered': true })
+      game.user = second
+      await (await magicSheet()).run({ ...ignite, action: 'release' })
+      await approveLatest()
+      assert.equal(medic.focus.id, flame.id)
+      assert.equal(medic.effects.length, 0)
+      assert.equal(hero.effects[0].id, flame.id)
+      for (const u of flags.skirmish.units) u.spent = true
+      await (await board()).run('round')
+      const active = new Soldier(medic.toObject(), { strict: true })
+      assert.equal(JSON.parse(active.fireFocus).exemptions.actors[0], 'medic')
+      const saved = hero.toObject()
+      game.user = second
+      await (await magicSheet()).run({ ...ignite, action: 'sustain' })
+      await approveLatest()
+      assert.equal(message.getFlag('black-company', 'spellAsk').step.kind, 'pay')
+      await respond(player, 24)
+      await approveLatest()
+      assert.equal(message.getFlag('black-company', 'spellAsk').step.formula, '1d100')
+      assert.equal(hero.stress, 0)
+      await respond(player, 24)
+      await approveLatest()
+      assert.equal(hero.stress, 1)
+      assert.equal(hero.damage, 1)
+      assert.equal(medic.damage, 0)
+      assert.equal(medic.fireFocus, active.fireFocus)
+      await (await board()).run('undo')
+      assert.deepEqual(hero.toObject(), saved)
+      assert.deepEqual(medic.toObject(), active.toObject())
+      await (await board()).run('restart')
+      medic.updateSource(before)
+      hero.updateSource(originalHero)
+      prepare()
+    }
     await startCast()
     await respond(player, 84, true)
     await approveLatest()
@@ -1584,7 +1636,14 @@ const bolts = () => medic.stock.find((i) => i.id === 'bolts')?.quantity ?? 20
     hooks.updateActor(sheet.actor, { system }, {})
     return true
   }
+  await assert.rejects(
+    sheet.test('weapon-crossbow', 'edge', { forceInRange: true }),
+    /encounter board/,
+  )
+  assert.equal(bolts(), 20)
+  game.combat = null
   await sheet.test('weapon-crossbow', 'edge', { forceInRange: true })
+  game.combat = created
   assert.equal(message.rolls[0].formula, '2d100')
   assert.equal(bolts(), 19)
   assert.deepEqual(medic.effects, [])
@@ -1628,7 +1687,11 @@ const bolts = () => medic.stock.find((i) => i.id === 'bolts')?.quantity ?? 20
     return true
   }
   combatDie = 82
+  await assert.rejects(sheet.test('weapon-crossbow', 'normal'), /encounter board/)
+  assert.equal(bolts(), 20)
+  game.combat = null
   await sheet.test('weapon-crossbow', 'normal')
+  game.combat = created
   combatDie = 42
   assert.equal(bolts(), 19)
   assert.deepEqual(medic.effects, [])
@@ -2090,6 +2153,32 @@ await assert.rejects(
   assert.equal((await squad()).book.carry, 0)
   assert.equal((await flintSheet._renderHTML()).props.live.approach, undefined)
   assert.equal(Object.hasOwn(medic.toObject(), 'approach'), false)
+  // A player's critical cannot choose its own progress or be applied twice.
+  {
+    const dialog = foundry.applications.api.DialogV2
+    const previous = dialog.prompt
+    const oldBook = squadSettings.get('squad')
+    game.user = player
+    queue.push([1])
+    await order(rollOrder)
+    const card = element()
+    game.user = gm
+    hooks.renderChatMessageHTML(message, card)
+    const review = card.children.at(-1)
+    dialog.prompt = async () => null
+    await review.onclick()
+    assert.equal((await squad()).book.objective.progress, 1)
+    dialog.prompt = async (opts) =>
+      opts.ok.callback(null, {
+        form: { elements: { benefit: { value: 'double' }, story: { value: '' } } },
+      })
+    await review.onclick()
+    assert.equal((await squad()).book.objective.progress, 3)
+    assert.match((await squad()).book.history.at(-1), /Double achievement/)
+    await assert.rejects(review.onclick(), /expired/)
+    dialog.prompt = previous
+    squadSettings.set('squad', oldBook)
+  }
   await order({ kind: 'approach', skill: 'lore', how: 'best' })
   queue.push([20])
   await order(rollOrder)
@@ -2329,5 +2418,5 @@ for (const term of [
 console.log(
   'Foundry',
   globalThis.release.version,
-  'verified 0.13.2, group Dispel and undo, enchanted weapon transfer and undo, multi-owner spells and retries, anchor requests, support expiry, siege injuries, errancy, stun timing, conscious casualties, persistent sorcery, multi-player captures, siege days and positions, player awards, stores and money, shared approaches, field wounds, delegated rolls, actors, visibility, player approval, treatment, trauma, group tests, advancement, supplies, equipment, ambush, restraint, pursuit, battles, sieges, spell approval, preparation, undo, replay, squad handover, objectives, hazards, shared awards and wider losses.',
+  'verified 0.14.0, critical field benefits, round opening, continued Fire Talent, exemptions, paid Snags and Undo, group Dispel and undo, enchanted weapon transfer and undo, multi-owner spells and retries, anchor requests, support expiry, siege injuries, errancy, stun timing, conscious casualties, persistent sorcery, multi-player captures, siege days and positions, player awards, stores and money, shared approaches, field wounds, delegated rolls, actors, visibility, player approval, treatment, trauma, group tests, advancement, supplies, equipment, ambush, restraint, pursuit, battles, sieges, spell approval, preparation, undo, replay, squad handover, objectives, hazards, shared awards and wider losses.',
 )

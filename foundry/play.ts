@@ -529,6 +529,8 @@ export function incoming(s: Live, hit: number, piercing: boolean, die?: number, 
       .filter((e) => e.id !== 'protection' || e.amount > 0)
   if (after && s.restReady) changes.restReady = false
   if (after && s.treated && s.damage < 5) changes.treated = false
+  // Toughened caps the state. The hit still costs one action (pp. 9, 11, 24).
+  if (tough && (s.damage === 2 || s.damage === 3)) changes.actionOwed = true
   if (next !== s.damage) {
     Object.assign(changes, injuryRecovery(s, next))
     changes.damage = next

@@ -244,6 +244,7 @@ function Review({ v, index, disabled, send }: Props) {
           <small>{p.details}</small>
           <Targeting
             anchored
+            saved={x.choices}
             v={v}
             p={p}
             c={c}

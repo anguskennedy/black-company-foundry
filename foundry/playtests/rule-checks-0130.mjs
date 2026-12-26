@@ -19,7 +19,7 @@ const { newBook, objective, initialAttempt, attempt } = await load('foundry/fiel
 const { war, battle, siege, casualties } = await load('foundry/war')
 const { basic, plan, interrupt } = await load('foundry/sorcery')
 const { arcanaDefaults, ward, keen, enchant } = await load('foundry/arcana')
-const { pendingAnchors } = await load('foundry/anchors')
+const { pendingAnchors, requireBoardAttack } = await load('foundry/anchors')
 const { weave, settle } = await load('foundry/weave')
 
 let total = 0,
@@ -43,8 +43,7 @@ function check(id, label, expected, actual) {
   )
 }
 const control = (label, expected, actual) => check('C', label, expected, actual)
-// Table decisions and workflow observations are outside the score.
-const observe = (id, label, value) => console.log('OBS', id, label, JSON.stringify(value))
+// 0.14.0 turns the nine former observations into assertions.
 async function permitted(fn, reason) {
   try {
     await fn()
@@ -317,7 +316,7 @@ for (const riposte of [false, true])
     false,
     result.lines.some((x) => x.includes('undefined')),
   )
-  observe('T1', 'Ready action spent after non-escalating Stunned hit', unit(v.f, 'b').spent)
+  check('T1', 'Ready action spent after non-escalating Stunned hit', true, unit(v.f, 'b').spent)
 }
 
 // B8 · Dispel selects a single casting, here with two recipients.
@@ -397,19 +396,26 @@ for (const questions of [0, 1]) {
 // Controls and unscored observations from outside the failing examples.
 {
   const { b, party } = setup()
-  const run = (die) =>
+  const run = (die, benefit) =>
     attempt(
       objective(newBook(), 'Travel', 4),
       party,
       { ...initialAttempt, participants: ['b'], pc: 'b', skill: 'agility' },
       [die],
+      undefined,
+      benefit,
     ).book.objective.progress
   control(
     'Field objective, ordinary success then failure on fresh tracks',
     [1, 0],
     [run(24), run(84)],
   )
-  observe('T2', 'Field progress on 01 out of four required', run(1))
+  check(
+    'T2',
+    'Field progress for double, half time or narrative',
+    [2, 1, 1],
+    ['double', 'quick', 'story'].map((kind) => run(1, { kind })),
+  )
   control(
     'Only overwhelming advantage makes the second die free',
     [['snag'], ['snag', 'pay'], ['normal'], ['edge', 'normal'], ['free']],
@@ -524,9 +530,10 @@ for (const [hazard, die, expected] of [
     false,
     await permitted(() => award('Trick Bag'), /Initiate|Sorcerer/),
   )
-  observe(
+  check(
     'G1',
     'GM can grant Sorcerer to ' + b.enlistment.background,
+    false,
     await permitted(() => award('Sorcerer'), /background|priest|shaman|sorcerer/i),
   )
   a.wallet = [100, 0, 0]
@@ -545,9 +552,10 @@ for (const problem of ['Illiterate', 'Maimed head']) {
   a.enlistment.spells = a.enlistment.spells.filter((x) => x.id !== 'protection')
   if (problem === 'Illiterate') a.enlistment.flaws.push(trait(problem))
   else Object.assign(a, { damage: 3, injuries: ['Head'] })
-  observe(
+  check(
     'G1',
     problem + ' can learn by grimoire alone',
+    false,
     await permitted(
       () => magic('protection', {}, 'study', { value: 'Grimoire' }),
       /read|grimoire|head|illiterat/i,
@@ -559,7 +567,7 @@ for (const problem of ['Illiterate', 'Maimed head']) {
   b.conditions.Overencumbered = true
   let prompts = 0,
     rolled = 0
-  v.responseRisk = async () => {
+  v.responsePay = async () => {
     prompts++
     return true
   }
@@ -576,12 +584,12 @@ for (const problem of ['Illiterate', 'Maimed head']) {
     rolled = n
     return [24, 84].slice(0, n)
   })
-  observe('G2', 'Ignite [mode prompts, dice, damage, stress]', [
-    prompts,
-    rolled,
-    b.damage,
-    b.stress,
-  ])
+  check(
+    'G2',
+    'Ignite [mode prompts, dice, damage, stress]',
+    [1, 1, 1, 1],
+    [prompts, rolled, b.damage, b.stress],
+  )
 }
 {
   const { v, magic } = setup()
@@ -600,12 +608,13 @@ for (const problem of ['Illiterate', 'Maimed head']) {
   )
   const before = calls
   v.combat = true
-  await magic('fire-talent', {}, 'sustain', {}, 'a', rolls)
-  observe('G3', 'Fire Talent [initial responses, additional responses on Maintain, spent]', [
-    before,
-    calls - before,
-    unit(v.f, 'a').spent,
-  ])
+  await magic('fire-talent', { target: 'b', note: 'Ignite' }, 'sustain', {}, 'a', rolls)
+  check(
+    'G3',
+    'Fire Talent [initial responses, additional responses on Ignite, spent]',
+    [1, 1, true],
+    [before, calls - before, unit(v.f, 'a').spent],
+  )
 }
 {
   const { b, v, r, magic } = setup()
@@ -622,17 +631,34 @@ for (const problem of ['Illiterate', 'Maimed head']) {
     ),
   )
   const { test, mode, net } = sheetPlan(b, attack, { combat: true })
-  observe('G4', 'Standalone sheet attack [due conditions, proposed changes]', [
-    pendingAnchors(v.f, r).length,
-    resolveTest(b, test, mode, Array(diceCount(mode)).fill(84), net).changes,
-  ])
+  check(
+    'G4',
+    'Standalone weapon attack blocked with outstanding anchors',
+    [1, false],
+    [
+      pendingAnchors(v.f, r).length,
+      await permitted(() => {
+        if (test.weapon) requireBoardAttack(v.f, r)
+        return resolveTest(b, test, mode, Array(diceCount(mode)).fill(84), net).changes
+      }, /permanent anchors/),
+    ],
+  )
 }
 {
   const { v, b, a, magic } = setup()
   v.combat = true
   await magic('fire-talent', { target: 'b', note: 'Ignite' })
   control('At one yard both caster and centre take the effect', [1, 1], [a.damage, b.damage])
-  observe('G5', 'Listed Fire Talent point allocations', Object.keys(plan(a, 'fire-talent').fields))
+  const other = setup()
+  await other.magic('fire-talent', {
+    target: 'b',
+    targets: ['a'],
+    note: 'Ignite',
+    time: 1,
+    spend: { exempt: 1 },
+    exemptions: { actors: ['a'] },
+  })
+  check('G5', 'Only the paid exemption escapes the area', [0, 1], [other.a.damage, other.b.damage])
 }
 
 console.log({ total, differences, findings: [...findings] })

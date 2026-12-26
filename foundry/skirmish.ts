@@ -186,7 +186,12 @@ function noteAttack(u: Unit, hit: boolean) {
 // Owners can apply a hit without permission to edit Combat. Each fight records
 // the last wound it accounted for, including the baseline when combat starts.
 export const losesAction = (s: Live, u: Unit) =>
-  heldFast(s) || s.panic || u.skip || s.damage === 1 || (s.woundCount ?? 0) > (u.seenWounds ?? 0)
+  heldFast(s) ||
+  s.panic ||
+  u.skip ||
+  owesFieldAction(s) ||
+  s.damage === 1 ||
+  (s.woundCount ?? 0) > (u.seenWounds ?? 0)
 export function tokenStatus(s: Live | Enemy) {
   if ('profile' in s) return s.retreated ? 'Fled' : out(s) ? 'Down' : ''
   if (s.damage >= 4) return s.damage === 4 ? 'Dying' : 'Slain'
@@ -1224,7 +1229,8 @@ export function resolve(
       lines.push('No defence roll. Determine the hit location on the Wounds sheet.')
     if (harm.next === 5) patch.prepared = []
     changes[pc] = patch
-    lines.push(r.names[pc] + ' · ' + damage[harm.next] + ' after ' + p.arm.name + '.')
+    const unchanged = harm.next === s.damage ? damage[harm.after] + ' hit · remains ' : ''
+    lines.push(r.names[pc] + ' · ' + unchanged + damage[harm.next] + ' after ' + p.arm.name + '.')
   }
 
   function hit(value: number, piercing: boolean) {

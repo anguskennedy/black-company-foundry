@@ -1,7 +1,7 @@
 import { AnchorWork, Permanence, Classify } from './anchor-panel'
 import { anchorReview } from './anchors'
 import { RollRuling } from './roll-ruling'
-import { Targeting } from './magic-panel'
+import { Targeting, Exclusions } from './magic-panel'
 import { itemBlock, onField, type ArcaneView, type Cast } from './weave'
 import { spellsOf } from './service'
 import { useState } from 'react'
@@ -213,6 +213,7 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
             )}
             <Targeting
               v={v}
+              saved={held?.formula ? JSON.parse(held.formula) : undefined}
               p={held?.formula ? plan(s, id, JSON.parse(held.formula)) : p}
               c={c}
               change={change}
@@ -296,6 +297,7 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
                           : +x.days.toFixed(2) + ' days left'}
                     </b>
                     <small>{plan(s, id, x.choices).details}</small>
+                    <Exclusions r={v.r} saved={x.choices} />
                     {x.choices.keyed && (
                       <small>
                         {x.choices.keyed === 'name'
@@ -558,7 +560,7 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
           </div>
           <div>
             {Object.keys(fields)
-              .filter((k) => !['other', 'mute'].includes(k))
+              .filter((k) => !['other', 'mute', 'exempt'].includes(k))
               .map(effect)}
           </div>
         </div>
@@ -665,6 +667,7 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
                     save({
                       resilientFocus: false,
                       questionsLeft: 0,
+                      fireFocus: '',
                       ...(s.focus.id === id
                         ? { focus: { id: '', details: '' } }
                         : beginFocus(id, p.details, c.spend)),

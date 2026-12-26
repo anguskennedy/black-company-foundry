@@ -802,6 +802,21 @@ test('A6 · only an explicit in-range structure target takes Crushing impact', a
   expect(gate.fight.site?.destroyed).toBe(true)
   expect(gate.changes.x).toBeUndefined()
   expect(gate.lines.join()).toContain('Crushing')
+  const exempt = cast('blast-fire', {
+    structure: 'Gate',
+    distance: 8,
+    targets: ['x'],
+    ingredient: true,
+    spend: { damage: 5, area: 1, exempt: 1 },
+    exemptions: { site: 'Gate' },
+  })
+  const spared = await weave(v, 'a', exempt, dice([25]))
+  expect(spared.fight.site).toMatchObject({ destroyed: false, weak: false })
+  expect(spared.changes.x.damage).toBe(5)
+  expect(spared.lines.join()).toContain('Exempt · Gate')
+  const markup = blastControls(v, exempt.choices)
+  expect(markup).toContain('Exemption points')
+  expect(markup).toContain('Exempt · Gate')
 })
 
 test('A18 · direct casts, area centres and prepared releases exclude reserves but allow neutrals', async () => {
@@ -3068,3 +3083,268 @@ test('B11 · an interrupted older foretelling recovers its purchased count and c
   apply(v, await weave(v, 'a', cast('necromancy', {}, 'stop'), dice()))
   expect([a.questionsLeft, a.stress]).toEqual([0, 0])
 })
+
+test.each([2, 3])(
+  'T1 · a Toughened soldier at damage %i loses one action but takes no new wound',
+  async (damage) => {
+    const v = field(false),
+      b = v.r.pc.b
+    b.enlistment.feats.push(
+      ...['Toughened', 'Resilient'].map((name) => ({
+        name,
+        id: name.toLowerCase(),
+        choices: [],
+        effect: '',
+      })),
+    )
+    Object.assign(b, {
+      worn: false,
+      damage,
+      treated: true,
+      focus: { id: 'sense', details: 'Sight' },
+    })
+    const hit = incoming(b, 1, true)
+    expect(hit.changes).toEqual({ treated: false, actionOwed: true })
+    apply(v, await weave(v, 'a', cast('blast-fire', { target: 'b' }), dice()))
+    expect(b).toMatchObject({
+      damage,
+      woundCount: 0,
+      actionOwed: true,
+      treated: false,
+      focus: { id: '' },
+    })
+    v.f = start(v.r)
+    expect(options(v.f, v.r, 'b', 'x').map((o) => o.key)).toEqual(['skip'])
+    apply(v, resolve(v.f, v.r, { ...move, action: 'skip', pc: 'b', foe: 'x', distance: 1 }, []))
+    expect(b).toMatchObject({ damage, actionOwed: false })
+    expect(unit(start(v.r), 'b').skip).toBe(false)
+  },
+)
+test('T1 · a blocked hit preserves treatment, focus and action', async () => {
+  const v = field(),
+    b = (v.r.pc.b = structuredClone(v.r.pc.a))
+  v.combat = false
+  apply(v, await weave(v, 'b', cast('protection'), dice()))
+  apply(v, await weave(v, 'b', cast('sense'), dice()))
+  Object.assign(b, { damage: 2, treated: true })
+  v.combat = true
+  apply(v, await weave(v, 'a', cast('blast-fire', { target: 'b' }), dice()))
+  expect(b).toMatchObject({ damage: 2, treated: true, actionOwed: false, focus: { id: 'sense' } })
+  expect(unit(v.f, 'b')).toMatchObject({ spent: false, skip: false })
+})
+test('G1 · GM background exception is deliberate and recorded', () => {
+  const b = field(false).r.pc.b
+  const award = { kind: 'Feat' as const, value: 'Sorcerer', detail: '', replace: -1 }
+  expect(() => milestone(b, award)).toThrow(/background/)
+  expect(milestone(b, { ...award, exception: true }).honours).toContain(
+    'Feat · Sorcerer · GM background exception',
+  )
+  for (const background of ['Priest', 'Shaman', 'Sorcerer']) {
+    b.enlistment.background = background
+    expect(milestone(b, award).honours).toContain('Feat · Sorcerer')
+  }
+})
+test.each(['Head', 'Illiterate'])(
+  'G1 · %s leaves tutor and experimentation open without a book Edge',
+  async (problem) => {
+    const v = field(false),
+      s = v.r.pc.a
+    s.enlistment.spells = s.enlistment.spells.filter((x) => x.id !== 'protection')
+    if (problem === 'Head') Object.assign(s, { damage: 3, injuries: ['Head'] })
+    else s.enlistment.flaws.push({ name: 'Illiterate', id: 'illiterate', choices: [], effect: '' })
+    for (const method of ['Grimoire', 'Both'])
+      expect(() => learning(s, 'protection', method)).toThrow(/read/)
+    expect(learning(s, 'protection', 'Tutor')).toMatchObject({ duration: '1 month', edge: false })
+    expect(learning(s, 'protection', 'Experiment')).toMatchObject({
+      duration: '1 year',
+      edge: false,
+    })
+    const req = { ...cast('protection', {}, 'study'), value: 'Both', studyException: true }
+    await expect(weave(v, 'a', req, dice(), undefined, false)).rejects.toThrow('GM only')
+    if (problem === 'Head') s.damage = 2
+    else s.enlistment.flaws = []
+    expect(learning(s, 'protection', 'Both').edge).toBe(true)
+  },
+)
+test.each([true, false])('G2 · ask the Agility owner before Ignite, pay=%s', async (pay) => {
+  const v = field(false),
+    b = v.r.pc.b
+  b.conditions.Overencumbered = true
+  const steps: string[] = []
+  const result = await weave(
+    {
+      ...v,
+      responsePay: async (pc, skill) => {
+        steps.push(pc + skill)
+        return pay
+      },
+    },
+    'a',
+    cast('fire-talent', { note: 'Ignite', target: 'b' }),
+    async (n) => {
+      steps.push('roll' + n)
+      return [24, 84].slice(0, n)
+    },
+  )
+  apply(v, result)
+  expect(steps).toEqual(['bagility', pay ? 'roll1' : 'roll2'])
+  expect([b.damage, b.stress]).toEqual(pay ? [1, 1] : [2, 0])
+})
+test('G2 · overwhelming Snags, stress limits and a mandatory study cost suppress the offer', async () => {
+  for (const state of ['overwhelming', 'distraught', 'study']) {
+    const v = field(false),
+      b = v.r.pc.b
+    b.conditions.Overencumbered = true
+    if (state === 'overwhelming') {
+      b.conditions.Sick = true
+      b.approach = { carry: -1, revision: 1 }
+    } else if (state === 'distraught') b.stress = 2
+    const ctx = {
+      ...v,
+      responsePay: async () => {
+        throw Error('Unexpected offer')
+      },
+    }
+    if (state === 'study') {
+      const a = v.r.pc.a
+      a.enlistment.spells = a.enlistment.spells.filter((s) => s.id !== 'protection')
+      a.approach = { carry: -1, revision: 1 }
+      await weave(ctx, 'a', { ...cast('protection', {}, 'study'), value: 'Tutor' }, dice([24, 84]))
+    } else
+      await weave(ctx, 'a', cast('fire-talent', { target: 'b', note: 'Ignite' }), dice([24, 84]))
+  }
+})
+test('G3 · moving an ongoing fire preserves the original spell and resolves only new exposure', async () => {
+  const v = field(false),
+    { a, b } = v.r.pc
+  apply(
+    v,
+    await weave(
+      v,
+      'a',
+      cast('fire-talent', {
+        time: 3,
+        ingredient: true,
+        spend: { duration: 1, area: 1, fire: 1 },
+        target: 'b',
+        note: 'Shape or extinguish',
+      }),
+      dice([24]),
+    ),
+  )
+  const focus = JSON.parse(a.fireFocus)
+  expect(focus.spend).toMatchObject({ duration: 1, fire: 1, area: 1 })
+  expect(a.spent).toEqual(['fire-talent'])
+  const sustain = (note: string, extra: Partial<Choices> = {}) =>
+    cast('fire-talent', { target: 'b', note, ...extra }, 'sustain')
+  await expect(
+    weave(v, 'a', sustain('Ignite', { fireLevel: 2, spend: { fire: 2 } }), dice()),
+  ).rejects.toThrow(/severity/)
+  await expect(weave(v, 'a', sustain('Ignite', { distance: 11 }), dice())).rejects.toThrow(/range/)
+  for (const note of ['Extinguish', 'Shape flames and smoke', 'Reduce by one step']) {
+    const res = await weave(v, 'a', sustain(note, { target: 'x' }), dice())
+    if (note === 'Reduce by one step') expect(res.lines.join()).toContain('Major → Minor')
+    apply(v, res)
+    expect(b.effects).toEqual([])
+    expect(v.r.npc.x.effects?.[0].casting).toBe(focus.casting)
+    expect(v.r.npc.x.damage).toBe(0)
+  }
+  v.combat = true
+  v.distances['b:x'] = v.distances['x:b'] = 3
+  const reviews: string[] = []
+  apply(
+    v,
+    await weave(
+      {
+        ...v,
+        confirmArea: async (text) => {
+          reviews.push(text)
+        },
+      },
+      'a',
+      sustain('Ignite', { fireSource: 'Oil lamp' }),
+      dice([24]),
+    ),
+  )
+  expect(reviews.join()).toContain('Oil lamp')
+  expect([b.damage, a.stress, unit(v.f, 'a').spent]).toEqual([2, 0, true])
+  expect(a.spent).toEqual(['fire-talent'])
+  expect(JSON.parse(a.fireFocus)).toEqual(focus)
+  expect(b.effects[0].casting).toBe(focus.casting)
+  await expect(weave(v, 'a', sustain('Ignite'), dice())).rejects.toThrow(/turn/)
+  apply(v, await weave(v, 'a', cast('fire-talent', {}, 'stop'), dice()))
+  expect(a.fireFocus).toBe('')
+  expect(b.effects).toEqual([])
+  await expect(weave(v, 'a', sustain('Ignite'), dice())).rejects.toThrow(/concentration/)
+})
+test('G3 · a GM can direct NPC fire without spending another spell slot', async () => {
+  const v = field(false),
+    n = v.r.npc.x
+  n.slots = ['fire-talent', 'hold', 'resistance', 'vitality']
+  const c = {
+    target: 'b',
+    note: 'Shape or extinguish',
+    spend: { duration: 1, exempt: 1 },
+    exemptions: { actors: ['b'] },
+  }
+  apply(v, await weave(v, 'x', { ...cast('fire-talent', c), index: 0 }, dice()))
+  expect(n.magicFocus).toBe('fire-talent')
+  const next = cast(
+    'fire-talent',
+    { target: 'b', targets: ['a'], note: 'Ignite', fireLevel: 0, exemptions: { actors: ['a'] } },
+    'sustain',
+  )
+  apply(v, await weave(v, 'x', next, dice([24])))
+  expect(n.usedSlots).toEqual([0])
+  expect(v.r.pc.b.damage).toBe(0)
+  expect(v.r.pc.a.damage).toBe(1)
+  expect(n.magicFocus).toBe('fire-talent')
+})
+test('G5 · area exemptions require paid points, exact identities and a named selection', async () => {
+  const v = field(false)
+  const run = (c: Partial<Choices>) =>
+    weave(v, 'a', cast('light-talent', { target: 'b', targets: ['x'], ...c }), dice([24]))
+  await expect(run({ exemptions: { actors: ['b'] } })).rejects.toThrow(/positive allocation/)
+  await expect(run({ spend: { exempt: 1 }, time: 1 })).rejects.toThrow(/Identify/)
+  await expect(
+    run({ spend: { exempt: 1 }, time: 1, exemptions: { actors: ['a'] } }),
+  ).rejects.toThrow(/current area/)
+  const result = await run({
+    spend: { exempt: 1 },
+    time: 1,
+    targets: ['a', 'x'],
+    exemptions: { actors: ['b', 'a'], objects: 'Banner' },
+  })
+  apply(v, result)
+  expect([v.r.pc.a.effects.length, v.r.pc.b.effects.length, v.r.npc.x.effects?.length]).toEqual([
+    0, 0, 1,
+  ])
+  expect(result.lines.join()).toContain('Banner')
+})
+test.each(['prepare', 'anchor'])(
+  'G5 · %s keeps exemptions through the change to combat IDs',
+  async (kind) => {
+    const v = field(false)
+    v.r.refs = { a: 'Actor.A', b: 'Actor.B', x: 'Actor.X' }
+    const base = { target: 'b', exemptions: { actors: ['Actor.B'] }, ingredient: true }
+    const ready =
+      kind === 'prepare'
+        ? cast('fire-talent', { ...base, note: 'Ignite', spend: { exempt: 1 } }, 'prepare')
+        : cast('fire-talent', {
+            ...base,
+            note: 'Ignite',
+            time: 1,
+            spend: { exempt: 1, anchor: 1 },
+            trigger: 'Gate',
+          })
+    apply(v, await weave(v, 'a', ready, dice([24])))
+    v.combat = true
+    const m = cast(
+      'fire-talent',
+      { target: 'b', exemptions: { actors: ['Actor.X'] } },
+      kind === 'prepare' ? 'release' : 'trigger',
+    )
+    apply(v, await weave(v, 'a', m, dice([84])))
+    expect([v.r.pc.b.damage, v.r.npc.x.damage]).toEqual([0, 1])
+  },
+)

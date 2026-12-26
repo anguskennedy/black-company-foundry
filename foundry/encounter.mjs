@@ -1,5 +1,5 @@
 import { snapshot, checkApproach, withApproach, checkRuling } from './approach.mjs'
-import { requireOpening } from './anchors'
+import { requireOpening, requireBoardAttack } from './anchors'
 import { ranks, settleRanks } from './ranks'
 import { tacticPlan, tacticResult } from './tactics'
 import { publicChoices } from './sorcery'
@@ -82,6 +82,7 @@ class EnemyData extends foundry.abstract.TypeDataModel {
       usedSlots: new ArrayField(new NumberField({ integer: true, min: 0, max: 7 }), {
         initial: [],
       }),
+      fireFocus: new StringField({ initial: '', nullable: false }),
       magicFocus: new StringField({ initial: '', nullable: false }),
       exhausted: new BooleanField({ initial: false }),
       sick: new BooleanField({ initial: false }),
@@ -194,6 +195,15 @@ export function inCombat(actor) {
   const { f, r } = read(c)
   return active(side(f, r, k)) && !turn(f, r).result
 }
+export function checkSheetAttack(actor, test) {
+  if (!test?.weapon || !inCombat(actor)) return
+  const { f, r } = read(game.combat)
+  requireBoardAttack(f, r)
+}
+export async function openEncounter(actor) {
+  if (!inCombat(actor)) throw Error('Combat changed. Reopen the sheet.')
+  return show(game.combat)
+}
 function roster(entries) {
   const r = { names: {}, pc: {}, npc: {}, refs: {} }
   const names = new Map()
@@ -303,6 +313,7 @@ function baseline(r) {
       effects: n.effects,
       usedSlots: n.usedSlots,
       magicFocus: n.magicFocus,
+      fireFocus: n.fireFocus,
       exhausted: n.exhausted,
       sick: n.sick,
       severed: n.severed,
@@ -1199,6 +1210,7 @@ async function command(combat, before, cmd, who) {
         effects: [],
         usedSlots: [],
         magicFocus: '',
+        fireFocus: '',
         exhausted: false,
         sick: false,
         veiled: false,

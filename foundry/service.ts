@@ -1,3 +1,4 @@
+import { policy } from '../src/rules/rulings'
 import { catalogue, wornId, weaponKey } from './equipment'
 export { weaponKey } from './equipment'
 import { floor, sick } from './arcana'
@@ -110,7 +111,9 @@ export const milestoneKinds = [
   'Spell',
   'Magic item',
 ] as const
+export const needsBackground = (s: Live) => !policy.eligibility.includes(s.enlistment.background)
 export type Milestone = {
+  exception?: boolean
   kind: (typeof milestoneKinds)[number]
   value: string
   replace: number
@@ -135,6 +138,11 @@ export function milestone(s: Live, m: Milestone): Record<string, unknown> {
       break
     }
     case 'Feat': {
+      if (v === 'Sorcerer' && needsBackground(s)) {
+        if (m.exception !== true)
+          throw Error('Sorcerer requires a Priest, Shaman or Sorcerer background.')
+        description += ' · GM background exception'
+      }
       const row = allFeats.find((f) => f.label === v)
       const keep = fs.filter((_, i) => i !== m.replace)
       if (

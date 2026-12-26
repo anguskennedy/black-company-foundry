@@ -1,8 +1,25 @@
 # The Black Company for Foundry
 
-Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 0.13.2
+Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 0.14.0
 
 The [0.13.0 rulebook audit](RULEBOOK-AUDIT-0130.md) lists the findings, current status and repeatable checks.
+
+## Changes in 0.14.0
+
+Restart Foundry after installing. Existing actors need no conversion. This completes the agreed scope of the [0.13.0 audit](RULEBOOK-AUDIT-0130.md).
+
+### Two table rulings
+
+- **Toughened** · pp. 9, 11, 23–24. When a Stunned hit gets through to a Wounded or Maimed soldier with Toughened, keep the current wound and lose one action. The hit clears Treated and breaks concentration. It adds no new wound and gives no Resilient choice because the soldier never becomes Stunned. A fully stopped hit leaves all of these alone.
+- **Critical field success** · pp. 3, 5, 13–14, 20. On an ordinary field objective, the GM chooses double achievement (two successes up to the goal), half the time (one success), or a greater narrative achievement (one success, with room for a public note). For example, a critical success while finding a ford could reveal that the far bank is unguarded. Close the prompt to leave the original roll in chat for **Review field result**. Hazards, combat and Dying keep their own outcomes.
+
+### Five changes at the table
+
+1. **Training** · pp. 6, 9, 23, 25, 36. Under **Milestones**, Sorcerer normally requires a Priest, Shaman or Sorcerer background. The GM still decides on Initiate. Illiterate soldiers and those with a current Maimed head injury can study with a tutor or experiment. Grimoire and Both require reading. The GM can explicitly record an exception for a particular award or study attempt.
+2. **Responding to a spell** · pp. 4, 7, 48. When eligible, the responding soldier’s owner can take one stress to roll once or keep the worse of two rolls. Choose before rolling. The GM sees the choice during review. Mandatory costs, stress limits and three or more net Snags still apply.
+3. **Direct Fire Talent** · pp. 38, 48. While concentrating, open **Spells** or **NPC sorcery**. Spend one action to shape flames and smoke, ignite, extinguish or reduce a major or all-consuming fire by one step. Describe the source and select the centre. The GM checks the area. Only Ignite calls for fresh damage responses. The original range, radius, severity limit and exemptions carry over. The caster pays no second casting cost. Use **Maintain** to spend the action without directing new harm. The GM judges natural spread. For fire already active before this upgrade, resolve further effects with the GM until a new casting records the capacities.
+4. **Weapon attacks** · pp. 14, 57. During an active encounter, choose **Attack on encounter board** from the sheet. Resolve permanent triggers at round opening before attacking. Required responses and GM corrections remain available. Outside combat, roll weapons on the sheet as usual.
+5. **Area exemptions** · pp. 38–39. Allies are included by default. Agree a total allocation with the GM under **Exemption points**, then tick the people or siege position to spare. There is no automatic price per person. List other objects for the GM to handle. Check **Affected** and **Exempt** before confirming. Preparations and anchors keep the original selection on release or activation. Combat **Undo** restores the previous state.
 
 ## Changes in 0.13.2
 
@@ -297,7 +314,7 @@ Use **Cast from Spells** on the board or the **Spells** tab on the actor. The co
 - **Review and undo.** A player’s combat cast or spell changing another actor goes to **Review spell** in chat. The GM checks the proposed results. Foundry recalculates the action from the recorded dice, current roster and range. Combat **Undo** restores targets, focus, preparation, supplies and actions. For a private cast outside combat choose **Manual targets / private roll**. Shared effects require public chat. **Secret answer** on an active Necromancy ritual shows the Power roll and verdict only in the acting GM’s private window. The GM gives the foretelling at the table. Silence leaves the count unchanged. The last answer ends the ritual automatically.
 - **Active magic.** The board lists effects. Open the affected actor’s Spells tab or NPC sheet to inspect them. Fixed effects count down when the round advances. Outside combat advance elapsed time on the affected actor, or use Care to advance full days. Use **Your fixed spells** on the caster’s sheet to end a spell early or convert an eligible casting to concentration, including spells held on another sheet. Use **Maintain** to spend the action on the spell, including Pain. Injury, unconsciousness, ordinary combat actions and replacement casting break concentration. The GM ends Charm or Compulsion when danger threatens.
 - **Damage and recovery.** Protection works through piercing and loses strength when a hit gets through. Choose the weapon or ammunition for Keenness. A carried weapon crumbles on expiry. Hold denies actions and defence. Affliction adds sickness and prevents speech without removing unrelated sickness when it ends. Enervation applies exhaustion to the whole area. Healing allows a qualifying one-day rest in Care. Vitality improves recovery and Dying tests. Dampening matches the energy. Resistance checks the incoming augmentations except against a matching taglock. Dispel targets the spell itself. Thaumaturgy checks the caster, known spell, target and fixed duration.
-- **Study.** On Spells choose an eligible root or branch, then tutor, grimoire, both or experimentation. After the displayed time, test the lower of Lore and Power and take one stress. Failure requires another period of study. Dampening requires the matching Blast energy.
+- **Study.** On Spells choose an eligible root or branch, then a [study method available to the soldier](#five-changes-at-the-table). After the displayed time, test the lower of Lore and Power and take one stress. Failure requires another period of study. Dampening requires the matching Blast energy.
 - **NPCs.** On the token sheet, open **NPC sorcery**, assign spells and save the list. Use **Plan**, spend the allowance and cast. Two ready slots have three points each. Two strenuous slots have six points each and require ten minutes. Magnitude increases ready slots and budgets. **Forfeit** spends a slot to meet a stress cost. Stress rituals require another unused slot. **New day** refreshes use outside combat.
 
 ### Expert sorcery and GM rulings
@@ -305,7 +322,7 @@ Use **Cast from Spells** on the board or the **Spells** tab on the actor. The co
 - **Anchors and blends.** See [Persistent sorcery](#persistent-sorcery) for the work schedule, sharing Power, trigger conditions and paired casts. Select the spell on the maker’s sheet to trigger a temporary anchor or let a soldier use an item.
 - **Power and spirits.** Use **Power, guilt & spirits** to set power aside, test guilt, resolve astral resistance, track feeding and recover drained skills. The GM can set possession, confirm abjuration and sever power after the true name is spoken. Never enter the private name. On attacks against a caster, mark an inscribed true name only if the weapon actually bears it.
 - **Magnitude and fields.** The GM sets the field and Magnitude on each relevant sheet. Magnitude changes augmentation budgets, immunity, study, assistance, resilience, Power advancement, ritual speed and battle contributions. Dead fields end active magic. Enhancing fields grant a point. Impeding and unstable fields cost one. Spend the two extra points when the kept unstable-field control die is odd.
-- **Timing and interpretation.** The planner uses the individual spell text and pp. 39–40 for capacities where sample builds or p. 42 differ. For mixed timers a round is five seconds, a month thirty days and a year 365 days. The table confirms study, scrounging, prolonged casting and rest. Narrative effects, spiritual bargains, moving areas after casting, exempting particular targets, secondary changes from partial Resistance and unusual Thaumaturgy alterations need GM judgement. Use **GM effects** for agreed special costs.
+- **Timing and interpretation.** The planner uses the individual spell text and pp. 39–40 for capacities where sample builds or p. 42 differ. For mixed timers a round is five seconds, a month thirty days and a year 365 days. The table confirms study, scrounging, prolonged casting and rest. Narrative effects, spiritual bargains, moving areas after casting, setting the cost of area exemptions, secondary changes from partial Resistance and unusual Thaumaturgy alterations need GM judgement. Use **GM effects** for agreed special costs.
 
 ## Campaign play in 0.5.0
 
@@ -440,7 +457,7 @@ Flint starts with Power 60%, ten spells, one ingredient for each spell and mail 
 
 ## Play Stitch
 
-1. Select **Sword** and **Roll d100**. Stitch uses Melee 70%. Read the result and follow-up in Chat Messages. An ordinary hit is Maimed before armour. A critical hit uses Slain directly. A missed melee attack can consume an enemy's remaining action for an automatic counterattack. **Dodge** is for a separate attack.
+1. Outside combat, select **Sword** and **Roll d100**. In combat use **Attack on encounter board**. Stitch uses Melee 70%. Read the result and follow-up in Chat Messages. An ordinary hit is Maimed before armour. A critical hit uses Slain directly. A missed melee attack can consume an enemy's remaining action for an automatic counterattack. **Dodge** is for a separate attack.
 2. **Edge** keeps the better outcome and risks one stress. **3+ Edges** keeps the better result for free. **Snag** keeps the worse outcome. **Take stress** buys off a Snag when permitted. The [roll controls](#medicines-and-roll-choices) show legal choices after cancellation. Equal outcome grades keep the first die.
 3. Public tests, after any required GM review, record stress costs, eligible advancement marks and dying results. For private, self and blind tests, the recipient handles changes manually so updates to a shared sheet do not disclose a roll. The GM judges danger on criticals and tracks Momentum and enemy actions.
 4. Under **Wounds**, enter a hit before armour, including agreed modifiers. Choose **Piercing** for reduced protection or **Ignore armour** to bypass it. Review the result, then **Apply hit**. With mail worn, Maimed becomes Wounded. A second equal hit escalates to Maimed. The sheet updates Infection, Treated and stress where applicable. Choose locations and resolve trauma or lasting flaws with the GM.
@@ -464,13 +481,15 @@ node foundry/playtests/rule-checks-0120.mjs
 node foundry/playtests/rule-checks-0130.mjs
 ```
 
-The last command reports 65 matches out of 65, including all examples for B1–B11. The two rulings and five workflow items remain open for 0.14.0.
+The four comparison scripts report 220 matches in 0.14.0. The last reports 74 of 74, including the original 65 comparisons and nine checks for the agreed rulings and workflows.
 
 The Foundry test command rebuilds, runs the play tests and uses the installed core's common data classes to check the manifest, both soldiers and enemies. Adapter tests simulate private, blind and public rolls, ownership, player approval, concurrent edits, defeated markers, undo and replay with stubbed client and transport. It assumes the standard Mac app location. Set `FOUNDRY_APP` to the directory containing `common/server.mjs` and `package.json` to override it. No licence file or world database is read by these tests.
 
 The build produces [black-company.zip](../output/foundry/black-company.zip) and its unpacked sibling folder. For a new installation, place the entire `black-company` folder under Foundry's `Data/systems/` and restart Foundry. On this Mac the system manifest is at `~/Library/Application Support/FoundryVTT/Data/systems/black-company/system.json`. Rebuilding the archive leaves the installed copy alone.
 
 ## Live rehearsal
+
+For 0.14.0, a GM and two players used test copies of Flint and Stitch in a temporary Foundry 14.371 world. A prepared Fire Talent spared Flint on release. The sheet refused a weapon roll while a permanent anchor awaited review and directed the attack to the board afterwards. From his sheet Flint chose Ignite. Stitch’s player chose one stress before rolling Agility, and the GM applied the result. Undo restored treatment, stress and the original spell. After all three clients reloaded, Flint chose Extinguish with the same exemption and no further damage. The GM also used controlled critical rolls to record a narrative benefit and double progress on an ordinary field objective.
 
 For 0.13.2, a GM and two players used test copies of Flint and Stitch with the required spells in a temporary Foundry 14.371 world. Stitch’s player dispelled an Illusion. GM approval cleared both recipients, including one hidden from Stitch, without naming the hidden recipient in the public result. Thaumaturgy rejected a one-option increase to Keenness and accepted two on release. A single Flash caused blindness, daze and full resistance on three targets. Silence and two private answers produced no chat messages. The count, final stress relief and end of focus survived reloads. A third answer was refused. The separate combat integration check verified Undo across two recipients.
 

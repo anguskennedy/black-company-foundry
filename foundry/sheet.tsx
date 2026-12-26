@@ -65,6 +65,7 @@ type Props = {
     hit?: { severity: number; piercing: boolean; die?: number; bypass?: boolean },
   ) => Promise<void>
   combat?: boolean
+  openEncounter?: () => Promise<void>
   openSpells?: boolean
   arcane?: ArcaneView
   campaign?: Campaign
@@ -172,6 +173,7 @@ export function CompanySheet({
   arcane,
   openSpells,
   combat = false,
+  openEncounter,
 }: Props) {
   const r = { ...s.enlistment, feats: featsOf(s), flaws: flawsOf(s), spells: spellsOf(s) }
   const [page, setPage] = useState(openSpells ? 'Spells' : 'In play')
@@ -909,34 +911,47 @@ export function CompanySheet({
                   .join(' · ')}
               </small>
             </div>
-            <div className="bc-modes">
-              {legal.map((m) => (
+            {combat && chosen.weapon ? (
+              <button
+                className="bc-primary"
+                type="button"
+                disabled={disabled || !openEncounter}
+                onClick={() => openEncounter && perform(openEncounter)}
+              >
+                Attack on encounter board
+              </button>
+            ) : (
+              <>
+                <div className="bc-modes">
+                  {legal.map((m) => (
+                    <button
+                      type="button"
+                      key={m}
+                      aria-pressed={m === mode}
+                      onClick={() => setManual(m)}
+                    >
+                      {modes[m]}
+                    </button>
+                  ))}
+                </div>
                 <button
+                  className="bc-primary"
                   type="button"
-                  key={m}
-                  aria-pressed={m === mode}
-                  onClick={() => setManual(m)}
+                  disabled={testLocked}
+                  onClick={() =>
+                    perform(async () => {
+                      await roll(chosen.id, mode, selection)
+                      setRuling(undefined)
+                      confirmReach(0)
+                      setManual(null)
+                    })
+                  }
                 >
-                  {modes[m]}
+                  <Dices />
+                  Roll {diceCount(mode) === 2 ? '2d100' : 'd100'}
                 </button>
-              ))}
-            </div>
-            <button
-              className="bc-primary"
-              type="button"
-              disabled={testLocked}
-              onClick={() =>
-                perform(async () => {
-                  await roll(chosen.id, mode, selection)
-                  setRuling(undefined)
-                  confirmReach(0)
-                  setManual(null)
-                })
-              }
-            >
-              <Dices />
-              Roll {diceCount(mode) === 2 ? '2d100' : 'd100'}
-            </button>
+              </>
+            )}
           </div>
           <div className="bc-line bc-advice">
             {fixed && (

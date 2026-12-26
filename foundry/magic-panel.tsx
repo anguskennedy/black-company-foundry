@@ -1,3 +1,4 @@
+import { sustainedFire, fireActions, fires } from './fire'
 import { alterationFields, alterSpell } from './alterations'
 import type { Effect } from './arcana'
 import { SourceArea } from './source-area'
@@ -8,6 +9,7 @@ import { actions } from './play'
 import { carriedAmmo, spellsOf } from './service'
 import { profileFor, out } from './enemies'
 import {
+  exemptions,
   spellArea,
   canMaintain,
   fixedCastings,
@@ -18,11 +20,12 @@ import {
   npcPlan,
   npcBudget,
   gifted,
+  readingBlock,
   learning,
   type Cast,
   type ArcaneView,
 } from './weave'
-import { basic, remainingQuestions, type Choices, type Spell } from './sorcery'
+import { augmentationLimit, basic, remainingQuestions, type Choices, type Spell } from './sorcery'
 import { effectsOf, mysticFields, magnitudeSense, heldFast } from './arcana'
 
 const options: Record<string, string[]> = {
@@ -55,6 +58,8 @@ type Control = { v: ArcaneView; send: (m: Cast) => void; disabled: boolean }
 type TargetProps = {
   v: ArcaneView
   anchored?: boolean
+  saved?: Pick<Choices, 'spend' | 'exemptions'>
+  ongoing?: boolean
   p: { reach: string; target: string; base: string; sp: Spell; effects?: Record<string, string> }
   c: Choices
   change: (x: Partial<Choices>) => void
@@ -192,13 +197,42 @@ function Alterations({
     </>
   )
 }
-export function Targeting({ v, p, c, change, disabled, anchored = false }: TargetProps) {
+export function Exclusions({
+  r,
+  saved,
+}: {
+  r: ArcaneView['r']
+  saved: Pick<Choices, 'spend' | 'exemptions'>
+}) {
+  if (!saved.spend.exempt) return null
+  const names =
+    saved.exemptions?.actors
+      ?.map((ref) => Object.keys(r.names).find((id) => (r.refs?.[id] ?? id) === ref))
+      .map((id) => (id ? r.names[id] : 'Outside roster')) ?? []
+  return (
+    <small>
+      Exempt ·{' '}
+      {[...names, saved.exemptions?.site, saved.exemptions?.objects].filter(Boolean).join(', ')} ·{' '}
+      {saved.spend.exempt} points
+    </small>
+  )
+}
+export function Targeting({
+  v,
+  p,
+  c,
+  change,
+  disabled,
+  anchored = false,
+  saved,
+  ongoing,
+}: TargetProps) {
   const { r, self } = v,
     fixed = ['Self', 'None'].includes(p.reach),
     target = fixed ? self : c.target || self,
     site = v.combat && p.base === 'Blast' && !v.f.site?.destroyed ? v.f.site : null,
     structure = !!c.structure
-  let area,
+  let area: ReturnType<typeof spellArea> | undefined,
     warning = ''
   if (anchored && !fixed && !c.target && !structure) warning = 'Choose the target or centre.'
   else if (anchored && !fixed && c.distance === undefined)
@@ -212,6 +246,27 @@ export function Targeting({ v, p, c, change, disabled, anchored = false }: Targe
   const ids = Object.keys(r.names).filter((k) => onField(v, k)),
     pc = r.pc[target],
     npc = r.npc[target]
+  const exempt = saved ?? c
+  const selected = exempt.exemptions?.actors ?? []
+  const ref = (id: string) => r.refs?.[id] ?? id
+  const radius = p.target.includes('radius')
+  let affected = area?.ids ?? [],
+    siteHit = structure
+  let issue = ''
+  try {
+    const result = exemptions(
+      r,
+      affected,
+      p.target,
+      { ...c, spend: exempt.spend, exemptions: exempt.exemptions },
+      !!saved,
+      !!c.spend.anchor,
+    )
+    affected = affected.filter((id) => !result.skip.has(id))
+    siteHit = structure && !result.site
+  } catch (error) {
+    issue = (error as Error).message
+  }
   const counter = effectsOf(pc ?? npc).find((e) => (e.casting ?? e.id) === c.counterId)
   const list = options[p.base]
   const multi = (key: 'targets' | 'assistants' | 'masks', keys: string[]) =>
@@ -337,7 +392,7 @@ export function Targeting({ v, p, c, change, disabled, anchored = false }: Targe
             />
           </label>
         )}
-        {list && !anchored && (
+        {list && !anchored && !ongoing && (
           <label>
             Intent
             <select value={c.note || list[0]} onChange={(e) => change({ note: e.target.value })}>
@@ -387,7 +442,9 @@ export function Targeting({ v, p, c, change, disabled, anchored = false }: Targe
             ? (structure || anchored ? 'Entered' : 'Measured') + ' · ' + area?.d + ' yd · '
             : ''}
           Affected ·{' '}
-          {[c.structure, ...(area?.ids ?? []).map((k) => r.names[k])].filter(Boolean).join(', ')}
+          {[siteHit && c.structure, ...affected.map((k) => r.names[k])]
+            .filter(Boolean)
+            .join(', ') || 'None'}
         </small>
       )}
       {(!v.combat || structure) && p.target.includes('radius') && (
@@ -399,16 +456,102 @@ export function Targeting({ v, p, c, change, disabled, anchored = false }: Targe
           )}
         </div>
       )}
+      {!saved && (radius || !!c.spend.exempt) && (
+        <section className="bc-held">
+          <label>
+            Exemption points · GM approval
+            <select
+              disabled={disabled}
+              value={c.spend.exempt ?? 0}
+              onChange={(e) => {
+                const n = Number(e.target.value)
+                change({
+                  spend: { ...c.spend, exempt: n },
+                  exemptions: n ? c.exemptions : undefined,
+                })
+              }}
+            >
+              {Array.from({ length: augmentationLimit + 1 }, (_, i) => (
+                <option key={i} value={i}>
+                  {i || 'None'}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!!c.spend.exempt && (
+            <>
+              <small>Agree the total cost with the GM. Check only those to leave out.</small>
+              <div className="bc-line">
+                {ids
+                  .filter((id) => area?.ids.includes(id) || selected.includes(ref(id)))
+                  .map((id) => {
+                    const checked = selected.includes(ref(id))
+                    return (
+                      <label className="bc-check" key={id}>
+                        <input
+                          type="checkbox"
+                          disabled={disabled}
+                          checked={checked}
+                          onChange={() =>
+                            change({
+                              exemptions: {
+                                ...c.exemptions,
+                                actors: checked
+                                  ? selected.filter((x) => x !== ref(id))
+                                  : [...selected, ref(id)],
+                              },
+                            })
+                          }
+                        />
+                        {r.names[id]}
+                      </label>
+                    )
+                  })}
+                {(structure || c.exemptions?.site) && (
+                  <label className="bc-check">
+                    <input
+                      type="checkbox"
+                      checked={!!c.exemptions?.site}
+                      onChange={(e) =>
+                        change({
+                          exemptions: {
+                            ...c.exemptions,
+                            site: e.target.checked ? c.structure : undefined,
+                          },
+                        })
+                      }
+                    />
+                    {c.exemptions?.site || c.structure}
+                  </label>
+                )}
+              </div>
+              <label>
+                Other exempt objects · GM resolves
+                <input
+                  maxLength={160}
+                  value={c.exemptions?.objects ?? ''}
+                  onChange={(e) =>
+                    change({ exemptions: { ...c.exemptions, objects: e.target.value } })
+                  }
+                />
+              </label>
+              <Exclusions r={r} saved={c} />
+            </>
+          )}
+        </section>
+      )}
+      {saved && <Exclusions r={r} saved={saved} />}
+      {issue && <small role="alert">{issue}</small>}
       {p.base === 'Fire Talent' &&
         (c.note === 'Ignite' ||
           anchored ||
           r.pc[self]?.prepared.some((x) => x.id === p.sp.id) ||
           r.pc[self]?.anchors.some((x) => x.id === p.sp.id && x.choices.note === 'Ignite')) &&
-        area?.ids.map((id) => (
+        affected.map((id) => (
           <FireLuck key={id} id={id} v={v} c={c} change={change} disabled={disabled} />
         ))}
       {p.base === 'Affliction' && (
-        <div className="bc-line">Protected by mask {multi('masks', area?.ids ?? [])}</div>
+        <div className="bc-line">Protected by mask {multi('masks', affected)}</div>
       )}
       {['Dispel', 'Thaumaturgy'].includes(p.base) && (
         <div className="bc-line">
@@ -570,7 +713,7 @@ export function Targeting({ v, p, c, change, disabled, anchored = false }: Targe
           onChange={(e) => change({ note: e.target.value })}
         />
       )}
-      {!anchored && help.length > 0 && r.pc[self] && (
+      {!saved && !anchored && help.length > 0 && r.pc[self] && (
         <details>
           <summary>Assistants · +{c.helpers + (c.assistanceBonus ?? 0)}</summary>
           <div className="bc-line">{multi('assistants', help)}</div>
@@ -656,6 +799,84 @@ function FixedSpell({
     </section>
   )
 }
+function DirectFire({ v, send, disabled, raw }: Control & { raw: string }) {
+  const [c, set] = useState<Choices>({ ...basic, note: fireActions[0] })
+  if (!raw)
+    return (
+      <small>
+        Older Fire Talent · confirm its capacities and resolve fire effects with the GM.
+      </small>
+    )
+  let p: ReturnType<typeof sustainedFire>
+  try {
+    p = sustainedFire(raw)
+  } catch {
+    return <small role="alert">Check the stored Fire Talent capacities with the GM.</small>
+  }
+  const max = p.focus.spend.fire ?? 0
+  const reduce = c.note === fireActions[3]
+  const levels = reduce ? [1, 2] : Array.from({ length: max + 1 }, (_, i) => i)
+  return (
+    <section className="bc-held">
+      <b>Direct Fire Talent · 1 action</b>
+      <small>
+        {p.reach} · {p.target} · up to {fires[max]} fire. Only Ignite causes a new damage response.
+      </small>
+      <div className="bc-line">
+        <label>
+          Fire action
+          <select
+            value={c.note}
+            onChange={(e) => set({ ...c, note: e.target.value, fireLevel: undefined })}
+          >
+            {choices(fireActions)}
+          </select>
+        </label>
+        {c.note !== fireActions[0] && (
+          <label>
+            Severity
+            <select
+              value={c.fireLevel ?? (reduce ? 1 : max)}
+              onChange={(e) => set({ ...c, fireLevel: Number(e.target.value) })}
+            >
+              {levels.map((i) => (
+                <option key={i} value={i}>
+                  {fires[i]}
+                  {reduce ? ' → ' + fires[i - 1] : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label>
+          Fire or source
+          <input
+            value={c.fireSource ?? ''}
+            maxLength={120}
+            placeholder="Describe for the GM"
+            onChange={(e) => set({ ...c, fireSource: e.target.value })}
+          />
+        </label>
+      </div>
+      <Targeting
+        ongoing
+        saved={p.focus}
+        v={v}
+        p={p}
+        c={c}
+        disabled={disabled}
+        change={(x) => set({ ...c, ...x })}
+      />
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => send({ action: 'sustain', id: 'fire-talent', choices: c })}
+      >
+        Direct fire · GM review
+      </button>
+    </section>
+  )
+}
 export function Arcana({ v, send, disabled }: Control) {
   const { r, self, gm, combat } = v,
     s = r.pc[self],
@@ -669,6 +890,10 @@ export function Arcana({ v, send, disabled }: Control) {
     [target, choose] = useState(self),
     [study, select] = useState('both')
   const [confirm, confirmSet] = useState(false)
+  const [exception, allowReading] = useState(false)
+  const reading = s && readingBlock(s)
+  const usesBook = method === 'Both' || method === 'Grimoire'
+  const blockedStudy = !!reading && usesBook && !(gm && exception)
   const learned = s ? spellsOf(s) : [],
     available = spells.filter((x) => !spellIssue(x, learned))
   const id = available.find((x) => x.id === pick)?.id || available[0]?.id
@@ -707,6 +932,15 @@ export function Arcana({ v, send, disabled }: Control) {
         <button type="button" onClick={() => act('stop')}>
           End {r.npc[self].magicFocus}
         </button>
+      )}
+      {(s?.focus.id ?? r.npc[self]?.magicFocus) === 'fire-talent' && canMaintain(a) && (
+        <DirectFire
+          key={a.fireFocus}
+          raw={a.fireFocus ?? ''}
+          v={v}
+          send={send}
+          disabled={disabled}
+        />
       )}
       {s?.battleEdge && <b>Company victory · Edge on next test</b>}
       {s && fixedCastings(r, self).length > 0 && (
@@ -817,21 +1051,53 @@ export function Arcana({ v, send, disabled }: Control) {
             <label>
               Source
               <select value={method} onChange={(e) => methodSet(e.target.value)}>
-                {choices(['Tutor', 'Grimoire', 'Both', 'Experiment'])}
+                {['Tutor', 'Grimoire', 'Both', 'Experiment'].map((source) => (
+                  <option
+                    key={source}
+                    value={source}
+                    disabled={
+                      !!reading && ['Both', 'Grimoire'].includes(source) && !(gm && exception)
+                    }
+                  >
+                    {source}
+                  </option>
+                ))}
               </select>
             </label>
           </div>
-          <small>
-            Lower of Lore and Power · {learning(s, id, method).skill} · 1 stress. Both sources give
-            an Edge against Snags.
-          </small>
-          <button
-            type="button"
-            disabled={combat || s.stress >= 2}
-            onClick={() => act('study', { id, value: method })}
-          >
-            After {learning(s, id, method).duration} · test to learn
-          </button>
+          {reading && <small>{reading} Tutor and experimentation remain available.</small>}
+          {reading && gm && (
+            <label className="bc-check">
+              <input
+                type="checkbox"
+                checked={exception}
+                onChange={(e) => allowReading(e.target.checked)}
+              />
+              GM exception · allow grimoire for this attempt
+            </label>
+          )}
+          {!blockedStudy && (
+            <>
+              <small>
+                Lower of Lore and Power · {learning(s, id, method, gm && exception).skill} · 1
+                stress. Both sources give an Edge against Snags.
+              </small>
+              <button
+                type="button"
+                disabled={combat || s.stress >= 2}
+                onClick={() => {
+                  act('study', {
+                    id,
+                    value: method,
+                    studyException: !!reading && gm && exception && usesBook,
+                  })
+                  allowReading(false)
+                }}
+              >
+                After {learning(s, id, method, gm && exception).duration} · test to learn
+              </button>
+            </>
+          )}
         </details>
       )}
       {gm && s && gifted(s) && v.combat && (
@@ -1079,21 +1345,25 @@ export function NPCMagic({
                   change={(x) => set({ ...c, ...x })}
                   disabled={disabled}
                 />
-                {Object.entries(p.fields).map(([key, x]) => (
-                  <label key={key}>
-                    {x.label}
-                    <select
-                      value={c.spend[key] ?? 0}
-                      onChange={(e) => set({ ...c, spend: { ...c.spend, [key]: +e.target.value } })}
-                    >
-                      {x.options.map((opt, i) => (
-                        <option value={i} key={i}>
-                          {opt.value} · {opt.cost}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ))}
+                {Object.entries(p.fields)
+                  .filter(([k]) => k !== 'exempt')
+                  .map(([key, x]) => (
+                    <label key={key}>
+                      {x.label}
+                      <select
+                        value={c.spend[key] ?? 0}
+                        onChange={(e) =>
+                          set({ ...c, spend: { ...c.spend, [key]: +e.target.value } })
+                        }
+                      >
+                        {x.options.map((opt, i) => (
+                          <option value={i} key={i}>
+                            {opt.value} · {opt.cost}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
                 {focusRituals.includes(p.base) && (
                   <label>
                     Forfeit for stress

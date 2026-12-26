@@ -75,6 +75,16 @@ async function answerStep(step, actor) {
     const roll = await new foundry.dice.Roll(step.formula).evaluate({ allowInteractive: true })
     return { roll }
   }
+  if (kind === 'pay')
+    return {
+      answer: !!(await dialog().confirm({
+        window: { title: actor.name + ' · Snag' },
+        content: '<p>' + foundry.utils.escapeHTML(label) + '</p>',
+        yes: { label: 'Take 1 stress' },
+        no: { label: 'Roll twice · keep worse' },
+        rejectClose: true,
+      })),
+    }
   if (kind === 'bonus') return { answer: await chooseExtra(snapshot(actor), step.req, step.kept) }
   if (kind === 'errancy') return { answer: await chooseErrancy(actor.name, step.edges) }
   if (kind === 'taint') {
@@ -112,6 +122,7 @@ async function answerStep(step, actor) {
 // prompt locally. A later pass stops at the first missing response, before writes.
 async function evaluate(field, author, series, initial = false) {
   const { m, rows } = series
+  let areaReview = ''
   const rolls = [],
     wait = {}
   let index = 0
@@ -158,8 +169,28 @@ async function evaluate(field, author, series, initial = false) {
     const result = await weave(
       {
         ...field,
+        confirmArea: async (text) => {
+          areaReview = text
+          if (
+            initial &&
+            author.isGM &&
+            !(await dialog().confirm({
+              window: { title: 'Confirm spell area · GM' },
+              content: '<p>' + foundry.utils.escapeHTML(text) + '</p>',
+              yes: { label: 'Confirm area' },
+              rejectClose: false,
+            }))
+          )
+            throw Error('Spell area not confirmed. Nothing applied.')
+        },
         chooseErrancy: (_name, edges, pc) =>
           take(pc, { kind: 'errancy', edges, label: 'Blast errancy · Luck' }),
+        responsePay: (pc, skill) =>
+          take(pc, {
+            kind: 'pay',
+            label:
+              skill + ' · Take 1 stress to roll once, or roll twice and keep the worse result?',
+          }),
         responseRisk: (pc, label) =>
           take(pc, {
             kind: 'risk',
@@ -191,10 +222,10 @@ async function evaluate(field, author, series, initial = false) {
         take(self, { kind: 'bonus', label: 'Unstable field · spend two points', req, kept }),
     )
     if (index !== rows.length) throw Error('Unexpected additional spell responses.')
-    return { result, rolls }
+    return { result, rolls, areaReview }
   } catch (e) {
     if (e !== wait) throw e
-    return { step: wait.step, rolls }
+    return { step: wait.step, rolls, areaReview }
   }
 }
 
@@ -317,11 +348,12 @@ export function spellFlow({ fieldFor, save, verify, card, button }) {
       m,
       rows: [],
     }
-    const { result, step, rolls } = await evaluate(field, game.user, series, true)
+    const { result, step, rolls, areaReview } = await evaluate(field, game.user, series, true)
     verify(field, a, game.user)
     const ask =
       !game.user.isGM &&
       (step ||
+        areaReview ||
         result.approach ||
         field.combat ||
         sharedCounter(m) ||
@@ -447,7 +479,7 @@ export function spellFlow({ fieldFor, save, verify, card, button }) {
       }
       if (i !== message.rolls.length) throw Error('Unexpected spell rolls.')
     }
-    const { result, step } = await evaluate(field, author, series)
+    const { result, step, areaReview } = await evaluate(field, author, series)
     const content = result
       ? card(result)
       : view('Request next response', field.r.names[step.pc], [step.label])
@@ -465,7 +497,9 @@ export function spellFlow({ fieldFor, save, verify, card, button }) {
     if (
       !(await dialog().confirm({
         window: { title: result ? 'Apply spell and costs?' : 'Request spell response?' },
-        content: applied !== result ? card(applied) : content,
+        content:
+          (areaReview ? view('Confirm spell area', areaReview) : '') +
+          (applied !== result ? card(applied) : content),
         yes: { label: result ? 'Apply spell' : 'Request response' },
       }))
     )

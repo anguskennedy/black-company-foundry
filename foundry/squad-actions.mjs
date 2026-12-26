@@ -207,14 +207,16 @@ async function roll(before, m) {
     content: previewCard(result),
     speaker: foundry.documents.ChatMessage.getSpeaker({ actor: game.actors.get(m.pc) }),
   }
-  if (!game.user.isGM) {
+  if (!game.user.isGM || result.pending) {
     message.flags = {
       [id]: { fieldOrder: { m, revision: b.revision, times: stamp(m), summary: message.content } },
     }
     message.content = card('Awaiting GM · field test', result.summary, result.lines)
   }
-  if (!(await postRoll(roll, message, 'public')))
-    throw Error('Field roll missing. Nothing applied.')
+  const posted = await postRoll(roll, message, 'public')
+  if (!posted) throw Error('Field roll missing. Nothing applied.')
+  // The card keeps the original dice if the GM closes the choice.
+  if (game.user.isGM && result.pending) return review(posted)
   if (game.user.isGM)
     await apply(before, result.book, covered ? {} : { [m.pc]: result.patch }, m.participants)
   else ui.notifications.info('Field roll sent for GM review.')
@@ -233,7 +235,7 @@ async function review(message) {
   )
     throw Error('This field roll has expired.')
   const { m, times } = request
-  if (m.adjust) checkRuling(m.adjust, false)
+  if (m.adjust) checkRuling(m.adjust, !!message.author.isGM)
   const { mode, covered } = planAttempt(b, party, m)
   if (
     !game.actors.get(m.pc)?.testUserPermission(message.author, 'OWNER') ||
@@ -245,16 +247,31 @@ async function review(message) {
     message.rolls.some((r) => r.formula !== diceCount(mode) + 'd100')
   )
     throw Error('The soldiers or the roll changed.')
-  const result = attempt(
-    b,
-    party,
-    m,
-    values(message.rolls.at(-1)),
-    message.rolls.length === 2 ? values(message.rolls[0]) : undefined,
-  )
+  const dice = values(message.rolls.at(-1)),
+    first = message.rolls.length === 2 ? values(message.rolls[0]) : undefined
+  let result = attempt(b, party, m, dice, first)
+  const preview = previewCard(result)
+  if (request.summary !== preview) throw Error('The proposed field result changed.')
+  if (result.pending) {
+    const benefit = await foundry.applications.api.DialogV2.prompt({
+      window: { title: 'Critical field success · GM' },
+      content:
+        preview +
+        '<label>Benefit<select name="benefit" required><option value="">Choose…</option><option value="double">Double achievement · up to 2 successes</option><option value="quick">Half the time · 1 success</option><option value="story">Greater narrative achievement · 1 success</option></select></label><label>Narrative result (public)<input name="story" maxlength="160"></label>',
+      ok: {
+        label: 'Apply result',
+        callback: (_event, button) => ({
+          kind: button.form.elements.benefit.value,
+          detail: button.form.elements.story.value,
+        }),
+      },
+      rejectClose: false,
+    })
+    if (!benefit) return
+    result = attempt(b, party, m, dice, first, benefit)
+  } else if (!(await confirm('Apply this field result?', preview))) return
   const content = previewCard(result)
-  if (request.summary !== content) throw Error('The proposed field result changed.')
-  if (!(await confirm('Apply this field result?', content))) return
+  check(before, m.participants)
   if (!game.actors.get(m.pc)?.testUserPermission(message.author, 'OWNER'))
     throw Error('Check ownership.')
   await apply(before, result.book, covered ? {} : { [m.pc]: result.patch }, m.participants)
