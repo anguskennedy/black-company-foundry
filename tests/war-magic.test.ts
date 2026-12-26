@@ -5,6 +5,8 @@ import { shared } from '../src/files'
 import { example } from './fixtures'
 import { spells } from '../src/rules/spells'
 import { newSoldier, actions, incoming, sheetPlan, snags } from '../foundry/play'
+import { anchorWork, pendingAnchors, elapsedWorkDays } from '../foundry/anchors'
+import { AnchorRound } from '../foundry/anchor-panel'
 import { arcanaDefaults, tick } from '../foundry/arcana'
 import {
   start,
@@ -1484,4 +1486,315 @@ test('the board warns before a compulsory melee counter can exceed the normal al
   expect(p.reasons.join(' ')).toContain('automatic melee counter')
   v.f.war = null
   expect(preview(v.f, v.r, attack).reasons.join(' ')).not.toContain('automatic melee counter')
+})
+
+const anchorField = async (index = 3) => {
+  const v = field(false)
+  apply(
+    v,
+    await weave(
+      v,
+      'a',
+      cast('blast-fire', {
+        target: 'x',
+        time: index,
+        trigger: 'Door opens',
+        spend: { anchor: index },
+      }),
+      dice([24]),
+    ),
+  )
+  return v
+}
+const working = (days: number, helpers: string[] = [], elapse = false): Cast => ({
+  ...cast('blast-fire', {}, 'work'),
+  index: 0,
+  work: { days, helpers, elapse },
+})
+test('work requires elapsed days and a knowledgeable assistant. One finished period buys one point', async () => {
+  const v = await anchorField(),
+    s = v.r.pc.a
+  const improve = cast('blast-fire', { spend: { anchor: 3, damage: 1 } }, 'improve')
+  await expect(weave(v, 'a', improve, dice())).rejects.toThrow('work')
+  await expect(weave(v, 'a', working(5, ['b'], true), dice())).rejects.toThrow('assistants')
+  v.r.pc.b = structuredClone(s)
+  await expect(weave(v, 'a', working(1, ['b', 'b'], true), dice())).rejects.toThrow('assistants')
+  await expect(weave(v, 'a', working(1, ['a'], true), dice())).rejects.toThrow('assistants')
+  await expect(weave(v, 'a', working(1), dice())).rejects.toThrow('elapsed')
+  Object.assign(s, tick(s, 2 * 86400))
+  expect(elapsedWorkDays(s, s.anchors[0])).toBe(2)
+  apply(v, await weave(v, 'a', working(2, ['b']), dice()))
+  expect(s.anchors[0].days).toBe(28)
+  expect(anchorWork(s.anchors[0])).toMatchObject({ done: 4, required: 10, ready: false })
+  expect(elapsedWorkDays(s, s.anchors[0])).toBe(0)
+  await expect(weave(v, 'a', working(4, ['b'], true), dice())).rejects.toThrow('days')
+  apply(v, await weave(v, 'a', working(3, ['b'], true), dice()))
+  expect(s.anchors[0].days).toBe(25)
+  expect(s.days).toBe(0)
+  expect(v.r.pc.b.stress).toBe(1)
+  expect(anchorWork(s.anchors[0]).ready).toBe(true)
+  await expect(weave(v, 'a', working(1), dice())).rejects.toThrow('increase')
+  await expect(
+    weave(v, 'a', cast('blast-fire', { spend: { anchor: 3, damage: 2 } }, 'improve'), dice()),
+  ).rejects.toThrow('exactly')
+  apply(v, await weave(v, 'a', improve, dice()))
+  expect(s.anchors[0].choices.spend.damage).toBe(1)
+  expect(anchorWork(s.anchors[0])).toMatchObject({ period: '1 month', required: 30, done: 0 })
+  await expect(weave(v, 'a', improve, dice())).rejects.toThrow('work')
+  expect(
+    (await weave(v, 'a', cast('blast-fire', { target: 'x' }, 'trigger'), dice())).changes.x.damage,
+  ).toBe(2)
+})
+test('divide the last session exactly, even across three or four workers', async () => {
+  for (const helpers of [
+    ['b', 'c'],
+    ['b', 'c', 'd'],
+  ]) {
+    const v = await anchorField()
+    const s = v.r.pc.a
+    for (const id of helpers) {
+      v.r.pc[id] = structuredClone(s)
+      v.r.names[id] = id
+    }
+    const duration = 10 / (1 + helpers.length)
+    await expect(
+      weave(v, 'a', working(Math.ceil(duration), helpers, true), dice()),
+    ).rejects.toThrow('days')
+    apply(v, await weave(v, 'a', working(duration, helpers, true), dice()))
+    expect(s.anchors[0].days).toBeCloseTo(30 - duration)
+    expect(elapsedWorkDays(s, s.anchors[0])).toBe(0)
+    expect(anchorWork(s.anchors[0])).toMatchObject({ done: 10, ready: true })
+  }
+})
+test('anchor work respects expiry, permits three helpers and never extrapolates after the sixth increase', async () => {
+  const v = await anchorField(1),
+    s = v.r.pc.a
+  await expect(weave(v, 'a', working(10, [], true), dice())).rejects.toThrow('expires')
+  s.anchors[0].permanent = true
+  for (const id of ['b', 'c', 'd', 'e']) {
+    v.r.pc[id] = structuredClone(s)
+    v.r.names[id] = id
+  }
+  await expect(weave(v, 'a', working(1, ['b', 'c', 'd', 'e']), dice())).rejects.toThrow('three')
+  apply(v, await weave(v, 'a', working(1, ['b', 'c', 'd']), dice()))
+  expect(anchorWork(s.anchors[0]).done).toBe(4)
+  expect(
+    Array.from(
+      { length: 7 },
+      (_, later) => anchorWork({ ...s.anchors[0], work: undefined, later }).period,
+    ),
+  ).toEqual(['10 days', '1 month', '3 months', '1 year', '3 years', '10 years', undefined])
+  s.anchors[0].later = 6
+  delete s.anchors[0].work
+  await expect(weave(v, 'a', working(1), dice())).rejects.toThrow('GM')
+  const order = working(1)
+  order.work!.required = 5000
+  await expect(weave(v, 'a', order, dice(), undefined, false)).rejects.toThrow('GM')
+  apply(v, await weave(v, 'a', order, dice()))
+  expect(anchorWork(s.anchors[0]).required).toBe(5000)
+  v.combat = true
+  await expect(weave(v, 'a', order, dice())).rejects.toThrow('outside combat')
+})
+test('permanence collects the agreed ten Power and no second payment', async () => {
+  const v = await anchorField(),
+    s = v.r.pc.a
+  v.r.pc.b = structuredClone(s)
+  const a = s.skills.power.rating
+  const m = { ...cast('blast-fire', { assistants: ['b'] }, 'permanent'), shares: [7, 3] }
+  for (const shares of [[5, 4], [0, 10], [11, -1], [10], [5.5, 4.5]])
+    await expect(weave(v, 'a', { ...m, shares }, dice())).rejects.toThrow('10 Power')
+  apply(v, await weave(v, 'a', m, dice()))
+  expect(s.skills.power.rating).toBe(a - 7)
+  expect(v.r.pc.b.skills.power.rating).toBe(a - 3)
+  await expect(weave(v, 'a', m, dice())).rejects.toThrow('Already permanent')
+})
+test('permanent triggers are GM decisions once a round, independent of temporary expiry, maker and action', async () => {
+  const v = await anchorField(),
+    s = v.r.pc.a
+  s.anchors.unshift({ ...structuredClone(s.anchors[0]), days: 1 / 86400 })
+  s.anchors[1].permanent = true
+  v.combat = true
+  s.damage = 5
+  v.distances['a:x'] = 50
+  expect(pendingAnchors(v.f, v.r)).toHaveLength(1)
+  const markup = renderToStaticMarkup(
+    createElement(AnchorRound, { field: v, disabled: false, send: async () => {} }),
+  )
+  expect(markup).toContain('Door opens')
+  const m = { ...cast('blast-fire', { target: 'x', distance: 1 }, 'trigger'), index: 1 }
+  await expect(weave(v, 'a', m, dice(), undefined, false)).rejects.toThrow('GM')
+  const activation = await weave(v, 'a', m, dice())
+  expect(activation.changes.x.damage).toBe(1)
+  expect(activation.lines.join()).not.toContain('Door opens')
+  expect(unit(activation.fight, 'a').spent).toBe(false)
+  apply(v, activation)
+  expect(pendingAnchors(v.f, v.r)).toHaveLength(0)
+  Object.assign(s, tick(s, 5))
+  expect(s.anchors).toHaveLength(1)
+  await expect(weave(v, 'a', { ...m, index: 0 }, dice())).rejects.toThrow('already reviewed')
+  for (const u of v.f.units) u.spent = true
+  apply(v, advance(v.f, v.r))
+  expect(pendingAnchors(v.f, v.r)).toHaveLength(1)
+  const decline = cast('blast-fire', {}, 'skipTrigger')
+  apply(v, await weave(v, 'a', decline, dice()))
+  await expect(weave(v, 'a', { ...m, index: 0 }, dice())).rejects.toThrow('already reviewed')
+  expect(v.r.npc.x.damage).toBe(0)
+})
+test('the maker entering a new field cannot change an existing anchor’s strength against Magnitude', async () => {
+  const v = await anchorField(1)
+  const s = v.r.pc.a
+  s.field = 'impeding'
+  v.r.npc.x.magnitude = 1
+  const tap = cast('blast-fire', { target: 'x' }, 'trigger')
+  expect((await weave(v, 'a', tap, dice())).changes.x?.damage ?? 0).toBe(0)
+  const older = await anchorField()
+  older.r.pc.a.field = 'unstable'
+  older.r.npc.x.magnitude = 2
+  expect((await weave(older, 'a', tap, dice())).changes.x?.damage ?? 0).toBe(0)
+})
+test('a later point cannot combine mutually exclusive fog and liquid effects', async () => {
+  const v = field(false)
+  const id = 'water-talent'
+  apply(
+    v,
+    await weave(
+      v,
+      'a',
+      cast(id, { time: 4, trigger: 'Contact', spend: { anchor: 3, fog: 1 } }),
+      dice([23]),
+    ),
+  )
+  apply(v, await weave(v, 'a', { ...working(10, [], true), id }, dice()))
+  await expect(
+    weave(v, 'a', cast(id, { spend: { anchor: 3, fog: 1, volume: 1 } }, 'improve'), dice()),
+  ).rejects.toThrow('exactly')
+  expect(anchorWork(v.r.pc.a.anchors[0]).ready).toBe(true)
+})
+test('private key confirmation stores no true name or secret text on the anchor or shared result', async () => {
+  const v = field(false)
+  const secret = 'Unspoken identity'
+  const res = await weave(
+    v,
+    'a',
+    cast('blast-fire', {
+      ingredient: true,
+      keyed: 'name',
+      trigger: secret,
+      note: secret,
+      spend: { anchor: 1 },
+    }),
+    dice([13]),
+  )
+  expect(JSON.stringify(res)).not.toContain(secret)
+  expect(res.changes.a.anchors?.[0].choices.keyed).toBe('name')
+})
+test('unstable control uses only the kept die and adds exactly two points to real spell effects', async () => {
+  const v = field(false),
+    s = v.r.pc.a
+  s.field = 'unstable'
+  s.battleEdge = true
+  const m = cast('blast-fire', { target: 'x', ingredient: true, mode: 'edge' })
+  let asked = 0
+  const run = (roll: number[]) =>
+    weave(v, 'a', m, dice(roll), undefined, true, undefined, async (_actor, req, die) => {
+      asked++
+      expect(req.id).toBe('blast-fire')
+      expect(die).toBe(13)
+      return { damage: 2 }
+    })
+  expect((await run([85, 24])).changes.x.damage).toBe(1)
+  expect(asked).toBe(0)
+  const res = await run([82, 13])
+  expect(res.changes.x.damage).toBe(3)
+  expect(asked).toBe(1)
+  expect(res.changes.a.spent).toEqual(['blast-fire'])
+  const withBonus = { ...m, bonus: { damage: 2 } }
+  expect((await weave(v, 'a', withBonus, dice([82, 13]))).changes).toEqual(res.changes)
+  await expect(weave(v, 'a', withBonus, dice([85, 24]))).rejects.toThrow('odd kept')
+  for (const bonus of [{ damage: 3 }, { damage: 1 }, { bad: 2 }] as Record<string, number>[])
+    await expect(weave(v, 'a', { ...m, bonus }, dice([82, 13]))).rejects.toThrow('odd kept')
+  await expect(weave(v, 'a', m, dice([82, 13]))).rejects.toThrow('Assign')
+})
+test('the odd bonus follows the final retry, honors failures and cannot be claimed outside the field', async () => {
+  const v = field(false),
+    s = v.r.pc.a
+  s.field = 'unstable'
+  s.seasoned = true
+  s.serviceFeats = [
+    { name: 'Sorcerer', id: 'sorcerer', choices: [], effect: '' },
+    { name: 'Stubborn', id: 'stubborn', choices: [], effect: '' },
+  ]
+  const m = { ...cast('blast-fire', { target: 'x', ingredient: true }), bonus: { damage: 2 } }
+  await expect(
+    weave(v, 'a', m, dice([85], [24]), undefined, true, async () => true),
+  ).rejects.toThrow('odd kept')
+  const retry = await weave(v, 'a', m, dice([82], [13]), undefined, true, async () => true)
+  expect(retry.changes.x.damage).toBe(3)
+  const failed = await weave(v, 'a', m, dice([85]))
+  expect(failed.outcome).toContain('Awry')
+  expect(failed.changes.x).toBeUndefined()
+  s.field = 'ordinary'
+  await expect(
+    weave(v, 'a', { ...m, choices: { ...m.choices, spend: { damage: 1 } } }, dice([13])),
+  ).rejects.toThrow('odd kept')
+})
+test('unstable area includes newly affected actors and a prepared spell retains the allocation without rerolling', async () => {
+  const v = field(),
+    s = v.r.pc.a
+  s.field = 'unstable'
+  const m = { ...cast('blast-fire', { target: 'x', ingredient: true }), bonus: { area: 1 } }
+  const res = await weave(v, 'a', m, dice([13]))
+  expect(res.changes.b.damage).toBe(1)
+  v.combat = false
+  const prep = await weave(v, 'a', { ...m, action: 'prepare', bonus: { damage: 2 } }, dice([13]))
+  apply(v, prep)
+  expect(JSON.parse(s.prepared[0].formula!).spend.damage).toBe(2)
+  const release = cast('blast-fire', { target: 'x' }, 'release')
+  await expect(weave(v, 'a', { ...release, bonus: m.bonus }, dice())).rejects.toThrow('No unstable')
+  const hit = await weave(v, 'a', release, dice())
+  expect(hit.changes.x.damage).toBe(3)
+})
+test('two sorcerers must choose each other, confirm simultaneity and spend both blend costs', async () => {
+  const v = field(),
+    { r } = v
+  r.pc.b = structuredClone(r.pc.a)
+  const c = { ingredient: true, spend: { blend: 1 }, simultaneous: true }
+  const first = cast('sense', { ...c, partner: 'b', blendWith: 'blast-fire' })
+  const second = cast('blast-fire', { ...c, partner: 'a', blendWith: 'sense', target: 'x' })
+  await expect(
+    weave(v, 'a', { ...first, choices: { ...first.choices, simultaneous: false } }, dice()),
+  ).rejects.toThrow('same time')
+  apply(v, await weave(v, 'a', first, dice([24])))
+  expect(unit(v.f, 'a').spent).toBe(true)
+  expect(r.pc.a.blends).toHaveLength(1)
+  const later = { ...v, f: { ...v.f, round: v.f.round + 1 } }
+  expect((await weave(later, 'b', second, dice([24]))).outcome).not.toContain('Blended')
+  expect(
+    (await weave(v, 'b', { ...second, choices: { ...second.choices, partner: 'b' } }, dice([24])))
+      .outcome,
+  ).not.toContain('Blended')
+  const res = await weave(v, 'b', second, dice([24]))
+  expect(res.outcome).toContain('GM resolves')
+  apply(v, res)
+  expect(unit(v.f, 'b').spent).toBe(true)
+  expect(r.pc.a.spent).toEqual(['sense'])
+  expect(r.pc.b.spent).toEqual(['blast-fire'])
+  expect(r.pc.a.blends).toHaveLength(0)
+  expect(r.npc.x.damage).toBe(0)
+})
+test('closing an unpaired blend refunds no cost and never applies its effect', async () => {
+  const v = field(false)
+  apply(
+    v,
+    await weave(
+      v,
+      'a',
+      cast('sense', { ingredient: true, spend: { blend: 1 }, blendWith: 'blast-fire' }),
+      dice([23]),
+    ),
+  )
+  apply(v, await weave(v, 'a', cast('sense', {}, 'clearBlend'), dice()))
+  expect(v.r.pc.a.blends).toEqual([])
+  expect(v.r.pc.a.spent).toEqual(['sense'])
+  expect(v.r.pc.a.effects).toEqual([])
 })

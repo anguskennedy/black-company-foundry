@@ -15,7 +15,7 @@ globalThis.release = { ...release, version: release.generation + '.' + release.b
 globalThis.getDocumentClass = (name) => core.documents['Base' + name]
 const system = new core.packages.BaseSystem(await json(join(pkg, 'system.json')), { strict: true })
 assert.equal(system.availability, core.CONST.PACKAGE_AVAILABILITY_CODES.VERIFIED)
-assert.equal(system.version, '0.11.0')
+assert.equal(system.version, '0.12.0')
 const cover = system.media.find((entry) => entry.type === 'setup')
 const coverPath = cover?.thumbnail || cover?.url
 assert.equal(coverPath, `systems/${system.id}/company-cover.webp`)
@@ -636,6 +636,97 @@ const held = new Soldier(medic.toObject(), { strict: true }).prepared[0]
 assert.equal(JSON.parse(held.formula).target, 'foe')
 assert.equal(held.absorbed, false)
 await (await board()).run('restart')
+// G7. Only the player chooses the two additional points. GM approval reuses
+// the same dice, validates their cost, and commits one reversible action.
+{
+  const dialog = foundry.applications.api.DialogV2
+  let prompts = 0
+  dialog.prompt = async (options) => {
+    prompts++
+    assert.match(options.window.title, /kept 13/)
+    const choice = options.content.match(/<option value="(\d+)">[^<+]*Maimed<\/option>/)
+    assert.ok(choice, options.content)
+    return options.ok.callback(null, { form: { elements: { extra: { value: choice[1] } } } })
+  }
+  medic.updateSource({ field: 'unstable' })
+  combatDie = 13
+  game.user = player
+  const aim = { ...request.choices, spend: {}, target: 'foe' }
+  visibility = 'blind'
+  assert.equal(await sheet.magic({ ...actualCast, choices: aim }), false)
+  assert.equal(prompts, 0)
+  assert.deepEqual(medic.spent, [])
+  visibility = 'public'
+  await (await magicSheet()).run({ ...actualCast, choices: aim })
+  assert.equal(prompts, 1)
+  assert.equal(message.rolls.length, 1)
+  const paid = message.getFlag('black-company', 'casting').m.bonus
+  assert.deepEqual(paid, { damage: 2 })
+  assert.equal(foe.damage, 0)
+  assert.deepEqual(medic.spent, [])
+  paid.damage = 3
+  await assert.rejects(approveLatest(), /odd kept/)
+  assert.equal(foe.damage, 0)
+  paid.damage = 2
+  await approveLatest()
+  assert.equal(foe.damage, 3)
+  assert.deepEqual(medic.spent, [fire.id])
+  await assert.rejects(approveLatest(), /no longer current/)
+  assert.equal(prompts, 1)
+  await (await board()).run('undo')
+  assert.equal(foe.damage, 0)
+  assert.deepEqual(medic.spent, [])
+  // Closing the allocation prompt saves the points for a table ruling
+  // on this cast. It cannot silently drop the payment or roll again.
+  game.user = player
+  dialog.prompt = async () => null
+  await (await magicSheet()).run({ ...actualCast, choices: aim })
+  assert.deepEqual(message.getFlag('black-company', 'casting').m.bonus, { other: 2 })
+  assert.equal(message.rolls.length, 1)
+  await approveLatest()
+  assert.equal(foe.damage, 1)
+  assert.deepEqual(medic.spent, [fire.id])
+  await (await board()).run('undo')
+  assert.equal(foe.damage, 0)
+  combatDie = 42
+  delete dialog.prompt
+  await (await board()).run('restart')
+  const anchor = {
+    id: fire.id,
+    choices: { ...aim, spend: { anchor: 1 }, trigger: 'Gate' },
+    condition: 'Gate',
+    days: 1,
+    permanent: true,
+    later: 0,
+    work: { required: 10, sessions: [{ helpers: ['Ash'], days: 2 }] },
+  }
+  medic.updateSource({ field: 'ordinary', anchors: [anchor] })
+  assert.deepEqual(new Soldier(medic.toObject(), { strict: true }).anchors[0].work, anchor.work)
+  const order = {
+    pc: 'medic',
+    cast: { action: 'trigger', id: fire.id, index: 0, choices: { ...aim, distance: 1 } },
+  }
+  const state = async () => (await board()).f.units.find((u) => u.id === 'medic')
+  await (await board()).run('anchor', order)
+  assert.equal(foe.damage, 1)
+  assert.equal((await state()).spent, false)
+  assert.deepEqual((await state()).anchorReviews, [{ slot: 0, activated: true }])
+  await assert.rejects((await board()).run('anchor', order), /already reviewed/)
+  await (await board()).run('undo')
+  assert.equal(foe.damage, 0)
+  assert.equal((await state()).anchorReviews?.length ?? 0, 0)
+  await (
+    await board()
+  ).run('anchor', { pc: 'medic', cast: { ...order.cast, action: 'skipTrigger' } })
+  assert.deepEqual((await state()).anchorReviews, [{ slot: 0, activated: false }])
+  for (const u of flags.skirmish.units) u.spent = true
+  await (await board()).run('round')
+  assert.equal((await state()).anchorReviews?.length ?? 0, 0)
+  await (await board()).run('undo')
+  await assert.rejects((await board()).run('anchor', order), /already reviewed/)
+  await (await board()).run('restart')
+  medic.updateSource({ anchors: [] })
+}
 // A3. Guilt on a Broken sorcerer uses two dice and saves the Misery aftermath.
 medic.updateSource({ stress: 4, guilt: true })
 combatDie = 82
@@ -1872,5 +1963,5 @@ for (const term of [
 console.log(
   'Foundry',
   globalThis.release.version,
-  'verified 0.11.0, multi-player captures, siege days and positions, player awards, stores and money, shared approaches, field wounds, delegated rolls, actors, visibility, player approval, treatment, trauma, group tests, advancement, supplies, equipment, ambush, restraint, pursuit, battles, sieges, spell approval, preparation, undo, replay, squad handover, objectives, hazards, shared awards and wider losses.',
+  'verified 0.12.0, persistent sorcery, multi-player captures, siege days and positions, player awards, stores and money, shared approaches, field wounds, delegated rolls, actors, visibility, player approval, treatment, trauma, group tests, advancement, supplies, equipment, ambush, restraint, pursuit, battles, sieges, spell approval, preparation, undo, replay, squad handover, objectives, hazards, shared awards and wider losses.',
 )

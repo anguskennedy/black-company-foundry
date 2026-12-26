@@ -3,7 +3,7 @@ import { registerSquad, squadButton } from './squad-actions.mjs'
 import { strengthLocked } from './service'
 import { absorb, floor, crumble, sick } from './arcana'
 import { campaign, expend } from './campaign-actions.mjs'
-import { testRoll, postRoll, reviewedDice } from './rolls.mjs'
+import { chooseExtra, testRoll, postRoll, reviewedDice } from './rolls.mjs'
 import { createElement } from 'react'
 import {
   arcane,
@@ -13,7 +13,7 @@ import {
   registerEncounter,
   cancelInCombat,
 } from './encounter.mjs'
-import { interrupt, magicTest, resolveMagic } from './sorcery'
+import { interrupt, magicTest, resolveMagic, publicChoices } from './sorcery'
 import { CompanySheet } from './sheet'
 import { skills } from '../src/rules/tables'
 import {
@@ -365,6 +365,7 @@ class SoldierSheet extends reactWindow(foundry.applications.sheets.ActorSheetV2)
   }
 
   async magic(request, review) {
+    request = { ...request, choices: publicChoices(request.choices) }
     checkRuling(request.choices.ruling, !review && game.user?.isGM)
     if (!this.isEditable) throw Error('Only an owner can cast spells.')
     const s = snapshot(this.actor)
@@ -377,6 +378,12 @@ class SoldierSheet extends reactWindow(foundry.applications.sheets.ActorSheetV2)
       ? reviewedDice(review, mode)
       : await testRoll(s, test, mode, messageMode, request.choices.exertion)
     let result = resolveMagic(s, request, dice, false, first)
+    // A blind roll must reveal neither the die nor its parity to the caster.
+    if (messageMode !== 'blind' && result.odd && !result.augmented) {
+      if (review) throw Error('Missing unstable-field allocation.')
+      request = { ...request, bonus: await chooseExtra(s, request, result.odd) }
+      result = resolveMagic(s, request, dice, false, first)
+    }
     let saved = false
     if (result.offer && !manual) {
       saved = review

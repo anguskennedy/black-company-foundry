@@ -26,7 +26,12 @@ export type Anchor = {
   days: number
   permanent: boolean
   later: number
+  power?: number
+  // Days already credited against this anchor’s lifetime, including earlier improvements.
+  workedDays?: number
+  work?: { required: number; sessions: { days: number; helpers: string[] }[] }
 }
+export type Blend = Anchor & { partner?: string; round?: number; encounter?: string }
 export type Mystic = {
   effects: Effect[]
   magnitude: number
@@ -43,7 +48,7 @@ export type Wizardry = Mystic & {
   drainedPower: number
   drainedStrength: number
   guilt: boolean
-  blends: Anchor[]
+  blends: Blend[]
 }
 export const arcanaDefaults = (): Wizardry => ({
   effects: [],

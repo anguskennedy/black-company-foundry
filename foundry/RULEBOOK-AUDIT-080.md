@@ -4,6 +4,8 @@
 
 Reviewed against source `66876c1`. [Playing guide](README.md) · [Previous audit](RULEBOOK-AUDIT-060.md) · [Repeatable checks](playtests/rule-checks-080.mjs)
 
+> **[0.12.0 status](README.md#changes-in-0120)** · G7 now tracks anchor work and eligible helpers, shared Power, round-start reviews, paired castings and two extra augmentations on an odd kept unstable-field roll. The GM still decides trigger conditions, changing areas, the effects of blends and work periods beyond the six printed on p. 57. Earlier status notes describe their respective builds.
+
 > **[0.11.0 status](README.md#changes-in-0110)** · G6 now counts incoming attacks across the board and army, asks for a ruling on mixed attacks, checks tools and records confirmed siege days across multiple sections. G8 now includes player rolls for battles, capture, siege and NPC Luck with GM review. Position, mounts, formation, same-type combat and ambiguous outcomes stay with the table. G7 remains open. The original audit below describes 0.8.0.
 
 > **[0.10.0 status](README.md#changes-in-0100)** · G4 now records choices per player across handovers. G5 covers stores, forage, pay, replacement, loot, gambling, savings, debt and settlement of a played Tonk hand. Supply scarcity, actual prices, wages, elapsed time and card play remain table decisions. G6, G7 and the remaining shared rolls in G8 are open.

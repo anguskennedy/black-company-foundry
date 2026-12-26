@@ -11,6 +11,7 @@ import {
 } from './objectives'
 import { NPCMagic } from './magic-panel'
 import type { ArcaneView } from './weave'
+import { AnchorRound, type AnchorOrder } from './anchor-panel'
 import { WarPanel, type Order } from './war-panel'
 import { trait } from './traits'
 import { RulingForm } from './orders'
@@ -372,6 +373,7 @@ function NpcEditor({ n, save }: Pick<NPCProps, 'n' | 'save'>) {
   )
 }
 export type Command =
+  | 'anchor'
   | 'war'
   | 'siege'
   | 'round'
@@ -409,7 +411,10 @@ type BoardProps = {
   undo: boolean
   distances: Record<string, number>
   open: (key: string, spells?: boolean) => void
-  run: (m: Move | Command, who?: string | Ruling | Order | Tactic | Numbers) => Promise<void>
+  run: (
+    m: Move | Command,
+    who?: string | Ruling | Order | Tactic | Numbers | AnchorOrder,
+  ) => Promise<void>
   error: (e: unknown) => void
 }
 export function BattleSheet({
@@ -481,7 +486,10 @@ export function BattleSheet({
   const complete = !!t.result
   const opposition = !!pc && side(f, r, pc) === 'opposition'
   const held = opposition ? !!f.otherMomentum : f.momentum
-  const act = async (command: Move | Command, who?: string | Ruling | Order | Tactic | Numbers) => {
+  const act = async (
+    command: Move | Command,
+    who?: string | Ruling | Order | Tactic | Numbers | AnchorOrder,
+  ) => {
     if (busy) return
     setBusy(true)
     try {
@@ -670,6 +678,13 @@ export function BattleSheet({
             </div>
           )}
         </div>
+        {gm && !complete && (
+          <AnchorRound
+            field={{ f, r, distances, combat: true }}
+            disabled={busy || !!call}
+            send={(o) => act('anchor', o)}
+          />
+        )}
         <WiderRanks
           key={f.ranks?.allies + '-' + f.ranks?.foes}
           f={f}

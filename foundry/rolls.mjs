@@ -1,3 +1,4 @@
+import { extraEffects } from './sorcery'
 import { canRetry, diceCount } from './play'
 export const values = (roll) => roll?.dice[0].results.map((d) => d.result) ?? []
 export async function testRoll(s, test, mode, visibility, extraRisk = false) {
@@ -33,6 +34,34 @@ export function postRoll(roll, data, messageMode) {
   return roll
     ? roll.toMessage(data, { messageMode })
     : foundry.documents.ChatMessage.create(data, { messageMode })
+}
+
+// This prompt follows the kept control die, including a Stubborn retry.
+// Never turn closing a dialog into another spellcasting roll.
+export async function chooseExtra(s, req, die) {
+  const list = extraEffects(s, req)
+  const manual = list.find((x) => Object.keys(x.bonus).length === 1 && x.bonus.other)
+  if (!list.length) throw Error('No available augmentations. Review the spell with the GM.')
+  const options = list
+    .map((x, i) => '<option value="' + i + '">' + foundry.utils.escapeHTML(x.label) + '</option>')
+    .join('')
+  const picked = await foundry.applications.api.DialogV2.prompt({
+    window: { title: 'Unstable field · kept ' + die },
+    content:
+      '<p>Spend two extra augmentations. The original costs and control roll stand.</p>' +
+      '<label>Extra effects<select name="extra" required><option value="">Choose effects…</option>' +
+      options +
+      '</select></label>' +
+      '<p>Closing leaves the bonus for the GM to adjudicate.</p>',
+    ok: {
+      label: 'Apply to this spell',
+      callback: (_e, button) => button.form.elements.extra.value,
+    },
+    rejectClose: false,
+  })
+  if (typeof picked === 'string' && picked && list[+picked]) return list[+picked].bonus
+  if (manual) return manual.bonus
+  throw Error('No room for a manual bonus. Review the roll with the GM.')
 }
 
 // Review the dice already posted by the player. The current rules supply the mode.

@@ -76,6 +76,7 @@ export type Roster = {
   names: Record<string, string>
 }
 export type Unit = {
+  anchorReviews?: { slot: number; activated: boolean }[]
   attacksFaced?: number
   attackResult?: 'hit' | 'miss' | 'mixed'
   tally?: 'hit' | 'miss' | 'both'
@@ -782,6 +783,8 @@ export function preview(f: Fight, r: Roster, m: Move) {
     )
   }
   if (spell) {
+    if (s.field === 'unstable')
+      errors.push('Use Cast from Spells to pay the field cost and assign the bonus on an odd roll.')
     const learned = learnedBlasts(s)
     const selected =
       m.blastId === undefined
@@ -1470,6 +1473,7 @@ export function advance(f: Fight, r: Roster): Result {
   fight.alliedGuards = -1
   fight.bonus = fight.pending = ''
   for (const u of fight.units) {
+    delete u.anchorReviews
     delete u.attackResult
     delete u.tally
     delete u.attacksFaced

@@ -1,3 +1,12 @@
+import {
+  increases,
+  dayLabel,
+  anchorWork,
+  recordWork,
+  markAnchor,
+  knowsSpell,
+  type Work,
+} from './anchors'
 import { lostTrauma, traumas } from './campaign'
 import { spells, rituals, focusRituals, spellIssue } from '../src/rules/spells'
 import { able, canRetry, grade, snags, resolveTest, type Live, type Mode } from './play'
@@ -15,10 +24,13 @@ import {
 import {
   basic,
   capacities,
+  publicChoices,
   magicTest,
   resolveMagic,
   plan,
   interrupt,
+  type Request,
+  type Bonus,
   type Choices,
   type Patch,
 } from './sorcery'
@@ -65,6 +77,9 @@ export type Cast = {
     | 'stop'
     | 'permanent'
     | 'improve'
+    | 'work'
+    | 'skipTrigger'
+    | 'clearBlend'
     | 'end'
     | 'focus'
     | 'expire'
@@ -89,6 +104,9 @@ export type Cast = {
   id: string
   choices: Choices
   index?: number
+  work?: Work
+  shares?: number[]
+  bonus?: Record<string, number>
   amount?: number
   value?: string
   slots?: string[]
@@ -96,7 +114,13 @@ export type Cast = {
   target?: string
   skill?: string
 }
-export type Field = { f: Fight; r: Roster; distances: Record<string, number>; combat: boolean }
+export type Field = {
+  encounter?: string
+  f: Fight
+  r: Roster
+  distances: Record<string, number>
+  combat: boolean
+}
 export type ArcaneView = Field & { self: string; gm: boolean; run: (m: Cast) => Promise<void> }
 type Changes = Result['changes']
 export { gifted }
@@ -150,6 +174,7 @@ export function spellArea(
   target: string,
   c: Choices,
   base = '',
+  anchored = false,
 ) {
   const { r, distances, combat, f } = field
   const rad = target.includes('radius') ? distanceYards(target) : 0
@@ -177,7 +202,10 @@ export function spellArea(
   const center = ['Self', 'None'].includes(reach) ? self : c.target || self
   if (!Object.hasOwn(r.names, center)) throw Error('Choose a target.')
   if (!onField(field, center)) throw Error('A combatant in reserve cannot be a target or centre.')
-  const d = combat ? distances[self + ':' + center] : (c.distance ?? 0)
+  const d =
+    combat && !(anchored && c.distance !== undefined)
+      ? distances[self + ':' + center]
+      : (c.distance ?? 0)
   if (!Number.isFinite(d) || d < 0) throw Error('Check distance.')
   if (!['Self', 'None', 'Touch'].includes(reach) && d > distanceYards(reach))
     throw Error('Outside spell range.')
@@ -356,6 +384,7 @@ export async function weave(
   save: () => Promise<boolean> = async () => false,
   gm = true,
   retry: (dice: number[]) => Promise<boolean> = async () => false,
+  allocate?: (s: Live, req: Request, kept: number) => Promise<Bonus>,
 ): Promise<Result> {
   const { r, combat } = field,
     f = structuredClone(field.f),
@@ -363,6 +392,8 @@ export async function weave(
     n = r.npc[k],
     a = actor(r, k)
   if (!a) throw Error('Choose a caster.')
+  if (m.bonus !== undefined && (!s || !['cast', 'prepare'].includes(m.action)))
+    throw Error('No unstable control test.')
   if (
     !Number.isInteger(m.index ?? 0) ||
     (m.index ?? 0) < 0 ||
@@ -373,7 +404,7 @@ export async function weave(
     throw Error('Invalid option.')
   if (
     s &&
-    ['cast', 'prepare', 'release', 'permanent', 'improve'].includes(m.action) &&
+    ['cast', 'prepare', 'release', 'permanent', 'improve', 'work'].includes(m.action) &&
     (!gifted(s) || s.severed || s.veiled)
   )
     throw Error('Requires an active sorcerer.')
@@ -693,18 +724,42 @@ export async function weave(
     return finish('Spirit driven away')
   }
 
+  if (m.action === 'clearBlend') {
+    if (!s || s.blends[i]?.id !== m.id) throw Error('Choose a pending blend.')
+    update({ blends: s.blends.filter((_, j) => j !== i) })
+    return finish('Blend closed · casting costs retained')
+  }
   const anchor = s?.anchors[i]
   if (
     anchor &&
     !anchor.permanent &&
     !(anchor.days > 0) &&
-    ['permanent', 'improve', 'trigger', 'item'].includes(m.action)
+    ['permanent', 'improve', 'work', 'trigger', 'item'].includes(m.action)
   )
     throw Error('The anchor expired.')
-  if (m.action === 'permanent' || m.action === 'improve') {
+  if (m.action === 'skipTrigger') {
+    onlyGM()
+    if (!combat || !anchor || anchor.id !== m.id)
+      throw Error('Review the current round and anchor.')
+    markAnchor(f, s, k, i, false)
+    return finish('Condition not met · round ' + f.round)
+  }
+  if (m.action === 'permanent' || m.action === 'improve' || m.action === 'work') {
     downtime()
     if (!anchor || anchor.id !== m.id || !able(s) || heldFast(s))
       throw Error('Choose a current anchor and an able maker.')
+    if (m.action === 'work') {
+      if (!m.work) throw Error('Confirm the completed work.')
+      const { patch: progress, extra, status } = recordWork(r, k, i, m.work, gm)
+      update(progress)
+      lines.push(
+        dayLabel(m.work.days) +
+          ' · 2 hours per day · ' +
+          [k, ...m.work.helpers].map((x) => r.names[x]).join(', '),
+      )
+      if (extra) lines.push('Maker’s spell clock advanced ' + dayLabel(extra) + '.')
+      return finish('Anchor work · ' + status.done + ' / ' + status.required + ' days')
+    }
     const anchors = structuredClone(s.anchors)
     if (m.action === 'permanent') {
       onlyGM()
@@ -712,9 +767,18 @@ export async function weave(
       const ids = [k, ...(m.choices.assistants ?? [])]
       if (ids.length > 3 || new Set(ids).size !== ids.length)
         throw Error('Choose up to two other contributors.')
+      const shares =
+        m.shares ?? ids.map((_, j) => Math.floor(10 / ids.length) + Number(j < 10 % ids.length))
+      if (
+        !Array.isArray(shares) ||
+        shares.length !== ids.length ||
+        shares.some((n) => !Number.isInteger(n) || n <= 0) ||
+        shares.reduce((a, b) => a + b, 0) !== 10
+      )
+        throw Error('Divide exactly 10 Power between the contributors.')
       for (const [j, x] of ids.entries()) {
         const h = r.pc[x],
-          cost = Math.floor(10 / ids.length) + Number(j < 10 % ids.length)
+          cost = shares[j]
         if (!h || !gifted(h) || h.severed || h.skills.power.rating <= cost)
           throw Error('Each contributor needs sufficient Power.')
         patch(changes, x, { 'skills.power.rating': h.skills.power.rating - cost })
@@ -724,20 +788,19 @@ export async function weave(
       if (anchors.filter((x) => !x.permanent).length >= 2 * s.magnitude)
         update({ stress: relieveStress({ ...s, anchors }) })
     } else {
-      const before = plan(s, m.id, anchor.choices)
-      const choices = { ...anchor.choices, spend: m.choices.spend }
-      const p = plan(s, m.id, choices)
-      if (
-        p.used !== before.used + 1 ||
-        Object.keys(anchor.choices.spend).some(
-          (x) => (choices.spend[x] ?? 0) < anchor.choices.spend[x],
-        ) ||
-        choices.spend.blend ||
-        choices.spend.anchor !== anchor.choices.spend.anchor
-      )
-        throw Error('Add exactly one effect point and retain the anchor duration.')
-      anchors[i].choices = choices
+      if (!anchorWork(anchor).ready)
+        throw Error('Complete the required anchor work before adding an augmentation.')
+      const spend = m.choices.spend
+      const effect = increases(s, anchor).find((o) => {
+        const keys = new Set([...Object.keys(o.spend), ...Object.keys(spend)])
+        return [...keys].every((key) => (o.spend[key] ?? 0) === (spend[key] ?? 0))
+      })
+      if (!effect) throw Error('Add exactly one effect point and retain the anchor duration.')
+      anchors[i].choices = { ...anchor.choices, spend: effect.spend }
+      anchors[i].power = (anchor.power ?? plan(s, m.id, anchor.choices).used) + 1
+      lines.push(effect.label)
       anchors[i].later++
+      delete anchors[i].work
     }
     update({ anchors })
     return finish(m.action === 'permanent' ? 'Permanent anchor' : 'Anchor augmented')
@@ -754,7 +817,7 @@ export async function weave(
     : release && held?.formula
       ? JSON.parse(held.formula)
       : basic
-  const c: Choices =
+  let c: Choices =
     triggering || release
       ? {
           ...stored,
@@ -768,7 +831,7 @@ export async function weave(
           masks: m.choices.masks,
           counterId: m.choices.counterId || stored.counterId,
         }
-      : assisted(r, k, m.choices)
+      : assisted(r, k, publicChoices(m.choices))
   if (!triggering && !release) {
     if (
       typeof c.spend !== 'object' ||
@@ -779,20 +842,30 @@ export async function weave(
     )
       throw Error('Invalid spell choices.')
   }
-  const p = s ? plan(s, m.id, c, m.action === 'prepare') : npcPlan(n, i, c)
-  const { sp, base, reach, target, details } = p
-  const duration = base === 'Healing' ? '1 day' : p.duration
-  const v = c.spend
-  const power = p.used
+  let p = s ? plan(s, m.id, c, m.action === 'prepare') : npcPlan(n, i, c)
+  const { sp, base } = p
+  let { reach, target, details } = p
+  let duration = base === 'Healing' ? '1 day' : p.duration
+  let v = c.spend
+  // A change of field around the maker cannot alter an existing anchor.
+  let power = triggering ? (anchor.power ?? p.used) : p.used
+  const partner = c.partner || k
+  const together = partner !== k
+  if (v.blend && !release && !triggering) {
+    if (!s || !c.blendWith || !onField(field, partner) || !knowsSpell(r.pc[partner], c.blendWith))
+      throw Error('Choose a caster who knows the paired spell.')
+    if (together && !c.simultaneous)
+      throw Error('Confirm that both sorcerers are casting at the same time.')
+  }
   const proxy = m.action === 'item' ? selected : k
-  if (combat && ['Charm', 'Compulsion'].includes(base) && !v.anchor)
+  if (combat && ['Charm', 'Compulsion'].includes(base) && (triggering || !v.anchor))
     throw Error('Charm and Compulsion have no effect in combat.')
   if (combat && !release && !triggering && !['1 round', '1 action'].includes(p.casting))
     throw Error('This takes ' + p.casting + '. Prepare before combat.')
-  const area = spellArea(field, proxy, reach, target, c, base)
+  let area = spellArea(field, proxy, reach, target, c, base, m.action === 'trigger')
   if (!release && !triggering && c.assistants?.some((id) => !onField(field, id)))
     throw Error('Choose assistants outside reserve.')
-  if (c.taglock && (!c.tag || !Object.hasOwn(r.names, c.tag)))
+  if (!triggering && c.taglock && (!c.tag || !Object.hasOwn(r.names, c.tag)))
     throw Error('Identify the owner of the taglock.')
   if (['Dispel', 'Thaumaturgy'].includes(base) && !v.anchor) {
     const effect = effectsOf(actor(r, area.center)).find((e) => e.id === c.counterId)
@@ -833,6 +906,7 @@ export async function weave(
   if (base === 'Conjuring' && c.note === 'Observed') throw Error('The object must be unseen.')
   if (triggering) {
     onlyGM()
+    if (anchor.permanent && combat) markAnchor(f, s, k, i, true)
     if (!anchor.permanent) {
       const anchors = s.anchors.filter((_, j) => j !== i)
       update({
@@ -853,11 +927,15 @@ export async function weave(
         interrupt(user, { stress: (changes[proxy]?.stress ?? user.stress) + 1 }),
       )
     }
-    lines.push(anchor.condition, details)
+    lines.push(
+      anchor.permanent && combat ? 'Permanent anchor · round ' + f.round : 'Anchor activated',
+      details,
+    )
     if (duration === 'Concentration') update({ focus: { id: m.id, details } })
   } else if (s) {
     action()
-    const req = {
+    const req: Request = {
+      bonus: m.bonus,
       id: m.id,
       choices: c,
       action: release
@@ -875,7 +953,22 @@ export async function weave(
       dice = await draw(first.length)
     }
     let magic = resolveMagic(s, req, dice, false, first)
-    if (magic.offer && (await save())) magic = resolveMagic(s, req, dice, true, first)
+    const saved = magic.offer && (await save())
+    if (magic.odd && req.bonus === undefined) {
+      if (!allocate) throw Error('Assign the two unstable-field augmentations to this roll.')
+      req.bonus = await allocate(s, req, magic.odd)
+      if (!req.bonus) throw Error('Choose the two extra augmentations.')
+    }
+    if (saved || (magic.odd && !magic.augmented)) magic = resolveMagic(s, req, dice, saved, first)
+    if (magic.augmented) {
+      c = magic.augmented
+      p = plan(s, m.id, c, m.action === 'prepare', true)
+      ;({ reach, target, details } = p)
+      duration = base === 'Healing' ? '1 day' : p.duration
+      v = c.spend
+      power = p.used
+      area = spellArea(field, proxy, reach, target, c, base)
+    }
     update(magic.changes)
     lines.push(...magic.lines)
     const idx =
@@ -915,25 +1008,38 @@ export async function weave(
             id: m.id,
             choices: { ...c, mode: 'auto', ruling: undefined },
             condition: c.trigger!,
+            power,
             days: seconds(p.effects.anchor) / 86400,
             permanent: false,
             later: 0,
           },
         ],
       })
-      return finish('Anchored · ' + c.trigger)
+      return finish('Anchored · ' + p.effects.anchor)
     }
     if (v.blend) {
-      const partner = Object.keys(r.pc).find((x) =>
-        r.pc[x].blends.some((b) => b.id === c.blendWith && b.choices.blendWith === m.id),
+      const other = r.pc[partner]
+      const match = other.blends.find(
+        (b) =>
+          b.id === c.blendWith &&
+          b.choices.blendWith === m.id &&
+          b.choices.spend.blend === 1 &&
+          (b.partner ?? key(r, partner)) === key(r, k) &&
+          (!together ||
+            (b.choices.simultaneous &&
+              b.round === (combat ? f.round : 0) &&
+              b.encounter === (field.encounter ?? ''))),
       )
-      if (!partner) {
+      if (!match) {
         update({
           blends: [
             ...s.blends,
             {
               id: m.id,
               choices: { ...c, mode: 'auto', ruling: undefined },
+              partner: key(r, partner),
+              round: combat ? f.round : 0,
+              encounter: field.encounter ?? '',
               condition: '',
               days: 0,
               permanent: false,
@@ -942,10 +1048,11 @@ export async function weave(
           ],
         })
         if (changes[k].focus?.id) update({ focus: { id: '', details: '' }, resilientFocus: false })
+        lines.push('Partner · ' + r.names[partner])
         return finish('Awaiting ' + c.blendWith + ' · spend 1 point on each spell')
       }
-      const partnerSpell = r.pc[partner].blends.find((x) => x.id === c.blendWith)!
-      patch(changes, partner, { blends: r.pc[partner].blends.filter((x) => x !== partnerSpell) })
+      const partnerSpell = match
+      patch(changes, partner, { blends: other.blends.filter((x) => x !== partnerSpell) })
       lines.push(
         r.names[partner] +
           ' · ' +

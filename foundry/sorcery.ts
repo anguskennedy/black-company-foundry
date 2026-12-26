@@ -36,6 +36,9 @@ export type Choices = {
   willing?: boolean
   trigger?: string
   blendWith?: string
+  partner?: string
+  simultaneous?: boolean
+  keyed?: 'taglock' | 'name'
   sacrificeSlot?: number
   masks?: string[]
   time: number
@@ -73,7 +76,13 @@ export const basic: Choices = {
 }
 export type Action =
   'cast' | 'prepare' | 'release' | 'cancel' | 'end' | 'sleep' | 'scrounge' | 'sense' | 'abandon'
-export type Request = { action: Action; id: string; choices: Choices }
+// Keep the identity and wording of a true-name condition at the table.
+export function publicChoices(c: Choices): Choices {
+  if (c.keyed !== 'name') return c
+  return { ...c, trigger: 'Private condition agreed with the GM', note: undefined }
+}
+export type Bonus = Record<string, number>
+export type Request = { action: Action; id: string; choices: Choices; bonus?: Bonus }
 
 const time = [
   '1 round',
@@ -305,7 +314,13 @@ export function interrupt(s: Live, patch: Patch = {}, unconscious = false): Patc
   return changes
 }
 
-export function plan(s: Live, id: string, c: Choices = basic, prepare = false) {
+export function incompatibleEffects(c: Choices) {
+  const { flash, duration, fog, volume, faster } = c.spend
+  if (flash && duration) return 'Flash is instant.'
+  if (fog && volume) return 'Choose either fog or liquid.'
+  if (faster && c.time) return 'Choose either extra time or faster casting.'
+}
+export function plan(s: Live, id: string, c: Choices = basic, prepare = false, unstable = false) {
   const sp = spellById(s, id)
   const base = sp.name.split(' (')[0]
   const ritual = rituals.includes(base),
@@ -330,6 +345,7 @@ export function plan(s: Live, id: string, c: Choices = basic, prepare = false) {
     Assistance: c.helpers + (c.assistanceBonus ?? 0),
     Magnitude: 2 * s.magnitude,
     Field: Number(s.field === 'enhancing'),
+    ...(unstable ? { Unstable: 2 } : {}),
     Projection: base === 'Thaumaturgy' && s.focus.id === 'psychic-projection' ? 2 : 0,
     Taglock: c.taglock ? 2 : 0,
     Sacrifice: c.dark ? 2 : 0,
@@ -406,8 +422,8 @@ export function plan(s: Live, id: string, c: Choices = basic, prepare = false) {
   const errors: string[] = []
   const block = castingBlock(s)
   if (block) errors.push(block)
-  if (effects.flash && effects.duration) errors.push('Flash is instant.')
-  if (effects.fog && effects.volume) errors.push('Choose either fog or liquid.')
+  const conflict = incompatibleEffects(c)
+  if (conflict) errors.push(conflict)
   if (
     effects.anchor &&
     (!c.trigger?.trim() ||
@@ -415,6 +431,8 @@ export function plan(s: Live, id: string, c: Choices = basic, prepare = false) {
       (s.stress >= 2 && s.anchors.filter((x) => !x.permanent).length >= 2 * s.magnitude))
   )
     errors.push('Specify an anchor trigger, with room for stress. Cast directly.')
+  if (effects.anchor && c.keyed && !['name', 'taglock'].includes(c.keyed))
+    errors.push('Confirm the key without entering a true name.')
   if (effects.blend && (!c.blendWith || c.blendWith === sp.id || prepare))
     errors.push('Choose a different spell to blend and cast directly.')
   if (effects.blend && effects.anchor) errors.push('Finish the blend before anchoring.')
@@ -429,7 +447,6 @@ export function plan(s: Live, id: string, c: Choices = basic, prepare = false) {
         ? 'Spend ' + (earned - used) + ' more or reduce sources.'
         : 'Need ' + (used - earned) + ' more points.',
     )
-  if (effects.faster && c.time) errors.push('Choose either extra time or faster casting.')
   if (base === 'Scrying' && used && !c.ingredient)
     errors.push('Augmented Scrying needs its ingredient.')
   if (components.includes('Words') && flawsOf(s).some((f) => f.name === 'Mute'))
@@ -486,6 +503,36 @@ export function plan(s: Live, id: string, c: Choices = basic, prepare = false) {
   }
 }
 
+// Sparse additions only. The control test and every source are fixed before
+// the roll. Pay the actual difference on the spell's capacity scales (pp. 39–40).
+export function extraEffects(s: Live, req: Request) {
+  const { choices: c, id, action } = req
+  const base = plan(s, id, c, action === 'prepare')
+  const one: { key: string; index: number }[] = []
+  const candidates: Bonus[] = []
+  for (const [key, f] of Object.entries(base.fields)) {
+    // New anchors and blends require prior contact or a paired casting.
+    if ((key === 'anchor' || key === 'blend') && !c.spend[key]) continue
+    const from = c.spend[key] ?? 0
+    for (let i = from + 1; i < f.options.length; i++) {
+      const extra = f.options[i].cost - f.options[from].cost
+      if (extra === 2) candidates.push({ [key]: i })
+      if (extra === 1) one.push({ key, index: i })
+    }
+  }
+  for (const [i, a] of one.entries())
+    for (const b of one.slice(i + 1))
+      if (a.key !== b.key) candidates.push({ [a.key]: a.index, [b.key]: b.index })
+  return candidates.flatMap((bonus) => {
+    const choices = { ...c, spend: { ...c.spend, ...bonus } }
+    const next = plan(s, id, choices, action === 'prepare', true)
+    if (next.errors.length || next.mode !== base.mode || next.net !== base.net) return []
+    const label = Object.entries(bonus)
+      .map(([k, i]) => base.fields[k].label + ' · ' + base.fields[k].options[i].value)
+      .join(' + ')
+    return [{ bonus, label }]
+  })
+}
 export function scroungePlan(s: Live, risk: boolean) {
   const sources = ['Lucky', 'Trick Bag'].filter((name) => featsOf(s).some((f) => f.name === name))
   if (s.battleEdge) sources.push('Company victory')
@@ -538,6 +585,24 @@ export function resolveMagic(
   if (first && (!test || !canRetry(s, test, mode, first, c.exertion)))
     throw Error('Stubborn is not available.')
   const result = test && resolveTest(s, test, mode, dice, net, first)
+  const odd =
+    s.field === 'unstable' && result && test?.id === 'control' && dice[result.kept] % 2
+      ? dice[result.kept]
+      : 0
+  let augmented: Choices | undefined
+  if (req.bonus !== undefined) {
+    if (
+      !odd ||
+      !req.bonus ||
+      !extraEffects(s, req).some(
+        ({ bonus }) =>
+          Object.keys(bonus).length === Object.keys(req.bonus!).length &&
+          Object.entries(bonus).every(([key, n]) => req.bonus![key] === n),
+      )
+    )
+      throw Error('Only an odd kept unstable control roll grants two extra augmentations.')
+    augmented = { ...c, spend: { ...c.spend, ...req.bonus } }
+  }
   const lines: string[] = []
   let changes: Patch = {}
   let awry = false
@@ -643,7 +708,7 @@ export function resolveMagic(
     case 'cast':
     case 'prepare': {
       const prepare = action === 'prepare'
-      const p = plan(s, id, c, prepare)
+      const p = plan(s, id, augmented ?? c, prepare, !!augmented)
       const failed = result && !result.ok
       offer = !!(
         failed &&
@@ -680,7 +745,7 @@ export function resolveMagic(
             details: p.details,
             focused: p.duration === 'Concentration',
             absorbed,
-            formula: JSON.stringify({ ...c, mode: 'auto', ruling: undefined }),
+            formula: JSON.stringify({ ...(augmented ?? c), mode: 'auto', ruling: undefined }),
           },
         ]
         stress = gain(stress)
@@ -709,8 +774,12 @@ export function resolveMagic(
               .map(([k, v]) => k + ' +' + v)
               .join(' · '),
         )
-      if (s.field === 'unstable' && result && dice[result.kept] % 2)
-        lines.push('Unstable field · GM assigns 2 additional augmentations.')
+      if (odd)
+        lines.push(
+          'Unstable field · kept ' +
+            odd +
+            (augmented ? ' · 2 extra augmentations spent' : ' · assign 2 extra augmentations'),
+        )
       if (c.helpers) lines.push(failed ? 'Each helper takes 1 stress.' : 'Helpers avoid stress.')
       if (c.dark)
         lines.push(
@@ -733,5 +802,5 @@ export function resolveMagic(
     changes.stress = stress
     lines.push('Stress · ' + stresses[s.stress] + ' → ' + stresses[stress])
   } else delete changes.stress
-  return { title, outcome, lines, changes, offer, awry }
+  return { title, outcome, lines, changes, offer, awry, odd, augmented }
 }

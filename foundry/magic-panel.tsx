@@ -46,12 +46,13 @@ const choices = (list: string[]) =>
 type Control = { v: ArcaneView; send: (m: Cast) => void; disabled: boolean }
 type TargetProps = {
   v: ArcaneView
+  anchored?: boolean
   p: { reach: string; target: string; base: string; sp: Spell }
   c: Choices
   change: (x: Partial<Choices>) => void
   disabled: boolean
 }
-export function Targeting({ v, p, c, change, disabled }: TargetProps) {
+export function Targeting({ v, p, c, change, disabled, anchored = false }: TargetProps) {
   const { r, self } = v,
     fixed = ['Self', 'None'].includes(p.reach),
     target = fixed ? self : c.target || self,
@@ -59,11 +60,15 @@ export function Targeting({ v, p, c, change, disabled }: TargetProps) {
     structure = !!c.structure
   let area,
     warning = ''
-  try {
-    area = spellArea(v, self, p.reach, p.target, c, p.base)
-  } catch (e) {
-    warning = (e as Error).message
-  }
+  if (anchored && !fixed && !c.target && !structure) warning = 'Choose the target or centre.'
+  else if (anchored && !fixed && c.distance === undefined)
+    warning = 'Measure from the anchor to the target or centre.'
+  else
+    try {
+      area = spellArea(v, self, p.reach, p.target, c, p.base, anchored)
+    } catch (e) {
+      warning = (e as Error).message
+    }
   const ids = Object.keys(r.names).filter((k) => onField(v, k)),
     pc = r.pc[target],
     npc = r.npc[target]
@@ -115,18 +120,25 @@ export function Targeting({ v, p, c, change, disabled }: TargetProps) {
           <label>
             Target or centre
             <select
-              value={structure ? '@site' : target}
+              value={structure ? '@site' : anchored && !c.target ? '' : target}
               onChange={(e) => {
                 const position = e.target.value === '@site'
                 change({
                   target: position ? '' : e.target.value,
                   structure: position ? site?.name : undefined,
-                  ...(position || structure ? { distance: undefined, targets: [] } : {}),
+                  ...(position || structure || anchored
+                    ? { distance: undefined, targets: [] }
+                    : {}),
                   item: '',
                   counterId: '',
                 })
               }}
             >
+              {anchored && (
+                <option value="" disabled>
+                  Choose the target
+                </option>
+              )}
               {!structure && !onField(v, target) && (
                 <option disabled value={target}>
                   Choose a target
@@ -137,20 +149,24 @@ export function Targeting({ v, p, c, change, disabled }: TargetProps) {
             </select>
           </label>
         )}
-        {(!v.combat || structure) && !fixed && p.reach !== 'Touch' && (
+        {(anchored || !v.combat || structure) && !fixed && (anchored || p.reach !== 'Touch') && (
           <label>
-            {structure ? 'Distance to structure · yd' : 'Distance · yd'}
+            {anchored
+              ? 'From anchor · yd'
+              : structure
+                ? 'Distance to structure · yd'
+                : 'Distance · yd'}
             <input
               type="number"
               min={0}
-              value={c.distance ?? (structure ? '' : 0)}
+              value={c.distance ?? (structure || anchored ? '' : 0)}
               onChange={(e) =>
                 change({ distance: e.target.value === '' ? undefined : +e.target.value })
               }
             />
           </label>
         )}
-        {list && (
+        {list && !anchored && (
           <label>
             Intent
             <select value={c.note || list[0]} onChange={(e) => change({ note: e.target.value })}>
@@ -187,7 +203,7 @@ export function Targeting({ v, p, c, change, disabled }: TargetProps) {
           </label>
         )}
       </div>
-      {!structure && target === self && p.base === 'Blast' && (
+      {!structure && (!anchored || c.target) && target === self && p.base === 'Blast' && (
         <small role="alert">
           Blast is centred on the caster. Select another target to direct it away.
         </small>
@@ -196,7 +212,9 @@ export function Targeting({ v, p, c, change, disabled }: TargetProps) {
         <small role="alert">{warning}</small>
       ) : (
         <small>
-          {v.combat ? (structure ? 'Entered' : 'Measured') + ' · ' + area?.d + ' yd · ' : ''}
+          {v.combat
+            ? (structure || anchored ? 'Entered' : 'Measured') + ' · ' + area?.d + ' yd · '
+            : ''}
           Affected ·{' '}
           {[c.structure, ...(area?.ids ?? []).map((k) => r.names[k])].filter(Boolean).join(', ')}
         </small>
@@ -264,33 +282,101 @@ export function Targeting({ v, p, c, change, disabled }: TargetProps) {
           </select>
         </label>
       )}
-      {!!c.spend.anchor && (
-        <label>
-          Object or place · trigger
-          <input
-            type="text"
-            value={c.trigger || ''}
-            placeholder="Confirm contact and describe the condition"
-            onChange={(e) => change({ trigger: e.target.value })}
-          />
-        </label>
+      {!!c.spend.anchor && !anchored && (
+        <>
+          <label>
+            Object or place · trigger
+            <input
+              type="text"
+              disabled={c.keyed === 'name'}
+              value={c.trigger || ''}
+              maxLength={180}
+              placeholder="Describe contact and condition without secret names"
+              onChange={(e) => change({ trigger: e.target.value })}
+            />
+          </label>
+          <label>
+            Keyed to a particular person
+            <select
+              value={c.keyed ?? ''}
+              onChange={(e) =>
+                change({
+                  keyed: (e.target.value || undefined) as Choices['keyed'],
+                  trigger:
+                    e.target.value === 'name'
+                      ? 'Private condition agreed with the GM'
+                      : c.keyed === 'name'
+                        ? ''
+                        : c.trigger,
+                })
+              }
+            >
+              <option value="">No</option>
+              <option value="taglock">Taglock confirmed</option>
+              <option value="name">True name confirmed privately</option>
+            </select>
+          </label>
+          <small>
+            Touch the object or place when casting. Use a public description. Never enter a true
+            name.
+          </small>
+        </>
       )}
-      {!!c.spend.blend && (
-        <label>
-          Paired spell
-          <select value={c.blendWith || ''} onChange={(e) => change({ blendWith: e.target.value })}>
-            <option value="">Choose…</option>
-            {spells
-              .filter((x) => x.id !== p.sp.id)
-              .map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name}
-                </option>
-              ))}
-          </select>
-        </label>
+      {!!c.spend.blend && !anchored && (
+        <>
+          <div className="bc-line">
+            <label>
+              Paired caster
+              <select
+                value={c.partner || self}
+                onChange={(e) =>
+                  change({ partner: e.target.value, blendWith: '', simultaneous: false })
+                }
+              >
+                {ids
+                  .filter((k) => r.pc[k] && gifted(r.pc[k]) && !r.pc[k].severed)
+                  .map((k) => (
+                    <option key={k} value={k}>
+                      {k === self ? 'I cast both' : r.names[k]}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label>
+              Paired spell
+              <select
+                value={c.blendWith || ''}
+                onChange={(e) => change({ blendWith: e.target.value })}
+              >
+                <option value="">Choose…</option>
+                {r.pc[c.partner || self] &&
+                  spellsOf(r.pc[c.partner || self])
+                    .filter((x) => x.id !== p.sp.id)
+                    .map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.name}
+                      </option>
+                    ))}
+              </select>
+            </label>
+          </div>
+          {c.partner && c.partner !== self && (
+            <label className="bc-check">
+              <input
+                type="checkbox"
+                checked={!!c.simultaneous}
+                onChange={(e) => change({ simultaneous: e.target.checked })}
+              />
+              Both sorcerers cast at the same time
+            </label>
+          )}
+          <small>
+            Each spell spends one augmentation. Resolve the first roll and any GM approval before
+            the second roll. The GM decides the combined effect.
+          </small>
+        </>
       )}
-      {!list && (
+      {!list && !anchored && (
         <input
           type="text"
           aria-label="Spell intent"
@@ -299,7 +385,7 @@ export function Targeting({ v, p, c, change, disabled }: TargetProps) {
           onChange={(e) => change({ note: e.target.value })}
         />
       )}
-      {help.length > 0 && r.pc[self] && (
+      {!anchored && help.length > 0 && r.pc[self] && (
         <details>
           <summary>Assistants · +{c.helpers + (c.assistanceBonus ?? 0)}</summary>
           <div className="bc-line">{multi('assistants', help)}</div>
@@ -603,8 +689,8 @@ export function Arcana({ v, send, disabled }: Control) {
             </button>
           </div>
           <small>
-            A dead field ends spells and preparations. In an unstable field the GM assigns the two
-            bonus effects on an odd control roll.
+            A dead field ends spells and preparations. An unstable field costs one point. Spend two
+            extra augmentations after an odd kept control roll.
           </small>
         </details>
       )}

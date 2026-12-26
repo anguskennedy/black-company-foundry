@@ -1,8 +1,22 @@
 # The Black Company for Foundry
 
-Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 0.11.0
+Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 0.12.0
 
 The [0.8.0 rulebook audit](RULEBOOK-AUDIT-080.md) tracks the fixes and remaining GM workarounds.
+
+## Changes in 0.12.0
+
+### Persistent sorcery
+
+Use **Spells** on the maker’s sheet. The cost and control rules are on pp. 37–40, expert sorcery on p. 57, fields on p. 58 and Magnitude on p. 59 of Playtest 3.1.
+
+- **Anchor a spell.** Touch the object or place while casting. Choose the holding period separately from the spell’s own duration. Record a public condition. If it depends on a particular person, confirm a taglock or confirm the true name privately. Never enter the name. The private option stores only a reminder to consult the GM.
+- **Improve anchor.** Outside combat, select the anchored spell and record completed work at two hours per day. Up to three assistants who know that spell can divide the work with the maker. Change helpers between entries if necessary. Use **Finish remaining work** for a divided final day. The first increase takes ten days alone, the next two take one and three months, then one, three and ten years. After the sixth increase the book gives no further period. The GM must supply it. Completing each period unlocks one additional augmentation. Choose its effect and click **Apply increase**.
+- **Elapsed time.** The spell clock uses 30 days per month and 365 per year. For a temporary anchor, record elapsed time once. If **Care** or **Spells → Elapsed** has already covered the work, the sheet uses that time. Otherwise confirm the uncovered interval on the maker’s spell clock. Work grants no rest and advances no other character’s clock. A temporary anchor must still be active when work finishes.
+- **Make permanent.** The GM confirms the agreed shares of exactly 10 Power from the maker and up to two other sorcerers. The anchor releases its stress cost. Only advancement restores spent Power.
+- **Check conditions at round start.** The GM’s encounter board lists permanent anchors belonging to soldiers on the roster. Review them before the first action. Select **Condition not met**, or choose a target, measure from the anchor and activate. **Undo** restores the review and affected actors together. A trigger costs no action from the maker. Using an enchanted item or potion is a separate choice on the sheet and costs its user an action and one stress. Handle off-roster anchors, intent, movement and the exact conditions at the table.
+- **Blend two spells.** Pay one augmentation on each casting. Choose **I cast both** or name the other caster. With two casters, agree to cast simultaneously and confirm this on both sheets. Resolve the first roll and any GM approval, then use **Plan paired spell** on the other sheet in the same round. Each caster pays their own costs. The GM decides the combined effect. Closing an incomplete pair leaves both costs and dice as played.
+- **Unstable fields.** Use **Cast from Spells** and pay the normal impeding-field point. An odd kept spellcasting die opens a choice of two extra augmentations. Spend both together or split them between capacities. Closing the prompt leaves the points for the GM to adjudicate. Approval and prepared release preserve the original allocation. Resolve blind rolls manually with the GM.
 
 ## Changes in 0.11.0
 
@@ -226,9 +240,9 @@ Use **Cast from Spells** on the board or the **Spells** tab on the actor. The co
 
 ### Expert sorcery and GM rulings
 
-- **Anchors and blends.** Choose an anchor duration and describe its location and trigger. On the same spell the GM can trigger it or let a soldier use it for one stress. The GM decides when the condition occurs, including repeated triggers for permanent anchors. Advance time once using Care or the elapsed time controls on Spells. Allow the listed work period before adding a point. Permanence spends ten Power shared as evenly as possible between up to three contributors. For a blend select the other spell on each cast. Both have to pay the extra point. The GM adjudicates the combined result.
+- **Anchors and blends.** See [Persistent sorcery](#persistent-sorcery) for the work schedule, sharing Power, trigger conditions and paired casts. Select the spell on the maker’s sheet to trigger a temporary anchor or let a soldier use an item.
 - **Power and spirits.** Use **Power, guilt & spirits** to set power aside, test guilt, resolve astral resistance, track feeding and recover drained skills. The GM can set possession, confirm abjuration and sever power after the true name is spoken. Never enter the private name. On attacks against a caster, mark an inscribed true name only if the weapon actually bears it.
-- **Magnitude and fields.** The GM sets the field and Magnitude on each relevant sheet. Magnitude changes augmentation budgets, immunity, study, assistance, resilience, Power advancement, ritual speed and battle contributions. Dead fields end active magic. Enhancing fields grant a point. Impeding and unstable fields cost one. Assign the two extra unstable-field points after an odd control roll with the GM.
+- **Magnitude and fields.** The GM sets the field and Magnitude on each relevant sheet. Magnitude changes augmentation budgets, immunity, study, assistance, resilience, Power advancement, ritual speed and battle contributions. Dead fields end active magic. Enhancing fields grant a point. Impeding and unstable fields cost one. Spend the two extra points when the kept unstable-field control die is odd.
 - **Timing and interpretation.** The planner uses the individual spell text and pp. 39–40 for capacities where sample builds or p. 42 differ. For mixed timers a round is five seconds, a month thirty days and a year 365 days. The table confirms study, scrounging, prolonged casting and rest. Narrative effects, spiritual bargains, moving areas after casting, exempting particular targets, secondary changes from partial Resistance and unusual Thaumaturgy alterations need GM judgement. Use **GM effects** for agreed special costs.
 
 ## Campaign play in 0.5.0

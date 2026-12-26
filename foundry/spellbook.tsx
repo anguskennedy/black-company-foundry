@@ -1,3 +1,5 @@
+import { AnchorWork, Permanence } from './anchor-panel'
+import { anchorReview } from './anchors'
 import { RollRuling } from './roll-ruling'
 import { Targeting } from './magic-panel'
 import { onField, type ArcaneView, type Cast } from './weave'
@@ -133,6 +135,8 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
   const badges = (key: string) =>
     [
       s.focus.id === key ? 'Active' : '',
+      s.anchors.some((x) => x.id === key) ? 'Anchored' : '',
+      s.blends.some((x) => x.id === key) ? 'Blending' : '',
       s.prepared.some((h) => h.id === key) ? 'Prepared' : '',
       s.spent.includes(key) ? 'Spent' : '',
     ]
@@ -222,11 +226,58 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
                 Manual targets / private roll
               </label>
             )}
-            {s.blends.map((x, j) => (
-              <small key={j}>
-                Awaiting blend · {x.id} + {x.choices.blendWith}
-              </small>
-            ))}
+            {Object.entries(v.r.pc).flatMap(([who, other]) =>
+              other.blends.map((x, j) => {
+                const owner = who === v.self
+                const partner =
+                  Object.keys(v.r.pc).find((k) => (v.r.refs?.[k] ?? k) === x.partner) ??
+                  (x.partner ? '' : who)
+                if (!owner && partner !== v.self) return null
+                const next = spells.find((sp) => sp.id === x.choices.blendWith)
+                const together = partner !== who
+                const stale =
+                  together &&
+                  (x.round !== (v.combat ? v.f.round : 0) || x.encounter !== (v.encounter ?? ''))
+                return (
+                  <div key={who + '-' + j} className="bc-held">
+                    <small>
+                      {stale ? 'Earlier blend' : 'Awaiting blend'} · {v.r.names[who]} ·{' '}
+                      {spellsOf(other).find((sp) => sp.id === x.id)?.name ?? x.id} +{' '}
+                      {v.r.names[partner] ?? 'Other caster'} · {next?.name ?? x.choices.blendWith}
+                    </small>
+                    <div className="bc-line">
+                      {partner === v.self && next && !stale && (
+                        <button
+                          type="button"
+                          disabled={disabled}
+                          onClick={() => {
+                            select(next.id)
+                            prepare(false)
+                            setManual(false)
+                            set({ ...basic, partner: who, blendWith: x.id, spend: { blend: 1 } })
+                          }}
+                        >
+                          Plan paired spell
+                        </button>
+                      )}
+                      {owner && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            send(
+                              { action: 'clearBlend', id: x.id, choices: basic, index: j },
+                              clear,
+                            )
+                          }
+                        >
+                          Close without refund
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )
+              }),
+            )}
             {s.anchors.map(
               (x, index) =>
                 x.id === id && (
@@ -240,77 +291,69 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
                           : +x.days.toFixed(2) + ' days left'}
                     </b>
                     <small>{plan(s, id, x.choices).details}</small>
-                    {v.gm && (
-                      <div className="bc-line">
-                        <button
-                          type="button"
-                          onClick={() => send({ action: 'trigger', id, choices: c, index }, clear)}
-                        >
-                          Trigger
-                        </button>
-                        <select
-                          aria-label="Item user"
-                          value={user}
-                          onChange={(e) => setUser(e.target.value)}
-                        >
-                          {Object.keys(v.r.pc)
-                            .filter((k) => onField(v, k))
-                            .map((k) => (
-                              <option key={k} value={k}>
-                                {v.r.names[k]}
-                              </option>
-                            ))}
-                        </select>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            send({ action: 'item', id, target: user, choices: c, index }, clear)
-                          }
-                        >
-                          Use item · 1 stress
-                        </button>
-                      </div>
+                    {x.choices.keyed && (
+                      <small>
+                        {x.choices.keyed === 'name'
+                          ? 'True name confirmed privately'
+                          : 'Keyed by taglock'}
+                      </small>
                     )}
-                    {!v.combat && (
-                      <details>
-                        <summary>Improve anchor</summary>
-                        <small>
-                          After{' '}
-                          {[
-                            '10 days',
-                            '1 month',
-                            '3 months',
-                            '1 year',
-                            '3 years',
-                            '10 years',
-                            '30 years',
-                          ][x.later] || 'GM-agreed work'}{' '}
-                          at 2 hours a day, load this formula and increase a capacity by one point.
-                        </small>
+                    {v.gm &&
+                      (x.permanent && v.combat && anchorReview(v.f, s, v.self, index).reviewed ? (
+                        <small>Reviewed this round</small>
+                      ) : (
                         <div className="bc-line">
-                          <button type="button" onClick={() => set(x.choices)}>
-                            Load formula
-                          </button>
                           <button
                             type="button"
                             onClick={() =>
-                              send({ action: 'improve', id, choices: c, index }, clear)
+                              send({ action: 'trigger', id, choices: c, index }, clear)
                             }
                           >
-                            Apply increase
+                            Trigger
                           </button>
-                          {v.gm && !x.permanent && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                send({ action: 'permanent', id, choices: c, index }, clear)
-                              }
-                            >
-                              Make permanent · spend 10 Power split with selected helpers
-                            </button>
-                          )}
+                          <select
+                            aria-label="Item user"
+                            value={user}
+                            onChange={(e) => setUser(e.target.value)}
+                          >
+                            {Object.keys(v.r.pc)
+                              .filter((k) => onField(v, k))
+                              .map((k) => (
+                                <option key={k} value={k}>
+                                  {v.r.names[k]}
+                                </option>
+                              ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              send({ action: 'item', id, target: user, choices: c, index }, clear)
+                            }
+                          >
+                            Use item · 1 stress
+                          </button>
                         </div>
-                      </details>
+                      ))}
+                    {!v.combat && (
+                      <>
+                        <AnchorWork
+                          key={
+                            id + '-' + index + '-' + x.later + '-' + (x.work?.sessions.length ?? 0)
+                          }
+                          index={index}
+                          v={v}
+                          disabled={disabled}
+                          send={(m) => send(m, clear)}
+                        />
+                        {v.gm && !x.permanent && (
+                          <Permanence
+                            v={v}
+                            disabled={disabled}
+                            index={index}
+                            send={(m) => send(m, clear)}
+                          />
+                        )}
+                      </>
                     )}
                   </section>
                 ),
@@ -365,6 +408,7 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
               disabled={
                 disabled ||
                 !!p.errors.length ||
+                (!!c.spend.blend && !!c.partner && c.partner !== v?.self && !c.simultaneous) ||
                 !!(
                   v?.combat &&
                   !manual &&
@@ -412,6 +456,12 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
               {preparing && ' On success, take 1 stress.'}
               {p.mode === 'edge' && p.test && ' Risk 1 stress.'}
               {p.mode === 'pay' && p.test && ' Take 1 stress.'}
+            </small>
+          )}
+          {s.field === 'unstable' && (
+            <small>
+              Unstable field · one point required. If the kept control die is odd, choose two extra
+              augmentations after rolling.
             </small>
           )}
           {p.unseen && <p role="alert">Unseen target · Automatically goes awry.</p>}

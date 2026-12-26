@@ -1,6 +1,7 @@
 import { snapshot, checkApproach, withApproach, checkRuling } from './approach.mjs'
 import { ranks, settleRanks } from './ranks'
 import { tacticPlan, tacticResult } from './tactics'
+import { publicChoices } from './sorcery'
 import { weave, settle } from './weave'
 import { artillery, battle, captureDue, soldiers, siege } from './war'
 import { arcanaDefaults, crumble, guidedShot } from './arcana'
@@ -29,7 +30,7 @@ import {
   tokenStatus,
 } from './skirmish'
 import { diceCount } from './play'
-import { testRoll, postRoll, values, reviewedDice } from './rolls.mjs'
+import { chooseExtra, testRoll, postRoll, values, reviewedDice } from './rolls.mjs'
 
 const id = 'black-company'
 const { Actor, Scene, Combat, ChatMessage } = foundry.documents
@@ -1026,6 +1027,31 @@ async function command(combat, before, cmd, who) {
   let changes = {},
     remember = true,
     positions
+  if (cmd === 'anchor') {
+    const { pc, cast } = who
+    if (
+      !r.pc[pc]?.anchors[cast.index]?.permanent ||
+      !['trigger', 'skipTrigger'].includes(cast.action) ||
+      turn(f, r).result
+    )
+      throw Error('Review the current permanent anchor.')
+    const rolls = []
+    const draw = async (n, faces = 100) => {
+      const d = await new foundry.dice.Roll(n + 'd' + faces).evaluate({ allowInteractive: true })
+      rolls.push(d)
+      return values(d)
+    }
+    const result = await weave({ ...before, combat: true, encounter: combat.id }, pc, cast, draw)
+    const now = check(combat, before)
+    if (!same(now.distances, before.distances))
+      throw Error('The targets moved. Check the anchor again.')
+    if (
+      cast.action === 'trigger' &&
+      !(await postRoll(rolls, { content: resultCard(result) }, 'public'))
+    )
+      throw Error('Chat failed.')
+    return commit(combat, before, result)
+  }
   if (cmd === 'ranks') {
     const group = ranks(who)
     if (f.ranks) {
@@ -1691,6 +1717,7 @@ function magicField(a, user = game.user) {
     return {
       ...before,
       combat: true,
+      encounter: combat.id,
       doc: combat,
       self: keyOf(combat, a),
       get: (k) => actorAt(combat, k),
@@ -1761,6 +1788,7 @@ export function arcane(sheet) {
     run: (m) =>
       lock(async () => {
         if (!sheet.isEditable) throw Error('Choose a sheet you own.')
+        m = { ...m, choices: publicChoices(m.choices) }
         const mode = game.settings.get('core', 'messageMode')
         const secret = m.action === 'prophecy'
         if (!secret && !['public', 'ic'].includes(mode))
@@ -1773,7 +1801,18 @@ export function arcane(sheet) {
             content:
               m.action === 'sever'
                 ? '<p>This permanently prevents the selected sorcerer from casting or assisting.</p>'
-                : '<p>Spend 10 Power permanently, split between the caster and any selected contributors?</p>',
+                : '<p>Spend 10 Power permanently? ' +
+                  (m.shares ?? [])
+                    .map(
+                      (cost, j) =>
+                        foundry.utils.escapeHTML(
+                          view.r.names[[view.self, ...(m.choices.assistants ?? [])][j]] ?? '',
+                        ) +
+                        ' −' +
+                        Number(cost),
+                    )
+                    .join(' · ') +
+                  '</p>',
             yes: { label: 'Confirm' },
           })
           if (!ok) return
@@ -1781,10 +1820,21 @@ export function arcane(sheet) {
         const field = magicField(a)
         checkApproach(view.r.pc[view.self]?.approach, field.r.pc[field.self]?.approach ?? null)
         if (
-          ['trigger', 'item', 'improve', 'permanent'].includes(m.action) &&
+          ['trigger', 'skipTrigger', 'item', 'improve', 'permanent', 'work'].includes(m.action) &&
           !same(field.r.pc[field.self]?.anchors, view.r.pc[view.self]?.anchors)
         )
           throw Error('The anchors changed. Review the remaining spells before using one.')
+        if (
+          (m.action === 'clearBlend' || m.choices?.spend?.blend) &&
+          !same(field.r.pc[field.self]?.blends, view.r.pc[view.self]?.blends)
+        )
+          throw Error('The blend changed. Review the pending castings.')
+        if (
+          ['trigger', 'item', 'skipTrigger'].includes(m.action) &&
+          field.combat &&
+          field.f.revision !== view.f.revision
+        )
+          throw Error('Check the current round and trigger again.')
         if (m.choices?.structure && field.f.revision !== view.f.revision)
           throw Error('Review the current siege position before casting.')
         if (!same(field.distances, view.distances)) {
@@ -1802,6 +1852,7 @@ export function arcane(sheet) {
           rolls.push(roll)
           return values(roll)
         }
+        let bonus
         const result = await weave(
           field,
           field.self,
@@ -1824,12 +1875,14 @@ export function arcane(sheet) {
               yes: { label: 'Retry' },
               no: { label: 'Keep failure' },
             }))),
+          async (s, req, kept) => (bonus = await chooseExtra(s, req, kept)),
         )
         verifyField(field, a, game.user)
         const ask =
           !game.user.isGM &&
           (result.approach ||
             field.combat ||
+            (m.choices?.spend?.blend && m.choices.partner && m.choices.partner !== field.self) ||
             Object.keys(result.changes).some((k) => k !== field.self))
         const data = {
           speaker: ChatMessage.getSpeaker({ actor: a, token: a.token }),
@@ -1844,7 +1897,7 @@ export function arcane(sheet) {
                 combat: field.doc?.id ?? '',
                 revision: field.f.revision,
                 approach: result.approach,
-                m,
+                m: bonus ? { ...m, bonus } : m,
                 rescue,
                 retried,
                 summary: resultCard(result),
