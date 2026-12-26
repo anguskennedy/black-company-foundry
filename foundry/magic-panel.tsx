@@ -1,3 +1,5 @@
+import { alterationFields, alterSpell } from './alterations'
+import type { Effect } from './arcana'
 import { SourceArea } from './source-area'
 import { spellAreas } from './skirmish'
 import { useState } from 'react'
@@ -20,7 +22,7 @@ import {
   type Cast,
   type ArcaneView,
 } from './weave'
-import { basic, type Choices, type Spell } from './sorcery'
+import { basic, remainingQuestions, type Choices, type Spell } from './sorcery'
 import { effectsOf, mysticFields, magnitudeSense, heldFast } from './arcana'
 
 const options: Record<string, string[]> = {
@@ -53,7 +55,7 @@ type Control = { v: ArcaneView; send: (m: Cast) => void; disabled: boolean }
 type TargetProps = {
   v: ArcaneView
   anchored?: boolean
-  p: { reach: string; target: string; base: string; sp: Spell }
+  p: { reach: string; target: string; base: string; sp: Spell; effects?: Record<string, string> }
   c: Choices
   change: (x: Partial<Choices>) => void
   disabled: boolean
@@ -123,6 +125,73 @@ function FireLuck({
     </div>
   )
 }
+function Alterations({
+  e,
+  p,
+  c,
+  change,
+  disabled,
+}: Pick<TargetProps, 'p' | 'c' | 'change' | 'disabled'> & { e: Effect }) {
+  const budget = Number(p.effects?.options ?? 1)
+  const data = alterationFields(e)
+  let preview
+  try {
+    preview = alterSpell(e, c, budget).summary
+  } catch (error) {
+    preview = (error as Error).message
+  }
+  return (
+    <>
+      <label>
+        Alteration
+        <select
+          disabled={disabled}
+          value={c.alteration === 'dispel' ? 'dispel' : 'change'}
+          onChange={(ev) => change({ alteration: ev.target.value, revisions: {} })}
+        >
+          <option value="change">Change capacities</option>
+          <option value="dispel">Dispel · {e.power + 1} options</option>
+        </select>
+      </label>
+      {c.alteration !== 'dispel' &&
+        data?.keys.map((key) => {
+          const field = data.fields[key],
+            start = e.spend?.[key] ?? 0
+          return (
+            <label key={key}>
+              {field.label}
+              <select
+                disabled={disabled}
+                value={c.revisions?.[key] ?? start}
+                onChange={(ev) =>
+                  change({ revisions: { ...c.revisions, [key]: Number(ev.target.value) } })
+                }
+              >
+                {field.options.map(({ value, cost }, index) => {
+                  const delta = cost - (field.options[start]?.cost ?? 0)
+                  return (
+                    <option
+                      key={index}
+                      value={index}
+                      disabled={key === 'duration' && value === 'Concentration'}
+                    >
+                      {value} · {delta === 0 ? 'current' : (delta > 0 ? '+' : '') + delta + ' pts'}
+                    </option>
+                  )
+                })}
+              </select>
+            </label>
+          )
+        })}
+      <small>
+        {budget} available · {preview}
+      </small>
+      {c.revisions?.area !== undefined && (
+        <small>Confirm who is in the changed radius with the GM.</small>
+      )}
+    </>
+  )
+}
 export function Targeting({ v, p, c, change, disabled, anchored = false }: TargetProps) {
   const { r, self } = v,
     fixed = ['Self', 'None'].includes(p.reach),
@@ -143,6 +212,7 @@ export function Targeting({ v, p, c, change, disabled, anchored = false }: Targe
   const ids = Object.keys(r.names).filter((k) => onField(v, k)),
     pc = r.pc[target],
     npc = r.npc[target]
+  const counter = effectsOf(pc ?? npc).find((e) => (e.casting ?? e.id) === c.counterId)
   const list = options[p.base]
   const multi = (key: 'targets' | 'assistants' | 'masks', keys: string[]) =>
     keys.map((k) => {
@@ -230,6 +300,8 @@ export function Targeting({ v, p, c, change, disabled, anchored = false }: Targe
                     : {}),
                   item: '',
                   counterId: '',
+                  revisions: {},
+                  alteration: undefined,
                 })
               }}
             >
@@ -344,7 +416,9 @@ export function Targeting({ v, p, c, change, disabled, anchored = false }: Targe
             Active spell
             <select
               value={c.counterId || ''}
-              onChange={(e) => change({ counterId: e.target.value })}
+              onChange={(e) =>
+                change({ counterId: e.target.value, revisions: {}, alteration: undefined })
+              }
             >
               <option value="">Choose…</option>
               {effectsOf(pc ?? npc).map((e) => (
@@ -354,16 +428,8 @@ export function Targeting({ v, p, c, change, disabled, anchored = false }: Targe
               ))}
             </select>
           </label>
-          {p.base === 'Thaumaturgy' && (
-            <label>
-              Alteration
-              <select
-                value={c.alteration || 'remove'}
-                onChange={(e) => change({ alteration: e.target.value })}
-              >
-                {choices(['remove', 'add', 'change', 'dispel'])}
-              </select>
-            </label>
+          {p.base === 'Thaumaturgy' && counter && (
+            <Alterations e={counter} p={p} c={c} change={change} disabled={disabled} />
           )}
         </div>
       )}
@@ -716,7 +782,7 @@ export function Arcana({ v, send, disabled }: Control) {
           )}
           {s.focus.id === 'necromancy' && gm && (
             <button type="button" onClick={() => act('prophecy')}>
-              Secret answer · GM only
+              Secret answer · GM only · {remainingQuestions(s)} left
             </button>
           )}
           {s.focus.id === 'finding' && (

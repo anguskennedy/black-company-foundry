@@ -1,3 +1,4 @@
+import { alterSpell } from './alterations'
 import {
   increases,
   dayLabel,
@@ -36,6 +37,9 @@ import {
 } from './service'
 import {
   basic,
+  beginFocus,
+  remainingQuestions,
+  describeSpell,
   capacities,
   publicChoices,
   magicTest,
@@ -348,6 +352,19 @@ function dropEffect(r: Roster, k: string, e: Effect, changes: Changes) {
   patch(changes, k, {
     effects: effectsOf(after(r, changes, k)).filter((x) => x !== e),
   })
+}
+// The selected recipient is the point of contact, not the scope of Dispel.
+// Never merge older effects by spell name or by caster alone.
+function castingMembers(r: Roster, target: string, selected: Effect) {
+  if (!selected.casting) return [{ id: target, effect: selected }]
+  return Object.keys(r.names).flatMap((id) =>
+    effectsOf(actor(r, id))
+      .filter(
+        (e) =>
+          e.source === selected.source && e.id === selected.id && e.casting === selected.casting,
+      )
+      .map((effect) => ({ id, effect })),
+  )
 }
 // Reconcile both ends of links before capturing undo. Preserve effects from off-scene casters.
 export function settle(r: Roster, changes: Changes) {
@@ -802,10 +819,17 @@ export async function weave(
   if (m.action === 'prophecy') {
     onlyGM()
     if (s?.focus.id !== 'necromancy') throw Error('Requires Necromancy.')
+    const remaining = remainingQuestions(s)
     const dice = await draw(snags(s, 'power').length ? 2 : 1)
     const g = Math.min(...dice.map((x) => grade(x, s.skills.power.rating)))
-    lines.push('Secret Power · ' + dice.join(' / ') + ' vs ' + s.skills.power.rating + '%')
-    return finish(g === 3 ? 'True · reveal costs or dangers' : g === 2 ? 'True' : 'False')
+    if (remaining === 1) endFocus(r, k, changes)
+    else update({ questionsLeft: remaining - 1 })
+    // report() writes the outcome to the shared combat tracker. Only the local
+    // result can contain the secret roll or the truth of the foretelling.
+    const result = finish('Question answered')
+    result.lines.push('Secret Power · ' + dice.join(' / ') + ' vs ' + s.skills.power.rating + '%')
+    result.outcome = g === 3 ? 'True · reveal costs or dangers' : g === 2 ? 'True' : 'False'
+    return result
   }
   if (m.action === 'finding') {
     if (s?.focus.id !== 'finding') throw Error('Requires Finding.')
@@ -1006,7 +1030,9 @@ export async function weave(
           fireLuck: m.choices.fireLuck,
           sourceArea: m.choices.sourceArea,
           // An anchored counter has no live target until activation.
-          counterId: triggering ? m.choices.counterId : m.choices.counterId || stored.counterId,
+          counterId: m.choices.counterId,
+          alteration: m.choices.alteration,
+          revisions: m.choices.revisions,
         }
       : assisted(r, k, publicChoices(m.choices))
   if (!triggering && !release) {
@@ -1053,19 +1079,31 @@ export async function weave(
     dampened(areas, c.sourceArea)
   const counterTarget = (e: Effect) =>
     (e.casting === c.counterId && !!e.casting) || e.id === c.counterId
-  if (['Dispel', 'Thaumaturgy'].includes(base) && (triggering || !v.anchor)) {
+  if (
+    ['Dispel', 'Thaumaturgy'].includes(base) &&
+    m.action !== 'prepare' &&
+    (triggering || !v.anchor)
+  ) {
     const effect = effectsOf(actor(r, area.center)).find(counterTarget)
     if (effectsOf(actor(r, area.center)).filter(counterTarget).length > 1)
       throw Error('Select the individual casting.')
     if (!effect || effect.source === key(r, proxy))
       throw Error('Choose a spell cast by someone else.')
-    if (
-      base === 'Thaumaturgy' &&
-      (!effect.seconds ||
-        area.center === proxy ||
-        (r.pc[proxy] && !spellsOf(r.pc[proxy]).some((x) => x.id === effect.id)))
-    )
-      throw Error('Alter a known fixed spell on someone else.')
+    if (base === 'Thaumaturgy') {
+      const members = castingMembers(r, area.center, effect)
+      const known = r.pc[proxy]
+        ? spellsOf(r.pc[proxy]).some((x) => x.id === effect.id)
+        : r.npc[proxy]?.slots?.includes(effect.id)
+      if (
+        !known ||
+        !effect.seconds ||
+        (effect.id === 'light-talent' && effect.amount > 0) ||
+        members.some((member) => member.id === proxy)
+      )
+        throw Error('Alter a known fixed spell on someone else.')
+      // A rejected change must leave the spell, action and any anchor intact.
+      for (const member of members) alterSpell(member.effect, c, 1 + (v.options ?? 0))
+    }
   }
   const projectile =
     base === 'Force' && c.item && r.pc[area.center]
@@ -1118,7 +1156,12 @@ export async function weave(
       anchor.permanent && combat ? 'Permanent anchor · round ' + f.round : 'Anchor activated',
       details,
     )
-    if (duration === 'Concentration') patch(changes, proxy, { focus: { id: m.id, details } })
+    if (duration === 'Concentration')
+      patch(changes, proxy, {
+        ...beginFocus(m.id, details, v),
+        // Activation pays no separate Necromancy focus cost to refund later.
+        ...(base === 'Necromancy' ? { resilientFocus: true } : {}),
+      })
   } else if (s) {
     action()
     const req: Request = {
@@ -1188,6 +1231,7 @@ export async function weave(
         update({
           focus: { id: '', details: '' },
           resilientFocus: false,
+          ...(base === 'Necromancy' ? { questionsLeft: 0 } : {}),
           ...(focusRituals.includes(base)
             ? { stress: Math.max(1, (changes[k].stress ?? s.stress) - 1) }
             : {}),
@@ -1239,7 +1283,8 @@ export async function weave(
             },
           ],
         })
-        if (changes[k].focus?.id) update({ focus: { id: '', details: '' }, resilientFocus: false })
+        if (changes[k].focus?.id)
+          update({ focus: { id: '', details: '' }, resilientFocus: false, questionsLeft: 0 })
         lines.push('Partner · ' + r.names[partner])
         return finish('Awaiting ' + c.blendWith + ' · spend 1 point on each spell')
       }
@@ -1405,48 +1450,35 @@ export async function weave(
       if (base === 'Dispel') {
         if (e.power > effective(v.counter)) lines.push(label + 'Dispel insufficient')
         else {
-          dropEffect(r, id, e, changes)
-          lines.push(label + e.name + ' dispelled')
+          for (const member of castingMembers(r, id, e)) {
+            dropEffect(r, member.id, member.effect, changes)
+            lines.push(r.names[member.id] + ' · ' + e.name + ' dispelled')
+          }
         }
       } else {
-        const options = 1 + effective(v.options)
-        if (c.alteration === 'dispel') {
-          if (e.power >= options) throw Error('Remove all remaining augmentations first.')
-          dropEffect(r, id, e, changes)
-        } else {
-          const delta =
-            c.alteration === 'add'
-              ? options
-              : c.alteration === 'change'
-                ? 0
-                : -Math.min(options, e.power)
-          patch(changes, id, {
-            effects: effectsOf(a).map((x) =>
-              x === e
-                ? {
-                    ...x,
-                    note: c.note || x.note,
-                    power: x.power + delta,
-                    amount: ['protection', 'keenness'].includes(x.id)
-                      ? Math.max(1, x.amount + delta)
-                      : x.amount,
-                    details: x.details + ' · Thaumaturgy ' + delta,
-                  }
-                : x,
-            ),
-          })
+        for (const member of castingMembers(r, id, e)) {
+          const { effect, summary } = alterSpell(member.effect, c, 1 + effective(v.options))
+          const who = member.id
+          if (!effect) dropEffect(r, who, member.effect, changes)
+          else
+            patch(changes, who, {
+              effects: effectsOf(after(r, changes, who)).map((x) =>
+                x === member.effect ? effect : x,
+              ),
+            })
+          lines.push(r.names[who] + ' · Thaumaturgy · ' + e.name + ' · ' + summary)
         }
-        lines.push(label + 'Thaumaturgy · ' + e.name)
       }
       continue
     }
-    if (base === 'Light Talent' && v.flash === 1) {
+    const flash = base === 'Light Talent' ? effective(v.flash) : 0
+    if (flash === 1) {
       if (combat) skip(f, id)
       else if (r.pc[id]) patch(changes, id, { panic: true })
       lines.push(label + 'dazed · lose next action')
       continue
     }
-    const blind = base === 'Light Talent' && v.flash > 1 ? v.flash - 1 : 0
+    const blind = Math.max(0, flash - 1)
     if (duration === 'Instant' && !blind) {
       lines.push(label + sp.effects)
       continue
@@ -1459,6 +1491,11 @@ export async function weave(
           : base === 'Resistance'
             ? v.counter || 0
             : blind
+    const recipientDetails =
+      blind && reduction
+        ? describeSpell(sp, p.fields, { ...p.effects, flash: p.fields.flash.options[flash].value })
+            .details
+        : details
     const e: Effect = {
       source: key(r, proxy),
       casting,
@@ -1466,12 +1503,15 @@ export async function weave(
       name: sp.name,
       id: sp.id,
       power: Math.max(0, power - reduction),
-      duration: blind ? blind + ' rounds' : duration,
+      ...(duration !== 'Instant' && duration !== 'Concentration' && !reduction
+        ? { spend: { ...v } }
+        : {}),
+      duration: blind ? blind + (blind === 1 ? ' round' : ' rounds') : duration,
       seconds: blind * 5 || seconds(duration),
       amount,
       item: base === 'Keenness' ? weaponKey(c.item || 'unarmed') : c.item || '',
       ...(projectile ? { rangeYards: distanceYards(reach) } : {}),
-      details: projectile ? details + ' · Next shot · ' + projectile.name : details,
+      details: projectile ? details + ' · Next shot · ' + projectile.name : recipientDetails,
       note: c.note || '',
       muted: !!v.mute,
       boosted: false,

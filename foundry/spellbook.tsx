@@ -11,6 +11,7 @@ import { castingNote, focusRituals } from '../src/rules/spells'
 import { modes, type Live } from './play'
 import {
   basic,
+  beginFocus,
   castingBlock,
   concentrating,
   psychicBlocked,
@@ -663,8 +664,10 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
                   onChange={() =>
                     save({
                       resilientFocus: false,
-                      focus:
-                        s.focus.id === id ? { id: '', details: '' } : { id, details: p.details },
+                      questionsLeft: 0,
+                      ...(s.focus.id === id
+                        ? { focus: { id: '', details: '' } }
+                        : beginFocus(id, p.details, c.spend)),
                     })
                   }
                 />

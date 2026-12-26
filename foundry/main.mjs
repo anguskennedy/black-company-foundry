@@ -60,6 +60,7 @@ class SoldierData extends foundry.abstract.TypeDataModel {
       blends: new ArrayField(new ObjectField(), { initial: [] }),
       resilience: counter(4),
       resilientFocus: flag(),
+      questionsLeft: counter(15),
       spirit: new StringField({ initial: '', nullable: false }),
       drainedPower: counter(99),
       drainedStrength: counter(99),

@@ -33,6 +33,7 @@ export type Choices = {
   counterId?: string
   fireLuck?: Record<string, { pc?: string; risk?: boolean; enemy?: boolean }>
   alteration?: string
+  revisions?: Record<string, number>
   distance?: number
   willing?: boolean
   trigger?: string
@@ -304,6 +305,18 @@ const spellById = (s: Live, id: string) => {
 // An item can give its user focus without teaching them the spell (p. 57).
 export const concentrating = (s: Live) =>
   spellsOf(s).find((p) => p.id === s.focus.id) ?? spells.find((p) => p.id === s.focus.id)
+// Older preparations and active rituals recorded purchases in the description.
+// They did not record previous answers. The GM checks these against table notes.
+const purchasedQuestions = (details: string) =>
+  Math.max(1, Math.min(limit + 1, Number(details.match(/Questions (\d+)/)?.[1] ?? 1)))
+export const remainingQuestions = (s: Live) =>
+  s.focus.id === 'necromancy' ? s.questionsLeft || purchasedQuestions(s.focus.details) : 0
+export function beginFocus(id: string, details: string, spend?: Choices['spend']): Patch {
+  const focus = { id, details }
+  if (id !== 'necromancy') return { focus }
+  const questionsLeft = spend ? 1 + (spend.questions ?? 0) : purchasedQuestions(details)
+  return { focus, questionsLeft }
+}
 const relieve = relieveStress
 const gain = (n: number) => (n >= 4 ? n : n + 1)
 
@@ -313,6 +326,7 @@ export function interrupt(s: Live, patch: Patch = {}, unconscious = false): Patc
   const changes = { ...patch }
   if (sp) {
     changes.focus = { id: '', details: '' }
+    if (sp.id === 'necromancy') changes.questionsLeft = 0
     if (s.resilientFocus) changes.resilientFocus = false
     else if (focusRituals.includes(sp.name)) changes.stress = relieve(s, patch.stress ?? s.stress)
   }
@@ -328,6 +342,50 @@ export function incompatibleEffects(c: Choices) {
   if (fog && volume) return 'Choose either fog or liquid.'
   if (faster && c.time) return 'Choose either extra time or faster casting.'
 }
+export function describeSpell(
+  sp: Spell,
+  fields: Record<string, Cost>,
+  effects: Record<string, string>,
+) {
+  const base = sp.name.split(' (')[0]
+  const target = effects.area
+    ? effects.area + ' radius'
+    : effects.mass || effects.volume || (effects.fog ? effects.fog + ' fog' : sp.target)
+  const reach = effects.range || sp.range
+  const duration = effects.flash ? 'Instant' : effects.duration || sp.duration
+  const components = sp.components.filter((k) => !effects[k.toLowerCase()])
+  const details = [
+    reach !== 'None' ? reach : '',
+    target,
+    duration,
+    base === 'Blast' ? (effects.damage || blast[0]) + ' through armour' : '',
+    fields.counter ? 'Remove ' + (effects.counter || 0) + ' augmentations' : '',
+    components.join(' + ') || 'No components',
+    ...Object.entries(effects)
+      .filter(
+        ([k]) =>
+          ![
+            'area',
+            'range',
+            'damage',
+            'counter',
+            'words',
+            'gestures',
+            'duration',
+            'faster',
+            'mute',
+            'other',
+          ].includes(k),
+      )
+      .map(([k, v]) => fields[k].label + ' ' + v),
+    effects.mute,
+    effects.other && effects.other + ' GM effect points',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  return { target, reach, duration, components, details }
+}
+
 export function plan(s: Live, id: string, c: Choices = basic, prepare = false, unstable = false) {
   const sp = spellById(s, id)
   const base = sp.name.split(' (')[0]
@@ -373,41 +431,7 @@ export function plan(s: Live, id: string, c: Choices = basic, prepare = false, u
   const clocks = time.slice(initial, initial + 7)
   clocks[0] = sp.casting
   const casting = effects.faster || clocks[c.time]
-  const target = effects.area
-    ? effects.area + ' radius'
-    : effects.mass || effects.volume || (effects.fog ? effects.fog + ' fog' : sp.target)
-  const reach = effects.range || sp.range
-  const duration = effects.flash ? 'Instant' : effects.duration || sp.duration
-  const components = sp.components.filter((k) => !effects[k.toLowerCase()])
-  const details = [
-    reach !== 'None' ? reach : '',
-    target,
-    duration,
-    base === 'Blast' ? (effects.damage || blast[0]) + ' through armour' : '',
-    fields.counter ? 'Remove ' + (effects.counter || 0) + ' augmentations' : '',
-    components.join(' + ') || 'No components',
-    ...Object.entries(effects)
-      .filter(
-        ([k]) =>
-          ![
-            'area',
-            'range',
-            'damage',
-            'counter',
-            'words',
-            'gestures',
-            'duration',
-            'faster',
-            'mute',
-            'other',
-          ].includes(k),
-      )
-      .map(([k, v]) => fields[k].label + ' ' + v),
-    effects.mute,
-    effects.other && effects.other + ' GM effect points',
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const { target, reach, duration, components, details } = describeSpell(sp, fields, effects)
   const causes = snags(s, 'power')
   const triggers = [
     used && 'augmented',
@@ -692,7 +716,11 @@ export function resolveMagic(
         const details = held.details || plan(s, id).details
         lines.push(details)
         if (!sp.energy || !sp.name.startsWith('Blast')) lines.push(sp.effects)
-        if (held.focused) changes.focus = { id, details }
+        if (held.focused)
+          Object.assign(
+            changes,
+            beginFocus(id, details, held.formula ? JSON.parse(held.formula).spend : undefined),
+          )
       }
       break
     }
@@ -761,7 +789,7 @@ export function resolveMagic(
       } else {
         if (p.costly) stress = gain(stress)
         if (p.duration === 'Concentration') {
-          changes.focus = { id, details: p.details }
+          Object.assign(changes, beginFocus(id, p.details, (augmented ?? c).spend))
           if (p.costly && absorbed) changes.resilientFocus = true
         }
         outcome = awry

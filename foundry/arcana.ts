@@ -10,6 +10,7 @@ export type Effect = {
   caster: string
   name: string
   power: number
+  spend?: Record<string, number>
   details: string
   duration: string
   seconds: number
@@ -47,6 +48,7 @@ export type Wizardry = Mystic & {
   anchors: Anchor[]
   resilience: number
   resilientFocus: boolean
+  questionsLeft: number
   spirit: string
   drainedPower: number
   drainedStrength: number
@@ -63,6 +65,7 @@ export const arcanaDefaults = (): Wizardry => ({
   anchors: [],
   resilience: 0,
   resilientFocus: false,
+  questionsLeft: 0,
   spirit: '',
   drainedPower: 0,
   drainedStrength: 0,

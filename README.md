@@ -1,6 +1,6 @@
 # The Black Company for Foundry VTT
 
-Development source for a Foundry VTT game system based on **The Black Company RPG Playtest 3.1**. The current build is **[0.13.1](foundry/README.md#changes-in-0131)**, tested against **Foundry 14 Stable 13, build 371**.
+Development source for a Foundry VTT game system based on **The Black Company RPG Playtest 3.1**. The current build is **[0.13.2](foundry/README.md#changes-in-0132)**, tested against **Foundry 14 Stable 13, build 371**.
 
 Use the system to manage a squad, resolve field objectives and hazards, run encounters, major battles and sieges, and track sorcery, injuries, stores, money and advancement across handovers. Stitch and Flint are optional sample soldiers. The system works with your own characters and scenes.
 
@@ -30,7 +30,7 @@ There is no published release or installation URL yet. The manifest in `foundry/
 - `npm test` runs the portable rules and system tests in a fresh checkout.
 - `npm run test:foundry` rebuilds the package and runs the Foundry tests plus an integration check against an installed copy of Foundry 14.371. Set `FOUNDRY_APP` to the application directory containing `common/server.mjs` and `package.json` if you use a different location from the default Mac install.
 - `node foundry/playtests/rule-checks-0120.mjs` compares selected outcomes with the playtest rules. The [0.12.0 audit](foundry/RULEBOOK-AUDIT-0120.md) records the ten fixes, two adopted rulings and five completed workflows.
-- `node foundry/playtests/rule-checks-0130.mjs` repeats the [0.13.0 audit](foundry/RULEBOOK-AUDIT-0130.md). In 0.13.1, all 15 cases for B1–B7 match. The script reports six differences for B8–B11 and exits with status 1 until those are resolved.
+- `node foundry/playtests/rule-checks-0130.mjs` repeats the [0.13.0 audit](foundry/RULEBOOK-AUDIT-0130.md). In 0.13.2 all 65 comparisons match. The eleven reported issues are fixed. The two rulings and five workflow items remain separate.
 
 The system lives in `foundry/`. Shared rules, soldier validation and schema code live in `src/`. In a fresh checkout, `npm run build` also builds Foundry. The development workspace shares its npm configuration with a separate local web character creator. The creator commands (`forms`, `dev`, `build:creator`, `preview` and `e2e`) require those local files. The creator interface, private game files, exports and Foundry software are excluded.
 

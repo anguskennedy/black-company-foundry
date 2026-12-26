@@ -15,7 +15,7 @@ globalThis.release = { ...release, version: release.generation + '.' + release.b
 globalThis.getDocumentClass = (name) => core.documents['Base' + name]
 const system = new core.packages.BaseSystem(await json(join(pkg, 'system.json')), { strict: true })
 assert.equal(system.availability, core.CONST.PACKAGE_AVAILABILITY_CODES.VERIFIED)
-assert.equal(system.version, '0.13.1')
+assert.equal(system.version, '0.13.2')
 const cover = system.media.find((entry) => entry.type === 'setup')
 const coverPath = cover?.thumbnail || cover?.url
 assert.equal(coverPath, `systems/${system.id}/company-cover.webp`)
@@ -133,6 +133,7 @@ const blank = new Soldier({}, { strict: true })
 assert.equal(blank.enlistment, null)
 assert.equal(blank.weakenedDays, 0)
 assert.equal(blank.resilientFocus, false)
+assert.equal(blank.questionsLeft, 0)
 const stitch = new Soldier(
   { enlistment, skills: structuredClone(enlistment.skills), worn: true },
   { strict: true },
@@ -631,6 +632,66 @@ await (await board()).run('undo')
 assert.deepEqual(medic.spent, [])
 assert.equal(medic.damage, 0)
 assert.equal(hero.damage, 0)
+// 0.13.2. One Dispel, two recipients, one Undo. A second casting by
+// the same sorcerer must survive the original action and the restore.
+{
+  const before = medic.toObject()
+  const { runnerImport } = await import('vite')
+  const {
+    module: { spells },
+  } = await runnerImport(join(process.cwd(), 'src/rules/spells.ts'), { configFile: false })
+  const dispel = spells.find((s) => s.id === 'dispel')
+  const shared = {
+    id: 'illusion',
+    caster: 'Wick',
+    source: 'foe',
+    name: 'Illusion',
+    casting: 'veil',
+    duration: '1 round',
+    seconds: 5,
+    amount: 0,
+    power: 0,
+    details: '1 yd radius',
+    item: '',
+    note: '',
+    muted: false,
+    boosted: false,
+    spend: {},
+  }
+  const other = { ...shared, casting: 'another' }
+  const choices = {
+    ...request.choices,
+    ingredient: false,
+    spend: {},
+    target: 'hero',
+    counterId: shared.casting,
+  }
+  medic.updateSource({
+    'enlistment.spells': [...before.enlistment.spells, dispel],
+    effects: [other],
+    prepared: [
+      {
+        id: 'dispel',
+        details: 'Prepared Dispel',
+        focused: false,
+        formula: JSON.stringify(choices),
+      },
+    ],
+    stress: 1,
+  })
+  hero.updateSource({ effects: [shared] })
+  foe.updateSource({ effects: [shared] })
+  game.user = player
+  await (await magicSheet()).run({ action: 'release', id: 'dispel', choices })
+  await approveLatest()
+  assert.deepEqual([hero.effects, foe.effects, medic.effects], [[], [], [other]])
+  await (await board()).run('undo')
+  assert.deepEqual([hero.effects, foe.effects, medic.effects], [[shared], [shared], [other]])
+  assert.equal(medic.prepared[0].id, 'dispel')
+  medic.updateSource(before)
+  hero.updateSource({ effects: [] })
+  foe.updateSource({ effects: [] })
+}
 // B10. Prepare at leisure, then release over 150 yards. GM review must use
 // the player's decision and kept Luck roll, without a second Power test.
 {
@@ -2268,5 +2329,5 @@ for (const term of [
 console.log(
   'Foundry',
   globalThis.release.version,
-  'verified 0.13.1, enchanted weapon transfer and undo, multi-owner spells and retries, anchor requests, support expiry, siege injuries, errancy, stun timing, conscious casualties, persistent sorcery, multi-player captures, siege days and positions, player awards, stores and money, shared approaches, field wounds, delegated rolls, actors, visibility, player approval, treatment, trauma, group tests, advancement, supplies, equipment, ambush, restraint, pursuit, battles, sieges, spell approval, preparation, undo, replay, squad handover, objectives, hazards, shared awards and wider losses.',
+  'verified 0.13.2, group Dispel and undo, enchanted weapon transfer and undo, multi-owner spells and retries, anchor requests, support expiry, siege injuries, errancy, stun timing, conscious casualties, persistent sorcery, multi-player captures, siege days and positions, player awards, stores and money, shared approaches, field wounds, delegated rolls, actors, visibility, player approval, treatment, trauma, group tests, advancement, supplies, equipment, ambush, restraint, pursuit, battles, sieges, spell approval, preparation, undo, replay, squad handover, objectives, hazards, shared awards and wider losses.',
 )

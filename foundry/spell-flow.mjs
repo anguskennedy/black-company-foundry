@@ -1,4 +1,5 @@
 import { weave, taint } from './weave'
+import { remainingQuestions } from './sorcery'
 import { values, postRoll, chooseExtra, chooseErrancy } from './rolls.mjs'
 import { snapshot } from './approach.mjs'
 
@@ -11,6 +12,11 @@ const flag = (msg, k) => msg?.getFlag(id, k)
 const messages = () => game.messages?.contents ?? []
 const owner = (a, user) => !!user && (user.isGM || a?.testUserPermission?.(user, 'OWNER'))
 const uuid = (a) => a.uuid ?? a.id
+
+// A player may see only one recipient of an area spell, even on a self-targeted
+// Dispel. Only the GM can resolve the same casting across the complete roster.
+const sharedCounter = (m) =>
+  ['cast', 'release'].includes(m.action) && ['dispel', 'thaumaturgy'].includes(m.id)
 
 function stamp(field) {
   return JSON.stringify([
@@ -63,10 +69,10 @@ function validate(step, answer, roll) {
     throw Error('Invalid spell choice.')
   return answer
 }
-async function answerStep(step, actor, secret = false) {
+async function answerStep(step, actor) {
   const { kind, label } = step
   if (kind === 'roll') {
-    const roll = await new foundry.dice.Roll(step.formula).evaluate({ allowInteractive: !secret })
+    const roll = await new foundry.dice.Roll(step.formula).evaluate({ allowInteractive: true })
     return { roll }
   }
   if (kind === 'bonus') return { answer: await chooseExtra(snapshot(actor), step.req, step.kept) }
@@ -124,7 +130,7 @@ async function evaluate(field, author, series, initial = false) {
       wait.step = request
       throw wait
     }
-    const { roll, answer } = await answerStep(request, field.get(pc), m.action === 'prophecy')
+    const { roll, answer } = await answerStep(request, field.get(pc))
     if (roll) rolls.push(roll)
     const value = validate(request, answer, roll)
     rows.push({ step: request, value })
@@ -145,7 +151,7 @@ async function evaluate(field, author, series, initial = false) {
         formula: n + 'd' + faces,
         label: req.label ?? (m.action === 'feed' ? 'Spirit feeding' : 'Power · ' + m.id),
       },
-      !!req.gm || m.action === 'prophecy' || !field.r.pc[pc],
+      !!req.gm || !field.r.pc[pc],
     )
   }
   try {
@@ -249,7 +255,42 @@ export function spellFlow({ fieldFor, save, verify, card, button }) {
       throw e
     }
   }
+  // A foretelling never enters a player request, chat message or shared roll.
+  async function foretell(field, a, m) {
+    if (!game.user.isGM) throw Error('GM only.')
+    const caster = field.r.pc[field.self]
+    if (caster?.focus.id !== 'necromancy') throw Error('Requires Necromancy.')
+    const left = remainingQuestions(caster)
+    const answered = await dialog().confirm({
+      window: { title: 'Necromancy · GM only' },
+      content:
+        '<p>' +
+        left +
+        (left === 1 ? ' question remains.' : ' questions remain.') +
+        (caster.questionsLeft
+          ? ''
+          : ' Older ritual. Check any earlier answers against your notes and end the spell when due.') +
+        ' Decide the answer privately before rolling Power. Silence spends no question.</p>',
+      yes: { label: 'Answer and roll Power' },
+      no: { label: 'Silence' },
+      rejectClose: false,
+    })
+    if (!answered) return
+    verify(field, a, game.user)
+    const result = await weave(field, field.self, m, async (n) =>
+      values(await new foundry.dice.Roll(n + 'd100').evaluate({ allowInteractive: false })),
+    )
+    verify(field, a, game.user)
+    await save(field, a, { ...result, outcome: 'Question answered', lines: [] }, game.user)
+    await dialog().prompt({
+      window: { title: 'Foretelling · GM only' },
+      content: card(result),
+      ok: { label: 'Done' },
+      rejectClose: false,
+    })
+  }
   async function start(field, a, m, mode = 'public') {
+    if (m.action === 'prophecy') return foretell(field, a, m)
     if (
       game.user.isGM &&
       messages().some((msg) => {
@@ -266,7 +307,6 @@ export function spellFlow({ fieldFor, save, verify, card, button }) {
       })
     )
       throw Error('Review or cancel the pending spell request in chat first.')
-    const secret = m.action === 'prophecy'
     const series = {
       self: field.self,
       author: game.user.id,
@@ -284,6 +324,7 @@ export function spellFlow({ fieldFor, save, verify, card, button }) {
       (step ||
         result.approach ||
         field.combat ||
+        sharedCounter(m) ||
         (m.choices?.spend?.blend && m.choices.partner && m.choices.partner !== field.self) ||
         Object.keys(result.changes).some((k) => k !== field.self))
     const summary = result
@@ -296,13 +337,7 @@ export function spellFlow({ fieldFor, save, verify, card, button }) {
     if (ask) {
       data.flags = { [id]: { casting: { ...series, summary } } }
     }
-    if (secret)
-      data.whisper = chat()
-        .getWhisperRecipients('GM')
-        .map((x) => x.id)
-    if (!(await postRoll(rolls, data, secret ? 'gm' : mode)))
-      throw Error('Unable to post the spell.')
-    if (secret) return
+    if (!(await postRoll(rolls, data, mode))) throw Error('Unable to post the spell.')
     if (ask) return ui.notifications.info('Waiting for GM review.')
     if (step) return issue(series, step, field)
     return save(field, a, result, game.user)
@@ -417,18 +452,28 @@ export function spellFlow({ fieldFor, save, verify, card, button }) {
       ? card(result)
       : view('Request next response', field.r.names[step.pc], [step.label])
     if (!reply && result && content !== series.summary) throw Error('The spell result changed.')
+    // Validate the original request first. Keep the GM's additional recipients
+    // out of the public card, and replay only the already verified choices.
+    let applied = result,
+      reviewer = author
+    if (result && !field.combat && !author.isGM && sharedCounter(series.m)) {
+      field = fieldFor(series, game.user)
+      reviewer = game.user
+      applied = (await evaluate(field, author, series)).result
+      if (!applied) throw Error('Review the spell again with the GM.')
+    }
     if (
       !(await dialog().confirm({
         window: { title: result ? 'Apply spell and costs?' : 'Request spell response?' },
-        content,
+        content: applied !== result ? card(applied) : content,
         yes: { label: result ? 'Apply spell' : 'Request response' },
       }))
     )
       return
-    verify(field, field.get(field.self), author)
+    verify(field, field.get(field.self), reviewer)
     if (queue && !flag(queue, 'spellQueue')) throw Error('Spell already closed.')
     if (step) await issue(series, step, field)
-    else await save(field, field.get(field.self), result, author)
+    else await save(field, field.get(field.self), applied, reviewer)
     if (queue) await close(queue, 'spellQueue', 'Response reviewed.')
     if (request) await close(request, 'spellAsk', 'Response reviewed.')
     await close(message, reply ? 'spellReply' : 'casting', content)

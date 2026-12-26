@@ -348,7 +348,7 @@ for (const id of ['dampening-fire', 'light-talent', 'illusion']) {
     () =>
       magic(
         'thaumaturgy',
-        { target: 'a', counterId: enchant(a, 'keenness').casting, alteration: 'add' },
+        { target: 'a', counterId: enchant(a, 'keenness').casting, revisions: { keen: 1 } },
         'cast',
         {},
         'b',

@@ -659,7 +659,7 @@ test('Thaumaturgy cannot change a concentration effect, and a fixed ward can be 
     await weave(
       v,
       'a',
-      cast('thaumaturgy', { target: 'b', counterId: 'protection', alteration: 'add' }),
+      cast('thaumaturgy', { target: 'b', counterId: 'protection', revisions: { protect: 1 } }),
       dice(),
     ),
   )
@@ -2012,7 +2012,12 @@ test('anchored Thaumaturgy requires a known fixed spell by another caster on som
     ),
   )
   const trigger = (target: string, counterId: string) =>
-    weave(v, 'a', cast('thaumaturgy', { target, counterId }, 'trigger'), dice())
+    weave(
+      v,
+      'a',
+      cast('thaumaturgy', { target, counterId, revisions: { protect: 1 } }, 'trigger'),
+      dice(),
+    )
   await expect(trigger('b', 'protection')).rejects.toThrow('someone else')
   apply(v, await weave(v, 'b', cast('resistance'), dice()))
   await expect(trigger('b', 'resistance')).rejects.toThrow('known fixed spell')
@@ -2794,4 +2799,272 @@ test('B5 · a transferred enchanted bolt is spent once, even on a miss', async (
   apply(v, shot)
   expect([count(a, 'bolts'), keen(a, 'bolts')]).toEqual([20, 0])
   expect([count(b, 'bolts'), keen(b, 'bolts')]).toEqual([0, 0])
+})
+
+test.each(['illusion', 'light-talent'])(
+  'B8 · Dispel ends one %s casting across its recipients',
+  async (id) => {
+    const v = field(false),
+      { a } = v.r.pc
+    const b = (v.r.pc.b = structuredClone(a))
+    apply(
+      v,
+      await weave(
+        v,
+        'a',
+        cast(id, { target: 'b', targets: ['x'], time: 1, spend: { duration: 1 } }),
+        dice([24]),
+      ),
+    )
+    const counterId = b.effects[0].casting
+    apply(v, await weave(v, 'a', cast(id, { target: 'a' }), dice()))
+    const other = a.effects[0].casting
+    expect(other).not.toEqual(counterId)
+    apply(v, await weave(v, 'b', cast('dispel', { target: 'b', counterId }), dice()))
+    expect([b.effects.length, v.r.npc.x.effects?.length]).toEqual([1, 1])
+    apply(
+      v,
+      await weave(
+        v,
+        'b',
+        cast('dispel', { target: 'b', counterId, time: 1, spend: { counter: 1 } }),
+        dice([24]),
+      ),
+    )
+    expect([b.effects.length, v.r.npc.x.effects?.length]).toEqual([0, 0])
+    expect(a.effects[0].casting).toEqual(other)
+  },
+)
+
+test('B9 · Keenness costs two options per damage step, including exchanges and removals', async () => {
+  const v = field(false),
+    a = v.r.pc.a
+  v.r.pc.b = structuredClone(a)
+  apply(v, await weave(v, 'a', cast('keenness', { item: 'unarmed' }), dice()))
+  const counterId = a.effects[0].casting
+  const change = (revisions: Record<string, number>, options = 0) =>
+    weave(
+      v,
+      'b',
+      cast('thaumaturgy', { target: 'a', counterId, revisions, time: options, spend: { options } }),
+      options ? dice([24]) : dice(),
+    )
+  await expect(change({ keen: 1 })).rejects.toThrow(/costs 2/)
+  for (const revisions of [
+    { protect: 1 },
+    { anchor: 1 },
+    { keen: -1 },
+    { keen: 0.5 },
+    { keen: 16 },
+    {},
+  ] as Record<string, number>[])
+    await expect(change(revisions)).rejects.toThrow(/capacity/)
+  expect(keen(a, 'unarmed')).toBe(1)
+  apply(v, await change({ keen: 1 }, 1))
+  expect(a.effects[0]).toMatchObject({ power: 2, amount: 2, spend: { keen: 1 } })
+  expect(a.effects[0].details).toContain('Damage +2')
+  await expect(change({ keen: 0 })).rejects.toThrow(/costs 2/)
+  a.effects[0].seconds = 3
+  apply(v, await change({ keen: 0, duration: 1, mute: 1 }, 1))
+  expect(a.effects[0]).toMatchObject({
+    amount: 1,
+    power: 2,
+    duration: '5 rounds',
+    seconds: 23,
+    muted: true,
+  })
+  expect(a.effects[0].details).not.toContain('Damage +2')
+  apply(v, await change({ mute: 0 }))
+  expect(a.effects[0]).toMatchObject({ amount: 1, power: 1, seconds: 23, muted: false })
+  a.effects[0].seconds = 18
+  apply(v, await change({ duration: 0 }))
+  expect(a.effects).toHaveLength(0)
+})
+test('B9 · prepared Thaumaturgy changes the chosen casting and checks each recipient', async () => {
+  const v = field(false),
+    a = v.r.pc.a
+  const b = (v.r.pc.b = structuredClone(a))
+  apply(v, await weave(v, 'a', cast('illusion', { target: 'a', targets: ['x'] }), dice()))
+  b.magnitude = 1
+  apply(
+    v,
+    await weave(
+      v,
+      'b',
+      cast('thaumaturgy', { spend: { faster: 1, options: 1 } }, 'prepare'),
+      dice([24]),
+    ),
+  )
+  const counterId = a.effects[0].casting
+  const release = () =>
+    weave(
+      v,
+      'b',
+      cast('thaumaturgy', { target: 'a', counterId, revisions: { detail: 1 } }, 'release'),
+      dice(),
+    )
+  b.effects = [structuredClone(a.effects[0])]
+  await expect(release()).rejects.toThrow('someone else')
+  b.effects = []
+  apply(v, await release())
+  for (const recipient of [a, v.r.npc.x])
+    expect(recipient.effects?.[0]).toMatchObject({
+      casting: counterId,
+      spend: { detail: 1 },
+      power: 1,
+    })
+  b.magnitude = 0
+  delete a.effects[0].spend
+  await expect(
+    weave(
+      v,
+      'b',
+      cast('thaumaturgy', { target: 'a', counterId, revisions: { detail: 0 } }),
+      dice(),
+    ),
+  ).rejects.toThrow(/capacity record/)
+  apply(
+    v,
+    await weave(
+      v,
+      'b',
+      cast('thaumaturgy', {
+        target: 'a',
+        counterId,
+        alteration: 'dispel',
+        time: 1,
+        spend: { options: 1 },
+      }),
+      dice([24]),
+    ),
+  )
+  expect([a.effects, v.r.npc.x.effects]).toEqual([[], []])
+})
+test('B10 · one Flash blinds, dazes and fails against three different recipients', async () => {
+  const v = field(false),
+    a = v.r.pc.a
+  const b = (v.r.pc.b = structuredClone(a))
+  apply(v, await weave(v, 'b', cast('resistance', { time: 1, spend: { counter: 1 } }), dice([24])))
+  const x = v.r.npc.x
+  x.effects = [{ ...b.effects[0], amount: 2, power: 2, source: 'x' }]
+  x.magicFocus = 'resistance'
+  apply(
+    v,
+    await weave(
+      v,
+      'a',
+      cast('light-talent', { target: 'a', targets: ['b', 'x'], time: 2, spend: { flash: 2 } }),
+      dice([24]),
+    ),
+  )
+  expect(a.effects[0]).toMatchObject({ amount: 1, seconds: 5, id: 'light-talent' })
+  expect(b.panic).toBe(true)
+  expect(b.effects.map((e) => e.id)).toEqual(['resistance'])
+  expect(x.effects.map((e) => e.id)).toEqual(['resistance'])
+})
+test.each(['cast', 'prepare'] as const)(
+  'B11 · two secret answers after %s, then the focus ends and stress returns',
+  async (action) => {
+    const v = field(false),
+      a = v.r.pc.a
+    if (action === 'prepare') a.magnitude = a.resilience = 1
+    const offer: Partial<Choices> =
+      action === 'prepare'
+        ? { spend: { faster: 1, questions: 1 } }
+        : { time: 1, spend: { questions: 1 } }
+    apply(v, await weave(v, 'a', cast('necromancy', offer, action), dice([24])))
+    if (action === 'prepare') {
+      expect(a.questionsLeft).toBe(0)
+      apply(v, await weave(v, 'a', cast('necromancy', {}, 'release'), dice()))
+    }
+    expect(a.questionsLeft).toBe(2)
+    v.combat = true
+    const answer = (roll: number) => weave(v, 'a', cast('', {}, 'prophecy'), dice([roll]))
+    const first = await answer(90)
+    expect(first.outcome).toBe('False')
+    expect(first.lines.join(' ')).toContain('Secret Power')
+    expect(first.fight.last).toContain('Question answered')
+    expect(JSON.stringify([first.fight, first.changes])).not.toMatch(/Secret Power|False/)
+    apply(v, first)
+    expect([a.focus.id, a.stress, a.questionsLeft]).toEqual(['necromancy', 1, 1])
+    apply(v, await answer(24))
+    expect([a.focus.id, a.stress, a.questionsLeft, a.effects.length]).toEqual(['', 0, 0, 0])
+    await expect(answer(24)).rejects.toThrow('Necromancy')
+  },
+)
+test('B11 · a question paid through Resilience never refunds unrelated stress', async () => {
+  const v = field(false),
+    a = v.r.pc.a
+  a.magnitude = 1
+  a.stress = 1
+  apply(v, await weave(v, 'a', cast('necromancy', { spend: { future: 2 } }), dice([24])))
+  expect(a.resilientFocus).toBe(true)
+  apply(v, await weave(v, 'a', cast('', {}, 'prophecy'), dice([24])))
+  expect([a.focus.id, a.stress, a.resilientFocus, a.questionsLeft]).toEqual(['', 1, false, 0])
+})
+test('B9 · the sheet previews the full price of a Keenness change', async () => {
+  const v = field(false)
+  v.r.pc.b = structuredClone(v.r.pc.a)
+  apply(v, await weave(v, 'a', cast('keenness', { item: 'unarmed' }), dice()))
+  const c = {
+    ...basic,
+    target: 'a',
+    counterId: v.r.pc.a.effects[0].casting,
+    revisions: { keen: 1 },
+  }
+  const html = renderToStaticMarkup(
+    createElement(Targeting, {
+      v: { ...v, gm: true, self: 'b', run: async () => {} },
+      p: plan(v.r.pc.b, 'thaumaturgy', c),
+      c,
+      disabled: false,
+      change: () => {},
+    }),
+  )
+  expect(html).toContain('Change capacities')
+  expect(html).toContain('+2 pts')
+  expect(html).toContain('costs 2 options')
+})
+test.each([false, true])(
+  'B10 · reduced Flash takes the next combat action, spent=%s',
+  async (spent) => {
+    const v = field(false)
+    const b = (v.r.pc.b = structuredClone(v.r.pc.a))
+    apply(
+      v,
+      await weave(v, 'b', cast('resistance', { time: 1, spend: { counter: 1 } }), dice([24])),
+    )
+    v.combat = true
+    v.distances['a:b'] = v.distances['b:a'] = 1
+    unit(v.f, 'b').spent = spent
+    apply(
+      v,
+      await weave(
+        v,
+        'a',
+        cast('light-talent', {
+          target: 'a',
+          spend: { flash: 2 },
+          ingredient: true,
+          exertion: true,
+        }),
+        dice([24]),
+      ),
+    )
+    expect(unit(v.f, 'b')).toMatchObject({ spent: true, skip: spent })
+    expect(b.effects.map((e) => e.id)).toEqual(['resistance'])
+  },
+)
+test('B11 · an interrupted older foretelling recovers its purchased count and clears it on ending', async () => {
+  const v = field(false),
+    a = v.r.pc.a
+  apply(
+    v,
+    await weave(v, 'a', cast('necromancy', { time: 2, spend: { questions: 2 } }), dice([24])),
+  )
+  a.questionsLeft = 0
+  apply(v, await weave(v, 'a', cast('', {}, 'prophecy'), dice([24])))
+  expect(a.questionsLeft).toBe(2)
+  apply(v, await weave(v, 'a', cast('necromancy', {}, 'stop'), dice()))
+  expect([a.questionsLeft, a.stress]).toEqual([0, 0])
 })

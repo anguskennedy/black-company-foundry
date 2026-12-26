@@ -4,6 +4,8 @@
 
 Reviewed at `91b05bb`. [Playing guide](README.md) · [Previous audit](RULEBOOK-AUDIT-0120.md) · [Repeatable checks](playtests/rule-checks-0130.mjs)
 
+> **[0.13.2 status](README.md#changes-in-0132)** · B8–B11 are fixed. All 65 comparisons now match, including the six remaining differences. This closes B1–B11. The two rulings T1–T2 and five workflows G1–G5 stay on the 0.14.0 plan. The original findings and workarounds below describe 0.13.0.
+>
 > **[0.13.1 status](README.md#changes-in-0131)** · B1–B7 are fixed. All 15 previously differing cases for these seven issues now match. The diagnostic reports 59 of 65 matches, with six differences across B8–B11. G1–G5 and T1–T2 remain open. The review and workarounds below describe 0.13.0.
 
 **Fix character state and combat results first.** A living soldier can become Lost despite having Resilience left. A dead sorcerer can keep a spell running on another soldier’s weapon. The same sword can do different damage on a hit and a Riposte.

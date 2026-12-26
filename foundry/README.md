@@ -1,8 +1,19 @@
 # The Black Company for Foundry
 
-Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 0.13.1
+Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 0.13.2
 
 The [0.13.0 rulebook audit](RULEBOOK-AUDIT-0130.md) lists the findings, current status and repeatable checks.
+
+## Changes in 0.13.2
+
+Restart Foundry after installing. No world conversion is needed.
+
+- **Dispel** · pp. 38, 46–47, 49–50. Select the active spell on one recipient. A successful Dispel clears that casting from all its recipients on the roster. Other castings stay in place. The GM reviews player counters, including a Dispel on the caster’s own sheet. In combat, **Undo** restores the group together.
+- **Thaumaturgy** · pp. 39–40, 50, 54–55. Select a fixed spell and choose **Change capacities**. Each menu shows the difference from the current cost. Raising Keenness from +1 to +2 takes two options. Exchanging two points of damage for one of duration and one of muting also takes two. Changing duration preserves time already elapsed. To end a spell, **Dispel** costs one option beyond the remaining augmentations. Confirm changes to area membership with the GM.
+- **Light Talent** · pp. 50, 53. Resolve Flash separately for each recipient. A two-point Flash blinds an unprotected target for one round. With one point removed the target loses the next action. Removing both points stops the Flash.
+- **Necromancy** · pp. 50–51. The GM chooses **Secret answer**. **Silence** spends no question and rolls no dice. Decide the answer privately, then choose **Answer and roll Power**. Only the GM sees the result. Each answer uses one question, including an incorrect foretelling. After the last answer, concentration ends and the usual stress relief applies. Resilience never refunds stress the caster did not pay.
+
+**Existing spells.** Earlier effects without a casting identity can only be removed individually. If a spell lacks a reliable breakdown of its augmentations, including after partial Resistance, check any capacity changes with the GM. For a ritual already active at upgrade, check previous answers against table notes. Foundry can recover the original number of questions from the spell details, but earlier versions did not record answers. Use **End spell** when the last is due.
 
 ## Changes in 0.13.1
 
@@ -283,7 +294,7 @@ Use **Cast from Spells** on the board or the **Spells** tab on the actor. The co
 
 - **Range and area.** During combat the preview measures token centres in yards and lists all participants in the radius, including allies and neutrals. Move tokens before committing. Reserves are off the field. Outside combat enter the distance and tick the additional affected actors. The GM adjudicates line of sight, terrain, touch, intervening barriers, objects and changing positions after a cast. Use **Unseen target**, skin contact, masks and the taglock owner as appropriate.
 - **Casting and preparation.** A one-action cast or prepared release uses the acting combatant’s turn and applies the results together. Long castings require downtime. Preparations made in 0.6.0 store the actual spending choices. Release retargets the stored spell without another control roll or ingredient. Review older preparations by hand if their description contains custom spending. Named helpers need Initiate or Sorcerer, risk their own stress and contribute by group size and Magnitude. A failed public control roll may allow recovery or a Stubborn retry. The GM decides unintended consequences.
-- **Review and undo.** A player’s combat cast or spell changing another actor goes to **Review spell** in chat. The GM checks the proposed results. Foundry recalculates the action from the recorded dice, current roster and range. Combat **Undo** restores targets, focus, preparation, supplies and actions. For a private cast outside combat choose **Manual targets / private roll**. Shared effects require public chat. **Secret answer** on an active Necromancy ritual sends the Power result to GMs alone. The GM supplies the answer and ends the ritual after the final question.
+- **Review and undo.** A player’s combat cast or spell changing another actor goes to **Review spell** in chat. The GM checks the proposed results. Foundry recalculates the action from the recorded dice, current roster and range. Combat **Undo** restores targets, focus, preparation, supplies and actions. For a private cast outside combat choose **Manual targets / private roll**. Shared effects require public chat. **Secret answer** on an active Necromancy ritual shows the Power roll and verdict only in the acting GM’s private window. The GM gives the foretelling at the table. Silence leaves the count unchanged. The last answer ends the ritual automatically.
 - **Active magic.** The board lists effects. Open the affected actor’s Spells tab or NPC sheet to inspect them. Fixed effects count down when the round advances. Outside combat advance elapsed time on the affected actor, or use Care to advance full days. Use **Your fixed spells** on the caster’s sheet to end a spell early or convert an eligible casting to concentration, including spells held on another sheet. Use **Maintain** to spend the action on the spell, including Pain. Injury, unconsciousness, ordinary combat actions and replacement casting break concentration. The GM ends Charm or Compulsion when danger threatens.
 - **Damage and recovery.** Protection works through piercing and loses strength when a hit gets through. Choose the weapon or ammunition for Keenness. A carried weapon crumbles on expiry. Hold denies actions and defence. Affliction adds sickness and prevents speech without removing unrelated sickness when it ends. Enervation applies exhaustion to the whole area. Healing allows a qualifying one-day rest in Care. Vitality improves recovery and Dying tests. Dampening matches the energy. Resistance checks the incoming augmentations except against a matching taglock. Dispel targets the spell itself. Thaumaturgy checks the caster, known spell, target and fixed duration.
 - **Study.** On Spells choose an eligible root or branch, then tutor, grimoire, both or experimentation. After the displayed time, test the lower of Lore and Power and take one stress. Failure requires another period of study. Dampening requires the matching Blast energy.
@@ -453,13 +464,15 @@ node foundry/playtests/rule-checks-0120.mjs
 node foundry/playtests/rule-checks-0130.mjs
 ```
 
-The last command reports 59 matches out of 65 and exits with status 1 for the six remaining comparisons under B8–B11. All B1–B7 comparisons match.
+The last command reports 65 matches out of 65, including all examples for B1–B11. The two rulings and five workflow items remain open for 0.14.0.
 
 The Foundry test command rebuilds, runs the play tests and uses the installed core's common data classes to check the manifest, both soldiers and enemies. Adapter tests simulate private, blind and public rolls, ownership, player approval, concurrent edits, defeated markers, undo and replay with stubbed client and transport. It assumes the standard Mac app location. Set `FOUNDRY_APP` to the directory containing `common/server.mjs` and `package.json` to override it. No licence file or world database is read by these tests.
 
 The build produces [black-company.zip](../output/foundry/black-company.zip) and its unpacked sibling folder. For a new installation, place the entire `black-company` folder under Foundry's `Data/systems/` and restart Foundry. On this Mac the system manifest is at `~/Library/Application Support/FoundryVTT/Data/systems/black-company/system.json`. Rebuilding the archive leaves the installed copy alone.
 
 ## Live rehearsal
+
+For 0.13.2, a GM and two players used test copies of Flint and Stitch with the required spells in a temporary Foundry 14.371 world. Stitch’s player dispelled an Illusion. GM approval cleared both recipients, including one hidden from Stitch, without naming the hidden recipient in the public result. Thaumaturgy rejected a one-option increase to Keenness and accepted two on release. A single Flash caused blindness, daze and full resistance on three targets. Silence and two private answers produced no chat messages. The count, final stress relief and end of focus survived reloads. A third answer was refused. The separate combat integration check verified Undo across two recipients.
 
 For 0.13.1, a GM and two player clients joined a temporary world on Foundry 14.371. Flint’s player cast Keenness on Stitch’s sword. The GM approved the spell and transferred the sword to Flint, who already had one. A focus request from the old sheet was rejected. All three clients saw the transfer after reload. Undo returned the sword and its spell to Stitch. After Flint converted the spell to concentration, lethal feeding ended it and cleared his preparation. Stitch’s sword crumbled once. Flint’s anchor survived. Stitch could not use the item while Held or in a dead field. Once free, she used it for one stress. The result survived a second reload.
 

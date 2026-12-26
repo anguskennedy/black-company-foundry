@@ -1863,7 +1863,7 @@ export function arcane(sheet) {
           if (!ok) return
         }
         const field = magicField(a)
-        if (['end', 'focus', 'stop'].includes(m.action)) verifyField(view, a, game.user)
+        if (secret || ['end', 'focus', 'stop'].includes(m.action)) verifyField(view, a, game.user)
         checkApproach(view.r.pc[view.self]?.approach, field.r.pc[field.self]?.approach ?? null)
         if (
           ['trigger', 'skipTrigger', 'classify', 'item', 'improve', 'permanent', 'work'].includes(
