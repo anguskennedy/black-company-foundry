@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { spells, spellIssue, focusRituals } from '../src/rules/spells'
 import { actions } from './play'
-import { spellsOf } from './service'
+import { carriedAmmo, spellsOf } from './service'
 import { profileFor } from './enemies'
 import {
   spellArea,
@@ -155,6 +155,19 @@ export function Targeting({ v, p, c, change, disabled }: TargetProps) {
             Intent
             <select value={c.note || list[0]} onChange={(e) => change({ note: e.target.value })}>
               {choices(list)}
+            </select>
+          </label>
+        )}
+        {p.base === 'Force' && pc && (
+          <label>
+            Force target
+            <select value={c.item || ''} onChange={(e) => change({ item: e.target.value })}>
+              <option value="">Move a creature or object</option>
+              {carriedAmmo(pc).map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name} · next shot within {p.reach}
+                </option>
+              ))}
             </select>
           </label>
         )}

@@ -481,6 +481,14 @@ export function plan(s: Live, id: string, c: Choices = basic, prepare = false) {
   }
 }
 
+export function scroungePlan(s: Live, risk: boolean) {
+  const sources = ['Lucky', 'Trick Bag'].filter((name) => featsOf(s).some((f) => f.name === name))
+  if (s.battleEdge) sources.push('Company victory')
+  const mode: Mode =
+    sources.length >= 3 ? 'free' : sources.length && risk && canRoll(s, 'edge') ? 'edge' : 'normal'
+  return { sources, mode }
+}
+
 export function magicTest(s: Live, req: Request): { test?: Test; mode: Mode } {
   const { id, action, choices: c } = req
   if (!able(s) && !['sleep', 'end'].includes(action))
@@ -503,10 +511,9 @@ export function magicTest(s: Live, req: Request): { test?: Test; mode: Mode } {
   }
   if (action === 'scrounge') {
     if (!s.spent.includes(id)) throw Error('This spell already has its ingredient.')
-    const trick = featsOf(s).some((f) => ['Trick Bag', 'Lucky'].includes(f.name))
     return {
       test: { id: 'scrounge', name: sp.name, skill: 'luck', rating: 50, detail: '' },
-      mode: trick && c.mode === 'edge' && canRoll(s, 'edge') ? 'edge' : 'normal',
+      mode: scroungePlan(s, c.mode === 'edge').mode,
     }
   }
   return { mode: 'normal' }
@@ -605,12 +612,16 @@ export function resolveMagic(
       }
       break
     }
-    case 'scrounge':
+    case 'scrounge': {
       title = 'Scrounge · ' + sp.name
       outcome = result?.ok ? 'Ingredient replenished' : 'Still out of ingredients'
+      const { sources } = scroungePlan(s, c.mode === 'edge')
+      if (sources.length)
+        lines.push((mode === 'normal' ? 'Edge unused · ' : 'Edge · ') + sources.join(' + '))
       if (result?.ok) changes.spent = s.spent.filter((key) => key !== id)
       if (result?.changes.stress) stress = gain(stress)
       break
+    }
     case 'abandon':
       if (!c.exertion || s.stress >= 4) throw Error('No exertion to pay.')
       drop()

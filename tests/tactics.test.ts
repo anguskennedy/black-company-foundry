@@ -55,6 +55,17 @@ function grant(s: Live, name: string) {
     effect: '',
   })
 }
+test('B9 · Resilient counts Magnitude once when shaking off a stun', () => {
+  const { a, f, r } = field()
+  grant(a, 'Resilient')
+  a.damage = 1
+  const resist = { ...act, action: 'resist-stun' }
+  const before = preview(f, r, resist)
+  a.magnitude = 1
+  const after = preview(f, r, resist)
+  expect(after.errors).toEqual([])
+  expect(after.net).toBe(before.net + 1)
+})
 test('ambush uses the lowest eligible roll or one substitute risk, once before combat', () => {
   const { f, r, a, b, x } = field(true)
   b.skills.stealth.rating = 30

@@ -9,6 +9,7 @@ import {
   diceCount,
   movementLimit,
   resolveTest,
+  sheetPlan,
   testBlock,
 } from '../foundry/play'
 import {
@@ -162,6 +163,31 @@ test.each([
   const { danger } = setup()
   expect(grades.map((n) => danger(key, n).patch.damage ?? 0)).toEqual(levels)
 })
+test('B8 · Agility for ordinary swimming, Strength to survive a storm', () => {
+  const { a, danger } = setup()
+  a.skills.agility.rating = 70
+  a.skills.strength.rating = 25
+  expect(danger('swim', 42).summary).toContain('Succeeded')
+  expect(danger('drowning', 42).patch.damage).toBe(1)
+  expect(() => danger('swim', 42, { skill: 'strength' })).toThrow('hazard')
+})
+test('B9 · Magnitude gives one Edge for Strength against damage, not for exertion', () => {
+  const { a, party, m, danger } = setup()
+  const hazard = (id: string, skill = hazards[id].skill) =>
+    planAttempt(newBook(), party, { ...m, hazard: id, skill }).net
+  expect(hazard('fall20')).toBe(0)
+  a.magnitude = 2
+  for (const id of ['fall20', 'drowning', 'crush', 'freezing', 'poison', 'exotic', 'deprivation'])
+    expect(hazard(id), id).toBe(1)
+  for (const id of ['lift', 'march', 'breath', 'fire']) expect(hazard(id), id).toBe(0)
+  expect(hazard('freezing', 'lore')).toBe(0)
+  expect(() => danger('fall20', 42, { context: ['Magnitude'] })).toThrow('circumstances')
+  const strength = actions(a).checks.find((t) => t.id === 'strength')!
+  expect(sheetPlan(a, strength).net).toBe(0)
+  expect(sheetPlan(a, strength, { context: ['Magnitude'] }).net).toBe(1)
+  Object.assign(a, { damage: 2, restReady: true })
+  expect(fieldPlan(party, 'a', { ...initialField, kind: 'rest' }).net).toBe(1)
+})
 test('hazard consequences use worn protection only by agreement, then worsen real injuries', () => {
   const { a, danger } = setup()
   a.worn = true
@@ -220,6 +246,7 @@ test('movement restrictions follow armour, load and active injuries', () => {
   a.conditions.Overencumbered = false
   a.damage = 3
   a.injuries = ['Chest']
+  expect(() => danger('swim', 11)).toThrow(/Chest/)
   expect(() => danger('breath', 11)).toThrow(/Chest/)
   expect(() => danger('jump', 11)).toThrow(/Chest/)
   a.injuries = ['Gut']

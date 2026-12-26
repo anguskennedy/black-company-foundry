@@ -47,7 +47,16 @@ import {
   initialField,
   marked,
 } from '../foundry/campaign'
-import { count, featsOf, gifted, milestone, relieveStress, spellsOf } from '../foundry/service'
+import {
+  count,
+  equipStock,
+  featsOf,
+  gifted,
+  milestone,
+  relieveStress,
+  spellsOf,
+} from '../foundry/service'
+import { newBook, initialAttempt, planAttempt } from '../foundry/field'
 const dice =
   (...rolls: number[][]): Draw =>
   async (n, faces = 100) => {
@@ -830,6 +839,110 @@ test('A10 · each fall affects one surviving Unsteady ally and chains Fearful re
   for (const id of ['z', 'reserve', 'ally']) expect(many.changes[id]).toBeUndefined()
 })
 
+test('B7 · Force offers only carried ammunition and distinguishes moving an object', async () => {
+  const v = field(false)
+  const a = v.r.pc.a
+  v.r.npc.x.profile = 'guard'
+  const c = { ...basic, target: 'a' }
+  const controls = renderToStaticMarkup(
+    createElement(Targeting, {
+      v: { ...v, self: 'a', gm: true, run: async () => {} },
+      p: plan(a, 'force', c),
+      c,
+      change: () => {},
+      disabled: false,
+    }),
+  )
+  expect(controls).toContain('value="bolts"')
+  expect(controls).not.toContain('value="arrows"')
+  for (const item of ['arrows', 'crossbow'])
+    await expect(weave(v, 'a', cast('force', { ...c, item }), dice())).rejects.toThrow('ammunition')
+  apply(v, await weave(v, 'a', cast('force', c), dice()))
+  expect(preview(v.f, v.r, { ...quickBlast, action: 'weapon-crossbow', distance: 5 }).net).toBe(0)
+})
+test('B7 · prepared Force selects its use on release and honours the ten-yard limit', async () => {
+  const v = field(false)
+  const a = v.r.pc.a
+  v.r.npc.x.profile = 'guard'
+  apply(
+    v,
+    await weave(v, 'a', cast('force', { target: 'a', item: 'bolts' }, 'prepare'), dice([21])),
+  )
+  const moveObject = await weave(v, 'a', cast('force', { target: 'a' }, 'release'), dice())
+  expect(moveObject.changes.a.effects?.[0].item).toBe('')
+  apply(v, await weave(v, 'a', cast('force', { target: 'a', item: 'bolts' }, 'release'), dice()))
+  const net = (distance: number) =>
+    preview(v.f, v.r, { ...quickBlast, action: 'weapon-crossbow', distance }).net
+  expect([net(10), net(11)]).toEqual([1, 0])
+  delete a.effects[0].rangeYards
+  expect([net(10), net(11)]).toEqual([1, 0])
+})
+test('B7 · Force uses the actual range and only the next matching shot, even on a miss', async () => {
+  const v = field(false)
+  const b = v.r.pc.b
+  v.r.npc.x.profile = 'guard'
+  b.worn = b.shield = false
+  for (const id of ['crossbow', 'bolts', 'hunting-bow', 'arrows'])
+    Object.assign(b, equipStock(b, id, 1, 1))
+  const c = cast('force', { target: 'b', item: 'bolts', ingredient: true, spend: { range: 1 } })
+  apply(v, await weave(v, 'a', c, dice([21])))
+  expect(b.effects[0]).toMatchObject({ id: 'force', item: 'bolts', rangeYards: 20 })
+  const shot = { ...quickBlast, pc: 'b', action: 'weapon-crossbow', distance: 20, edge: false }
+  const bow = { ...shot, action: 'weapon-hunting-bow' }
+  const attacks = actions(b).attacks
+  const bolt = attacks.find((t) => t.id === shot.action)!
+  const arrow = attacks.find((t) => t.id === bow.action)!
+  expect(sheetPlan(b, bolt).net).toBe(0)
+  expect(sheetPlan(b, bolt, { forceInRange: true }).net).toBe(1)
+  expect(sheetPlan(b, arrow, { forceInRange: true }).net).toBe(0)
+  expect(preview(v.f, v.r, shot).net).toBe(1)
+  expect(preview(v.f, v.r, bow).net).toBe(0)
+  const other = resolve(v.f, v.r, bow, [82])
+  expect(settle(v.r, other.changes).b.effects ?? b.effects).toEqual(b.effects)
+  for (const distance of [20, 21]) {
+    const order = { ...shot, distance }
+    expect(preview(v.f, v.r, order).net).toBe(distance === 20 ? 1 : 0)
+    const res = resolve(v.f, v.r, order, [82])
+    const changes = settle(v.r, res.changes)
+    expect(changes.b.effects).toEqual([])
+    expect(count({ ...b, ...changes.b }, 'bolts')).toBe(0)
+    expect(changes.a?.focus?.id).toBe('')
+  }
+})
+test('B10 · Shaping applies to shelter and declared construction only while active', async () => {
+  const v = field(false)
+  const a = v.r.pc.a
+  const craft = actions(a).checks.find((t) => t.id === 'craft')!
+  const context = ['Shaping']
+  const shelter = {
+    ...initialAttempt,
+    pc: 'a',
+    participants: ['a'],
+    hazard: 'shelter',
+    skill: 'craft' as const,
+  }
+  const build = () => planAttempt(newBook(), careParty(v), shelter)
+  expect(build().net).toBe(0)
+  apply(v, await weave(v, 'a', cast('shaping', { target: 'a' }), dice()))
+  expect(build().net).toBe(1)
+  expect(() => planAttempt(newBook(), careParty(v), { ...shelter, context })).toThrow(
+    'circumstances',
+  )
+  expect(sheetPlan(a, craft).net).toBe(0)
+  expect(sheetPlan(a, craft, { context }).net).toBe(1)
+  expect(
+    fieldPlan(careParty(v), 'a', { ...initialField, skill: 'craft', participants: ['a'], context })
+      .net,
+  ).toBe(1)
+  const task = { ...quickBlast, action: 'task', skill: 'craft' as const, context }
+  expect(preview(v.f, v.r, task).net).toBe(1)
+  a.enlistment.feats.push({ id: 'stitches', name: 'Stitches', choices: [], effect: '' })
+  const aid = { ...task, action: 'aid-craft', patient: 'b' }
+  expect(() => preview(v.f, v.r, aid)).toThrow('circumstances')
+  apply(v, await weave(v, 'a', cast('shaping', {}, 'end'), dice()))
+  expect(build().net).toBe(0)
+  expect(() => sheetPlan(a, craft, { context })).toThrow('circumstances')
+})
 test('A4, A15 · Keenness affects one shot and a single shared spear stack', async () => {
   for (const die of [25, 82, 99]) {
     const v = field(false),

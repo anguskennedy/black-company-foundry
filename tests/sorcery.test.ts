@@ -193,6 +193,49 @@ test('concentration ends on casting, damage and unconsciousness. Ritual stress i
   expect(interrupt(s)).toEqual({ focus: { id: '', details: '' } })
 })
 
+test('B11 · a Company victory offers a scrounging Edge until the next resolved test', () => {
+  const s = flint()
+  s.spent = [fire]
+  s.battleEdge = true
+  const take = req(fire, { ...basic, mode: 'edge' }, 'scrounge')
+  const decline = req(fire, basic, 'scrounge')
+  expect(
+    renderToStaticMarkup(
+      createElement(Spellbook, {
+        s,
+        disabled: false,
+        save: () => {},
+        run: () => {},
+      }),
+    ),
+  ).toContain('Company victory')
+  expect(magicTest(s, take).mode).toBe('edge')
+  expect(() => resolveMagic(s, take, [])).toThrow()
+  expect(s).toMatchObject({ spent: [fire], stress: 0, battleEdge: true })
+  expect(resolveMagic(s, take, [86, 21]).changes).toEqual({ spent: [], battleEdge: false })
+  expect(resolveMagic(s, decline, [86]).changes).toEqual({ battleEdge: false })
+  Object.assign(s, resolveMagic(s, take, [86, 83]).changes)
+  expect(s).toMatchObject({ spent: [fire], stress: 1, battleEdge: false })
+  expect(magicTest(s, take).mode).toBe('normal')
+})
+test('B11 · Lucky, Trick Bag and victory give a free scrounging Edge even when Broken', () => {
+  const s = flint()
+  s.spent = [fire]
+  s.seasoned = true
+  s.serviceFeats = ['Initiate', 'Lucky', 'Trick Bag'].map((name) => ({
+    name,
+    id: name,
+    effect: '',
+    choices: [],
+  }))
+  const take = req(fire, { ...basic, mode: 'edge' }, 'scrounge')
+  expect(magicTest(s, take).mode).toBe('edge')
+  s.stress = 4
+  expect(magicTest(s, take).mode).toBe('normal')
+  s.battleEdge = true
+  expect(magicTest(s, take).mode).toBe('free')
+  expect(resolveMagic(s, take, [86, 83]).changes).toEqual({ battleEdge: false })
+})
 test('one ingredient per spell, Luck resupply, and exhaustion are independent', () => {
   const s = flint()
   Object.assign(s, resolveMagic(s, req(fire, blast), [42]).changes)

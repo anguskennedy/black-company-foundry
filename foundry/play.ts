@@ -1,4 +1,13 @@
-import { arcanaDefaults, enchant, heldFast, keen, sick, ward, type Wizardry } from './arcana'
+import {
+  arcanaDefaults,
+  enchant,
+  forceRange,
+  heldFast,
+  keen,
+  sick,
+  ward,
+  type Wizardry,
+} from './arcana'
 import { serviceDefaults, featsOf, count, type Service } from './service'
 import { requiredRisk, trait, traitTests, traitFactors, technique } from './traits'
 import { soldierSchema, type Soldier } from '../src/schema'
@@ -342,15 +351,19 @@ export function testBlock(s: Live, t: Test, mode: Mode, net = -snags(s, t.skill)
   return physicalLimits(s, t)[0]
 }
 
-export type TestOptions = { context?: string[]; feat?: string; combat?: boolean }
+export type TestOptions = {
+  context?: string[]
+  feat?: string
+  combat?: boolean
+  forceInRange?: boolean
+}
 export function sheetPlan(s: Live, base: Test, opts: TestOptions = {}) {
   const test = technique(s, base, opts.feat)
   const { plus, minus } = traitFactors(s, test, opts.context)
   minus.push(...snags(s, test.skill, opts.combat))
   if (s.battleEdge) plus.push('Company victory')
   if (test.id === 'dying' && enchant(s, 'vitality')) plus.push('Vitality')
-  if (test.skill === 'craft' && enchant(s, 'shaping')) plus.push('Shaping · build or repair')
-  if (test.weapon?.ammunition && enchant(s, 'force')) plus.push('Force')
+  if (opts.forceInRange && forceRange(s, test.weapon?.ammunition?.id)) plus.push('Force')
   if (test.weapon && trait(s, 'Green')) minus.push('Green')
   if (
     usesShield(s) &&

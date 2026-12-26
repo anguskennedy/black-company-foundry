@@ -86,7 +86,7 @@ export function fieldPlan(
   party: Party,
   id: string,
   m: Field,
-  situation?: { plus: string[]; minus: string[]; passive?: boolean },
+  situation?: { plus: string[]; minus: string[]; passive?: boolean; hazard?: boolean },
 ) {
   const { s, combat } = party[id]
   let name = '',
@@ -196,7 +196,7 @@ export function fieldPlan(
     notes.push((m.kind === 'rest' ? 'Critical relief · ' : 'Patient · ') + party[target].name)
   }
   const test: Test = {
-    id: m.kind,
+    id: situation?.hazard ? 'hazard' : m.kind,
     name,
     skill,
     rating: s.skills[skill].rating,

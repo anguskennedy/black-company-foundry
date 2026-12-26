@@ -1,6 +1,6 @@
 import { Targeting } from './magic-panel'
 import { onField, type ArcaneView, type Cast } from './weave'
-import { featsOf, spellsOf } from './service'
+import { spellsOf } from './service'
 import { useState } from 'react'
 import { BookOpen, Dices, Eye, Flame, FlaskConical, Sparkles } from 'lucide-react'
 import { sick } from './arcana'
@@ -11,6 +11,7 @@ import {
   castingBlock,
   concentrating,
   psychicBlocked,
+  scroungePlan,
   plan,
   type Action,
   type Choices,
@@ -32,7 +33,8 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
   const [id, select] = useState(spells[0].id)
   const [c, set] = useState(basic)
   const [preparing, prepare] = useState(false)
-  const [trick, setTrick] = useState(false)
+  const [riskLuck, setRiskLuck] = useState(false)
+  const scrounge = scroungePlan(s, riskLuck)
   const p = plan(s, id, c, preparing)
   const { sp, fields } = p
   const active = concentrating(s)
@@ -45,7 +47,7 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
   const clear = () => {
     set(basic)
     prepare(false)
-    setTrick(false)
+    setRiskLuck(false)
   }
   const change = (values: Partial<Choices>) => set({ ...c, ...values })
   const [manual, setManual] = useState(false)
@@ -59,7 +61,7 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
       {
         id,
         action,
-        choices: action === 'scrounge' ? { ...basic, mode: trick ? 'edge' : 'normal' } : c,
+        choices: action === 'scrounge' ? { ...basic, mode: scrounge.mode } : c,
       },
       clear,
     )
@@ -478,22 +480,26 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
               <FlaskConical />
               Scrounge · Luck 50%
             </button>
-            {featsOf(s).some((f) => ['Lucky', 'Trick Bag'].includes(f.name)) && (
-              <label className="bc-check">
-                <input
-                  type="checkbox"
-                  disabled={disabled || s.stress >= 4}
-                  checked={trick}
-                  onChange={() => setTrick(!trick)}
-                />
-                {featsOf(s)
-                  .filter((f) => ['Lucky', 'Trick Bag'].includes(f.name))
-                  .map((f) => f.name)
-                  .join(' + ')}{' '}
-                · Risk 1 stress for Edge
-              </label>
+            {scrounge.mode === 'free' ? (
+              <small>{scrounge.sources.join(' + ')} · Roll twice without risking stress</small>
+            ) : (
+              scrounge.sources.length > 0 && (
+                <label className="bc-check">
+                  <input
+                    type="checkbox"
+                    disabled={disabled || s.stress >= 4}
+                    checked={scrounge.mode === 'edge'}
+                    onChange={(e) => setRiskLuck(e.target.checked)}
+                  />
+                  {scrounge.sources.join(' + ')} ·{' '}
+                  {s.stress >= 4 ? 'Cannot risk stress while Broken' : 'Risk 1 stress for Edge'}
+                </label>
+              )
             )}
-            <small>After a few hours searching for this spell’s ingredient.</small>
+            <small>
+              After a few hours searching for this spell’s ingredient.
+              {s.battleEdge && ' This roll uses the Company Edge even if you decline it.'}
+            </small>
           </div>
         )}
         <details>

@@ -7,7 +7,7 @@ import {
   type Campaign,
   type PanelProps,
 } from './campaign-sheet'
-import { sick } from './arcana'
+import { forceRange, sick } from './arcana'
 import { strengthLocked, count, featsOf, flawsOf, spellsOf } from './service'
 import { nextDay } from './campaign'
 import { armourNote, armourFor, wornName, wornId, wornArmour } from './equipment'
@@ -219,8 +219,10 @@ export function CompanySheet({
   const change = (field: string, value: number | boolean | string | string[]) =>
     save({ [field]: value })
   const [context, setContext] = useState<string[]>([])
+  const [confirmedReach, confirmReach] = useState(0)
   const [feat, setFeat] = useState('')
   const choose = (t: Test) => {
+    confirmReach(0)
     setContext([])
     setFeat('')
     setPick(t.id)
@@ -229,7 +231,9 @@ export function CompanySheet({
   const base = [...checks, ...attacks, ...specials].find((t) => t.id === pick) ?? attacks[0]
   const options = techniques(s, base, false)
   const situations = circumstances(s, base)
+  const reach = forceRange(s, base.weapon?.ammunition?.id)
   const selection = {
+    forceInRange: reach > 0 && confirmedReach === reach,
     combat: combat || !!base.weapon || base.id === 'dodge',
     feat: options.includes(feat) ? feat : '',
     context: context.filter((k) => situations.some((x) => x.name === k)),
@@ -841,8 +845,21 @@ export function CompanySheet({
       </div>
       {page === 'In play' && (
         <div className="bc-tray">
-          {(situations.length > 0 || options.length > 0) && (
+          {(situations.length > 0 || options.length > 0 || reach > 0) && (
             <div className="bc-line bc-context">
+              {reach > 0 && (
+                <label className="bc-check">
+                  <input
+                    type="checkbox"
+                    checked={selection.forceInRange}
+                    onChange={(e) => {
+                      setManual(null)
+                      confirmReach(e.target.checked ? reach : 0)
+                    }}
+                  />
+                  Force · Target within {reach} yd (Edge)
+                </label>
+              )}
               {situations.map((x) => (
                 <label className="bc-check" key={x.name}>
                   <input
@@ -911,6 +928,7 @@ export function CompanySheet({
               onClick={() =>
                 perform(async () => {
                   await roll(chosen.id, mode, selection)
+                  confirmReach(0)
                   setManual(null)
                 })
               }

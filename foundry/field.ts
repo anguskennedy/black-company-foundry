@@ -1,5 +1,5 @@
 import { cap, skills, type Skill } from '../src/rules/tables'
-import { absorb, exposure } from './arcana'
+import { absorb, enchant, exposure } from './arcana'
 import { fieldPlan, initialField, type Party } from './campaign'
 import { wornArmour } from './equipment'
 import {
@@ -158,7 +158,7 @@ export const hazards: Record<string, Danger> = {
   ]),
   jump: move('Jump', 'jump', 'agility'),
   climb: move('Climb', 'climb', 'agility'),
-  swim: move('Swim', 'swim', 'strength'),
+  swim: move('Swim', 'swim', 'agility'),
   lift: move('Lift a heavy load', 'lift', 'strength'),
   breath: move('Hold your breath', 'breath', 'strength'),
 }
@@ -259,6 +259,10 @@ export function planAttempt(book: RecordBook, party: Party, m: Attempt) {
   }
   if (['swim', 'drowning'].includes(hazard) && trait(s, 'Can’t Swim')) minus.push('Can’t Swim')
   if (hazard === 'forage' && trait(s, 'Landwise')) plus.push('Landwise')
+  if (hazard === 'shelter' && enchant(s, 'shaping')) plus.push('Shaping')
+  // Judge the risk before rolling, even if only a critical failure can cause damage.
+  if (s.magnitude && skill === 'strength' && danger?.outcomes.some((e) => e.hit))
+    plus.push('Magnitude')
   // A victim can resist harm while held. Actual movement and active tasks remain blocked.
   const passive = [
     'fall10',
@@ -283,7 +287,7 @@ export function planAttempt(book: RecordBook, party: Party, m: Attempt) {
     party,
     pc,
     { ...initialField, participants, skill, edge: m.edge, pay: m.pay, adjust: m.adjust, context },
-    { plus, minus, passive },
+    { plus, minus, passive, hazard: !!danger },
   )
   const options = circumstances(s, plan.test).filter((x) => !automatic.includes(x.name))
   const title = danger?.name ?? o!.name

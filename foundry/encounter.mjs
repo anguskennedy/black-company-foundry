@@ -2,7 +2,7 @@ import { ranks, settleRanks } from './ranks'
 import { tacticPlan, tacticResult } from './tactics'
 import { weave, settle } from './weave'
 import { battle, siege } from './war'
-import { arcanaDefaults, crumble } from './arcana'
+import { arcanaDefaults, crumble, guidedShot } from './arcana'
 import { reviewTreatment } from './campaign-actions.mjs'
 import { serviceDefaults } from './service'
 import { createElement } from 'react'
@@ -1161,7 +1161,25 @@ function markToken(token) {
   }
   badge.scale.set(Math.min(width, height) / 100)
 }
-Hooks.on('canvasReady', () => ui.actors?.render())
+const sceneActors = () =>
+  new Set([
+    ...game.actors.contents,
+    ...(globalThis.canvas?.scene?.tokens?.contents ?? []).map((t) => t.actor).filter(Boolean),
+  ])
+// updateActor receives the new effects. Remember who guides the shot so the active GM
+// can release that caster when the shooter rolls on a separate soldier sheet.
+const guides = new WeakMap()
+function rememberGuide(a) {
+  const shot = guidedShot(a.system)
+  if (shot) guides.set(a, shot.source)
+  else guides.delete(a)
+}
+const rememberGuides = () => sceneActors().forEach(rememberGuide)
+Hooks.once('ready', rememberGuides)
+Hooks.on('canvasReady', () => {
+  rememberGuides()
+  ui.actors?.render()
+})
 Hooks.on('drawToken', markToken)
 Hooks.on('refreshToken', markToken)
 Hooks.on('renderCombatTracker', (app, html) => {
@@ -1206,13 +1224,21 @@ Hooks.on('updateCombat', (c) => {
 })
 Hooks.on('updateActor', (a, changes, options) => {
   for (const token of a.getActiveTokens()) markToken(token)
+  const guide = guides.get(a)
+  rememberGuide(a)
   if (game.user.isActiveGM && !options.companyAction && changes.system) {
+    if (guide && changes.system.stock && changes.system.effects && !guides.has(a)) {
+      const owner = [...sceneActors()].find((x) => (x.uuid ?? x.id) === guide)
+      if (owner && owner !== a && (owner.system.focus?.id ?? owner.system.magicFocus) === 'force') {
+        const update =
+          owner.type === 'soldier'
+            ? { 'system.focus': { id: '', details: '' }, 'system.resilientFocus': false }
+            : { 'system.magicFocus': '' }
+        owner.update(update).catch(error)
+      }
+    }
     if (changes.system.focus !== undefined || changes.system.magicFocus !== undefined) {
-      const actors = new Set([
-        ...game.actors.contents,
-        ...(globalThis.canvas?.scene?.tokens?.contents ?? []).map((t) => t.actor),
-      ])
-      for (const x of actors) {
+      for (const x of sceneActors()) {
         const rows = x?.system?.effects
         if (!rows?.length) continue
         const effects = rows.filter(

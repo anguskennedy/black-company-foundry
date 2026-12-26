@@ -1,8 +1,16 @@
 # The Black Company for Foundry
 
-Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 0.8.1
+Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 0.8.2
 
-See the [0.8.0 rulebook audit](RULEBOOK-AUDIT-080.md) for known issues, suggested rulings and GM workarounds.
+The [0.8.0 rulebook audit](RULEBOOK-AUDIT-080.md) tracks the fixes, remaining table decisions and GM workarounds.
+
+## Changes in 0.8.2
+
+- **Force.** In a shared cast, choose the soldier carrying the ammunition and select a stack under **Force target**. The next shot from that stack gains an Edge if the target is within the spell’s range, including any range increase. The combat board checks the attack distance. On the soldier sheet, tick the range box to confirm. Firing spends the guided projectile even on a miss or beyond range. Choosing **Move a creature or object** gives no shooting bonus.
+- **Swimming.** Use Agility for an ordinary swim and Strength for **Drowning in a storm**. Armour, load, injuries, Hold and Can’t Swim still apply.
+- **Magnitude.** Magnitude I or higher grants one Edge on Strength tests to withstand or recover from damage. This applies automatically to hazards that can cause damage, even if only on a critical failure, and to Resilient and wound recovery. For a general Strength test, tick **Withstand or recover from damage** when appropriate. Lifting and marching receive no automatic Edge.
+- **Shaping.** Active Shaping gives an Edge automatically for **Build or repair shelter**. For other construction or repair work, tick **Build or repair** on the Craft test. Leave it clear for unrelated tasks.
+- **Scrounging.** A Company victory offers its Edge on the next Luck test to find an ingredient. Resolving the test uses that bonus even if you decline to risk stress. Lucky, Trick Bag and the victory together give three Edges, so roll twice without risking stress. A cancelled roll leaves supplies and the bonus unchanged.
 
 ## Changes in 0.8.1
 
@@ -30,7 +38,7 @@ Open **Actors → Squad and field play**. Each world has one shared roster, one 
 - **Approaches.** Set a best or worst skill for its next use on this objective. Either outcome yields intelligence. A successful best approach passes an Edge. The worst approach has a Snag and failure passes a Snag. The next objective or hazard test consumes the modifier, even across objectives. For a test on another sheet or the combat board, apply it there manually, then choose **Used on another test** in the squad window.
 - **Annals.** The shared history contains names, handovers, field results, session decisions and shared notes. All players can read it. Keep the truth of risky information under **Intelligence**. Those notes use the current GM’s own user setting and stay out of squad entries and chat. Save notes before leaving the tab.
 - **Hazards.** Choose the exposed soldier and review all four outcomes. Resolve each soldier separately outside active combat. Tests include forced marches, unfamiliar patrols, falls, fire, disease, poisons, deprivation, freezing, drowning, crowd crush, foraging, shelter and angry mobs. Freezing permits Lore or Strength. Automatic modifiers include Stifling and Ailing on a march, Landwise when foraging and Can’t Swim in water. Confirm other circumstances before rolling.
-- **Table rulings.** Worn armour is ignored for hazard damage by default. Tick **Apply armour with GM approval** where it should help. Magical protection and escalating injuries still apply. The kept die locates a new Maimed or Dying wound. For movement checks the defaults are Agility to jump or climb and Strength to swim, lift or hold your breath. Injuries, load, armour and restraints restrict movement. The GM judges the consequences of failed movement, how to distribute food and whether critical results change danger. Use **Trauma** on the soldier sheet and **Ambush** on the combat board.
+- **Table rulings.** Worn armour is ignored for hazard damage by default. Tick **Apply armour with GM approval** where it should help. Magical protection and escalating injuries still apply. The kept die locates a new Maimed or Dying wound. Use Agility to jump, climb or swim and Strength to lift, hold your breath or survive drowning in a storm. Injuries, load, armour and restraints restrict movement. The GM judges the consequences of failed movement, how to distribute food and whether critical results change danger. Use **Trauma** on the soldier sheet and **Ambush** on the combat board.
 - **Player rolls.** Use Public chat. Players choose soldiers they own. The GM uses **Review field result** in chat to apply the proposed changes. The system rechecks the dice, access, participating Actors and shared record. Resolve proposals one at a time. Changes to the squad record expire pending proposals. GM rolls apply immediately.
 
 ### End of session

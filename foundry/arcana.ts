@@ -14,6 +14,7 @@ export type Effect = {
   seconds: number
   amount: number
   item: string
+  rangeYards?: number
   note: string
   muted: boolean
   boosted: boolean
@@ -97,6 +98,13 @@ export const floor = (s: Live) =>
   Math.max(s.stressFloor, Number(s.anchors.filter((x) => !x.permanent).length > 2 * s.magnitude))
 export const distanceYards = (str: string) =>
   parseFloat(str.replaceAll(',', '')) * (str.includes('mile') ? 1760 : 1)
+export function forceRange(s: Live, ammo?: string) {
+  const force = enchant(s, 'force')
+  if (!ammo || force?.item !== ammo) return 0
+  // Earlier versions only recorded the range in the spell description.
+  const yards = force.rangeYards ?? distanceYards(force.details?.split(' · ')[0] ?? '')
+  return Number.isFinite(yards) && yards > 0 ? yards : 0
+}
 export const seconds = (label: string) => {
   const unit = label.split(' ')[1]
   const scale: Record<string, number> = {
@@ -138,11 +146,15 @@ export function tick(a: Live | Enemy, elapsed: number) {
     ...('anchors' in a ? ageAnchors(a, elapsed) : {}),
   }
 }
-// Keenness on ammunition selects the next projectile fired from that stack.
+// A shot can also end another combatant's concentration.
+export const guidedShot = (s: Partial<Mystic>) =>
+  effectsOf(s).find((e) => e.id === 'force' && e.item && e.duration === 'Concentration')
+
+// One enchanted projectile is spent on the next shot from this stack, hit or miss.
 export function spendShot(s: Live, id: string, left: number) {
   const stock = quantity(s, id, left)
-  if (!keen(s, id)) return stock
-  return { ...stock, effects: s.effects.filter((e) => e.id !== 'keenness' || e.item !== id) }
+  const effects = s.effects.filter((e) => e.item !== id || !['keenness', 'force'].includes(e.id))
+  return effects.length === s.effects.length ? stock : { ...stock, effects }
 }
 export function crumble(s: Live, removed: Effect[], stock = s.stock) {
   let next = { ...s, stock }

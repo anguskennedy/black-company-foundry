@@ -283,7 +283,12 @@ async function allowed(fn, denial) {
   const { a, v, party } = setup()
   apply(v, await weave(v, 'a', cast('shaping', { target: 'a' }), draw(21)))
   const craft = actions(a).checks.find((t) => t.skill === 'craft')
-  check('C', 'Shaping on the sheet Craft test for building', 1, sheetPlan(a, craft).net)
+  check(
+    'C',
+    'Shaping on the sheet Craft test for building',
+    1,
+    sheetPlan(a, craft, { context: ['Shaping'] }).net,
+  )
   check(
     'B10',
     'Shaping when building or repairing shelter',

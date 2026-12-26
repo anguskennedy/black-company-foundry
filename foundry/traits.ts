@@ -1,4 +1,4 @@
-import { sick } from './arcana'
+import { enchant, sick } from './arcana'
 import { featsOf, flawsOf, count } from './service'
 import type { Live, Test } from './play'
 import { quality, reloadTime, equipmentContexts, weaponsFor, weaponKey } from './equipment'
@@ -94,12 +94,20 @@ const situations: [string, string, string, number][] = [
   ['Guilty', '*', 'Intimidation', -1],
 ]
 export function circumstances(s: Live, t: Test) {
-  return situations
+  const list = situations
     .filter(
       ([name, skills]) => trait(s, name) && (skills === '*' || skills.split(' ').includes(t.skill)),
     )
     .map(([name, , label, value]) => ({ name, label, value }))
     .concat(equipmentContexts(s, t))
+  // Named hazards and recovery tests know their purpose. Only ask on open-ended tasks.
+  if (t.id === t.skill || t.id === 'group') {
+    if (t.skill === 'craft' && enchant(s, 'shaping'))
+      list.push({ name: 'Shaping', label: 'Build or repair', value: 1 })
+    if (t.skill === 'strength' && s.magnitude)
+      list.push({ name: 'Magnitude', label: 'Withstand or recover from damage', value: 1 })
+  }
+  return list
 }
 export function edges(s: Live, t: Test) {
   const plus: string[] = []

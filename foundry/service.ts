@@ -202,6 +202,8 @@ export const inventory = (s: Live): Stack[] =>
       }))
 export const count = (s: Live, id: string) =>
   inventory(s).find((x) => x.id === weaponKey(id))?.quantity ?? 0
+export const carriedAmmo = (s: Live) =>
+  catalogue.filter((entry) => entry.group === 'Ammunition' && count(s, entry.id) > 0)
 export function quantity(s: Live, id: string, n: number): Partial<Live> {
   if (!Number.isInteger(n) || n < 0 || n > 99999 || !inventory(s).some((x) => x.id === id))
     throw Error('Check the quantity.')

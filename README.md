@@ -1,6 +1,6 @@
 # The Black Company for Foundry VTT
 
-Development source for a Foundry VTT game system based on **The Black Company RPG Playtest 3.1**. The current build is **0.8.1**, tested against **Foundry 14 Stable 13, build 371**.
+Development source for a Foundry VTT game system based on **The Black Company RPG Playtest 3.1**. The current build is **[0.8.2](foundry/README.md#changes-in-082)**, tested against **Foundry 14 Stable 13, build 371**.
 
 Use the system to manage a squad, resolve field objectives and hazards, run encounters and major battles, and track sorcery, injuries, supplies and advancement. Stitch and Flint are optional sample soldiers. The system works with your own characters and scenes.
 

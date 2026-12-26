@@ -8,6 +8,7 @@ import {
   spellsOf,
   addFlaw,
   relieveStress,
+  carriedAmmo,
   count,
   weaponKey,
 } from './service'
@@ -28,6 +29,7 @@ import {
   crumble,
   effectsOf,
   enchant,
+  guidedShot,
   heldFast,
   seconds,
   tick,
@@ -261,9 +263,14 @@ function dropEffect(r: Roster, k: string, e: Effect, changes: Changes) {
 // Reconcile both ends of links before capturing undo. Preserve effects from off-scene casters.
 export function settle(r: Roster, changes: Changes) {
   const refs = new Map(Object.keys(r.names).map((k) => [key(r, k), k]))
-  // A real hit or stress ends all targets of a charm, including the caster's focus.
   for (const [id, p] of Object.entries(changes)) {
     const target = actor(r, id)
+    if (p.stock && p.effects && !guidedShot(p)) {
+      const shot = guidedShot(target)
+      const owner = shot && refs.get(shot.source)
+      if (owner && focus(after(r, changes, owner)) === 'force') endFocus(r, owner, changes)
+    }
+    // A real hit or stress ends all targets of a charm, including the caster's focus.
     if ((p.damage ?? 0) <= target.damage && (!r.pc[id] || (p.stress ?? 0) <= r.pc[id].stress))
       continue
     for (const e of effectsOf(target))
@@ -747,7 +754,8 @@ export async function weave(
           targets: m.choices.targets,
           distance: m.choices.distance,
           unseen: m.choices.unseen,
-          item: m.choices.item || stored.item,
+          // A prepared Force can move an object or guide a newly selected shot on release.
+          item: release && m.id === 'force' ? m.choices.item : m.choices.item || stored.item,
           masks: m.choices.masks,
           counterId: m.choices.counterId || stored.counterId,
         }
@@ -786,6 +794,12 @@ export async function weave(
     )
       throw Error('Alter a known fixed spell on someone else.')
   }
+  const projectile =
+    base === 'Force' && c.item && r.pc[area.center]
+      ? carriedAmmo(r.pc[area.center]).find((stack) => stack.id === c.item)
+      : undefined
+  if (base === 'Force' && c.item && !projectile)
+    throw Error('Choose ammunition carried by the target.')
   if (base === 'Keenness' && area.center !== k && (!c.item || c.item === 'unarmed'))
     throw Error('Choose a weapon or ammunition for another soldier.')
   if (
@@ -1127,7 +1141,8 @@ export async function weave(
       seconds: blind * 5 || seconds(duration),
       amount,
       item: base === 'Keenness' ? weaponKey(c.item || 'unarmed') : c.item || '',
-      details,
+      ...(projectile ? { rangeYards: distanceYards(reach) } : {}),
+      details: projectile ? details + ' · Next shot · ' + projectile.name : details,
       note: c.note || '',
       muted: !!v.mute,
       boosted: false,
@@ -1137,7 +1152,13 @@ export async function weave(
     if (['Charm', 'Compulsion'].includes(base)) lines.push('End on any threat of harm or stress.')
     if (base === 'Compulsion' && c.note === 'Sleep' && r.pc[id])
       patch(changes, id, interrupt(r.pc[id], { unconscious: true }, true))
-    lines.push(label + sp.name + ' · ' + e.duration)
+    lines.push(
+      label +
+        sp.name +
+        ' · ' +
+        e.duration +
+        (projectile ? ' · ' + projectile.name + ' · ' + reach : ''),
+    )
   }
   return finish('Cast · ' + sp.name)
 }

@@ -1,5 +1,15 @@
 import { countAttack, settleRanks, type Ranks } from './ranks'
-import { sick, endBoost, heldFast, enchant, keen, tick, spendShot, spellReduction } from './arcana'
+import {
+  sick,
+  endBoost,
+  heldFast,
+  enchant,
+  forceRange,
+  keen,
+  tick,
+  spendShot,
+  spellReduction,
+} from './arcana'
 import { quality, reloadTime, weaponsFor, wornArmour, wornName } from './equipment'
 import type { War, Site } from './war'
 import { firstAid } from './campaign'
@@ -504,8 +514,10 @@ export function preview(f: Fight, r: Roster, m: Move) {
     test = { id: action, skill, name: choice.label, rating: s.skills[skill].rating, detail: '' }
   }
   if (action === 'defend') test = actions(s).specials.find((a) => a.id === 'dodge')
-  if (aid)
-    test = actions(s).checks.find((a) => a.id === (action === 'aid-craft' ? 'craft' : 'lore'))
+  if (aid) {
+    const skill = action === 'aid-craft' ? 'craft' : 'lore'
+    test = { ...actions(s).checks.find((a) => a.id === skill)!, id: action }
+  }
   if (action === 'task') {
     test = actions(s).checks.find((a) => a.id === (m.skill ?? 'agility'))
     if (!test) throw Error('Choose a skill.')
@@ -515,7 +527,11 @@ export function preview(f: Fight, r: Roster, m: Move) {
   if (following && attack) test = { ...attack, risk: following }
   if (riposte) test = { ...riposte, risk: 'Riposte', weapon: undefined }
   if (action === 'resist-stun')
-    test = { ...actions(s).checks.find((t) => t.skill === 'strength')!, risk: 'Resilient' }
+    test = {
+      ...actions(s).checks.find((t) => t.skill === 'strength')!,
+      id: action,
+      risk: 'Resilient',
+    }
   const original = test
   const feats =
     test && !aid
@@ -538,6 +554,7 @@ export function preview(f: Fight, r: Roster, m: Move) {
   const plus: string[] = [...factors.plus],
     minus = test ? [...snags(s, test.skill, true), ...factors.minus] : []
   if (test && s.battleEdge) plus.push('Company victory')
+  if (action === 'resist-stun' && s.magnitude) plus.push('Magnitude')
   if (action === 'sprint') {
     const limit = movementLimit(s, 'sprint')
     if (limit) errors.push(limit)
@@ -569,7 +586,12 @@ export function preview(f: Fight, r: Roster, m: Move) {
   if (defending && opening) minus.push('Surprised')
   if (attack && enemyHeld) plus.push('Restrained target')
   if (defending && restrained) minus.push('Restrained')
-  if (attack?.weapon?.ammunition && enchant(s, 'force')) plus.push('Force')
+  const reach = forceRange(s, attack?.weapon?.ammunition?.id)
+  if (reach) {
+    if (m.distance <= reach) plus.push('Force')
+    else
+      reasons.push('Beyond Force range · ' + reach + ' yd. Firing still spends the enchanted shot.')
+  }
   const impaired = !!(
     n &&
     (n.exhausted ||
@@ -1227,10 +1249,6 @@ export function resolve(
       lines.push('Recovered ' + id + '.')
     }
     if (p.attack && roll) {
-      if (p.attack.weapon?.ammunition && enchant(s, 'force')) {
-        patch.effects = (patch.effects ?? s.effects).filter((e) => e.id !== 'force')
-        changes[pc] = patch
-      }
       const weapon = p.attack.weapon!
       const key = weaponKey(weapon.id)
       fight[momentumKey] = roll.ok

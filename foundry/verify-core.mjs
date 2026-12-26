@@ -15,7 +15,7 @@ globalThis.release = { ...release, version: release.generation + '.' + release.b
 globalThis.getDocumentClass = (name) => core.documents['Base' + name]
 const system = new core.packages.BaseSystem(await json(join(pkg, 'system.json')), { strict: true })
 assert.equal(system.availability, core.CONST.PACKAGE_AVAILABILITY_CODES.VERIFIED)
-assert.equal(system.version, '0.8.1')
+assert.equal(system.version, '0.8.2')
 const cover = system.media.find((entry) => entry.type === 'setup')
 const coverPath = cover?.thumbnail || cover?.url
 assert.equal(coverPath, `systems/${system.id}/company-cover.webp`)
@@ -840,6 +840,66 @@ await (await board()).run('restart')
 // The built system debits the live actor once per shot and resets it on Undo and Replay.
 const bolt = { ...hit, pc: 'medic', distance: 6, action: 'weapon-crossbow' }
 const bolts = () => medic.stock.find((i) => i.id === 'bolts')?.quantity ?? 20
+// B7. A shot by a different actor ends guidance. Undo restores both ends.
+{
+  const force = {
+    id: 'force',
+    source: 'foe',
+    item: 'bolts',
+    duration: 'Concentration',
+    rangeYards: 10,
+  }
+  foe.updateSource({ magicFocus: 'force' })
+  medic.updateSource({ effects: [force] })
+  await (await board()).run(bolt)
+  assert.equal(bolts(), 19)
+  assert.deepEqual(medic.effects, [])
+  assert.equal(foe.magicFocus, '')
+  await (await board()).run('undo')
+  assert.equal(bolts(), 20)
+  assert.equal(medic.effects[0].rangeYards, 10)
+  assert.equal(foe.magicFocus, 'force')
+  // On the standalone sheet the active GM reconciles the linked caster after the save.
+  game.user = { ...gm, isActiveGM: true }
+  sheet.actor.getActiveTokens = () => []
+  hooks.updateActor(sheet.actor, { system: { effects: [force] } }, { companyAction: true })
+  const caster = game.actors.get('foe')
+  const save = caster.update
+  caster.update = async (patch) => foe.updateSource(core.utils.expandObject(patch).system)
+  sheet.actor.update = (patch) => {
+    const system = medic.updateSource(core.utils.expandObject(patch).system)
+    hooks.updateActor(sheet.actor, { system }, {})
+    return true
+  }
+  await sheet.test('weapon-crossbow', 'edge', { forceInRange: true })
+  assert.equal(message.rolls[0].formula, '2d100')
+  assert.equal(bolts(), 19)
+  assert.deepEqual(medic.effects, [])
+  assert.equal(foe.magicFocus, '')
+  caster.update = save
+  game.user = gm
+  await (await board()).run('restart')
+}
+// B11. Private rolls and a cancelled message leave the victory Edge and supplies intact.
+{
+  const refill = { action: 'scrounge', id: 'blast-fire', choices: { mode: 'edge' } }
+  medic.updateSource({ battleEdge: true, spent: [refill.id] })
+  visibility = 'self'
+  await sheet.magic(refill)
+  assert.equal(message.rolls[0].formula, '2d100')
+  visibility = 'public'
+  const send = foundry.dice.Roll.prototype.toMessage
+  foundry.dice.Roll.prototype.toMessage = () => null
+  await assert.rejects(sheet.magic(refill), /No chat message/)
+  foundry.dice.Roll.prototype.toMessage = send
+  assert.equal(medic.battleEdge, true)
+  assert.deepEqual(medic.spent, [refill.id])
+  await sheet.magic(refill)
+  assert.equal(message.rolls[0].formula, '2d100')
+  assert.equal(medic.battleEdge, false)
+  assert.deepEqual(medic.spent, [])
+  await (await board()).run('restart')
+}
 // A4 and A15. Exercise the bundled inventory patch, sheet save, round and Undo.
 {
   const keen = { id: 'keenness', source: 'medic', duration: '1 round', seconds: 5, amount: 1 }
