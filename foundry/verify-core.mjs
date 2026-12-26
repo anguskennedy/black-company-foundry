@@ -15,7 +15,7 @@ globalThis.release = { ...release, version: release.generation + '.' + release.b
 globalThis.getDocumentClass = (name) => core.documents['Base' + name]
 const system = new core.packages.BaseSystem(await json(join(pkg, 'system.json')), { strict: true })
 assert.equal(system.availability, core.CONST.PACKAGE_AVAILABILITY_CODES.VERIFIED)
-assert.equal(system.version, '0.13.0')
+assert.equal(system.version, '0.13.1')
 const cover = system.media.find((entry) => entry.type === 'setup')
 const coverPath = cover?.thumbnail || cover?.url
 assert.equal(coverPath, `systems/${system.id}/company-cover.webp`)
@@ -2161,6 +2161,30 @@ await assert.rejects(
   await reverse()
   assert.deepEqual(hero.stock, [])
   assert.deepEqual(medic.stock, [])
+  // 0.13.1. A transfer preserves the original casting through a save and Undo.
+  const blade = {
+    id: 'keenness',
+    item: 'sword',
+    source: 'medic',
+    casting: 'transfer',
+    seconds: 5,
+    duration: '1 round',
+    amount: 1,
+  }
+  hero.updateSource({ effects: [blade] })
+  const passSword = { action: 'handoff', target: 'medic', item: 'sword', qty: 1 }
+  await deal(passSword)
+  assert.deepEqual(hero.effects, [])
+  assert.equal(hero.stock.find((i) => i.id === 'sword').quantity, 0)
+  const carrying = new Soldier(medic.toObject(), { strict: true })
+  assert.deepEqual(carrying.effects, [blade])
+  assert.equal(carrying.stock.find((i) => i.id === 'sword').quantity, 2)
+  await reverse()
+  assert.deepEqual(hero.effects, [blade])
+  assert.deepEqual(medic.effects, [])
+  assert.deepEqual(hero.stock, [])
+  assert.deepEqual(medic.stock, [])
+  hero.updateSource({ effects: [] })
   queue.push([11])
   await order({ kind: 'roll', move: { ...fieldMove, hazard: 'forage', skill: 'alertness' } })
   assert.equal((await squad()).book.finds[0].days, 5)
@@ -2244,5 +2268,5 @@ for (const term of [
 console.log(
   'Foundry',
   globalThis.release.version,
-  'verified 0.13.0, multi-owner spells and retries, anchor requests, support expiry, siege injuries, errancy, stun timing, conscious casualties, persistent sorcery, multi-player captures, siege days and positions, player awards, stores and money, shared approaches, field wounds, delegated rolls, actors, visibility, player approval, treatment, trauma, group tests, advancement, supplies, equipment, ambush, restraint, pursuit, battles, sieges, spell approval, preparation, undo, replay, squad handover, objectives, hazards, shared awards and wider losses.',
+  'verified 0.13.1, enchanted weapon transfer and undo, multi-owner spells and retries, anchor requests, support expiry, siege injuries, errancy, stun timing, conscious casualties, persistent sorcery, multi-player captures, siege days and positions, player awards, stores and money, shared approaches, field wounds, delegated rolls, actors, visibility, player approval, treatment, trauma, group tests, advancement, supplies, equipment, ambush, restraint, pursuit, battles, sieges, spell approval, preparation, undo, replay, squad handover, objectives, hazards, shared awards and wider losses.',
 )

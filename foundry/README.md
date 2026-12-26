@@ -1,8 +1,22 @@
 # The Black Company for Foundry
 
-Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 0.13.0
+Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 0.13.1
 
-The [0.12.0 rulebook audit](RULEBOOK-AUDIT-0120.md) records the original findings and the checks for each fix.
+The [0.13.0 rulebook audit](RULEBOOK-AUDIT-0130.md) lists the findings, current status and repeatable checks.
+
+## Changes in 0.13.1
+
+Restart Foundry after installing. Existing actors and encounters need no conversion. The fixes apply to new actions. Review any incorrect Lost results, spent anchors or missing weapons from earlier play with the GM.
+
+- **Resilience** · pp. 7, 58–59. Apply the full stress from a failed trauma or guilt test to available boxes first. At Appalled with one clear box, two stress from guilt leaves you Broken. At Broken with one clear box, a failed one-point Terror test fills the box and leaves you Broken. A later failure with no boxes left causes Lost. Critical consequences still apply.
+- **Feeding spirits** · pp. 9, 37–38, 50, 52, 57. If Power or Strength reaches zero, the sorcerer is Slain. Preparations and concentration end, including spells on companions. Existing anchors survive.
+- **Focus and maintenance** · pp. 9, 38, 52. Incapacitated or Held characters cannot convert a fixed spell to concentration or spend an action maintaining it. The timer still runs and the GM can end the spell.
+- **Items and potions** · pp. 49, 57–58. Select an eligible user. A Held user or someone in a dead field cannot activate an item. A rejected attempt leaves the action, stress and anchor untouched. Anyone able to act and take the stress can use the item outside a dead field, even if its maker has died.
+- **Keenness** · pp. 28, 38, 50. Use **Squad → Stores → Transfer supplies**. If moving part of a stack, choose **Ordinary items only** or **Include the enchanted item**. The spell keeps its caster and duration. When it ends, only the enchanted weapon crumbles. A thrown weapon keeps the spell while out of hand. Recover it on the board or in **Kit** outside combat before the spell ends.
+- **Riposte** · pp. 14, 18, 23, 32, 50. A successful defence with Riposte includes Keenness and any Careful Attack penalty still in force. The defence roll, stress risk and once-per-round limit are unchanged.
+- **Toughened** · pp. 9, 11, 24, 45. Chat identifies the Stunned hit and the existing damage level when the hit clears Treated without worsening the wound. Action loss is unchanged pending the ruling in T1.
+
+**Inventory limit.** Foundry tracks one Keenness spell per weapon or ammunition stack, including alternate grips. It stops a second enchantment, a transfer into an already enchanted stack or a move it cannot track safely. Ordinary stock changes leave the enchanted item in place. Use **End spell** to crumble it once. Selling or writing off that item separately is blocked to avoid removing another weapon.
 
 ## Changes in 0.13.0
 
@@ -436,13 +450,18 @@ npm run test:foundry
 npm test
 node foundry/playtests/rule-checks-080.mjs
 node foundry/playtests/rule-checks-0120.mjs
+node foundry/playtests/rule-checks-0130.mjs
 ```
+
+The last command reports 59 matches out of 65 and exits with status 1 for the six remaining comparisons under B8–B11. All B1–B7 comparisons match.
 
 The Foundry test command rebuilds, runs the play tests and uses the installed core's common data classes to check the manifest, both soldiers and enemies. Adapter tests simulate private, blind and public rolls, ownership, player approval, concurrent edits, defeated markers, undo and replay with stubbed client and transport. It assumes the standard Mac app location. Set `FOUNDRY_APP` to the directory containing `common/server.mjs` and `package.json` to override it. No licence file or world database is read by these tests.
 
 The build produces [black-company.zip](../output/foundry/black-company.zip) and its unpacked sibling folder. For a new installation, place the entire `black-company` folder under Foundry's `Data/systems/` and restart Foundry. On this Mac the system manifest is at `~/Library/Application Support/FoundryVTT/Data/systems/black-company/system.json`. Rebuilding the archive leaves the installed copy alone.
 
 ## Live rehearsal
+
+For 0.13.1, a GM and two player clients joined a temporary world on Foundry 14.371. Flint’s player cast Keenness on Stitch’s sword. The GM approved the spell and transferred the sword to Flint, who already had one. A focus request from the old sheet was rejected. All three clients saw the transfer after reload. Undo returned the sword and its spell to Stitch. After Flint converted the spell to concentration, lethal feeding ended it and cleared his preparation. Stitch’s sword crumbled once. Flint’s anchor survived. Stitch could not use the item while Held or in a dead field. Once free, she used it for one stress. The result survived a second reload.
 
 During 0.13.0 testing, a GM and two players joined a temporary world on Foundry 14.371. Flint cast Ignite outside combat. Stitch’s player rolled Agility and took a Stubborn retry. The GM applied the result and Stitch’s wound, stress and advancement mark survived a reload. Flint’s open sheet showed Keenness on Stitch’s dagger after approval. Converting it kept the dagger intact and ending the spell crumbled it once.
 

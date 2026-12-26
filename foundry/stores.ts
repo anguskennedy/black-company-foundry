@@ -2,7 +2,7 @@ import { cap, type Skill } from '../src/rules/tables'
 import type { Party } from './campaign'
 import { approachFor, record, type RecordBook } from './field'
 import { inventory, quantity, funds, weight, type Stack } from './service'
-import { absorb } from './arcana'
+import { absorb, keenness } from './arcana'
 import {
   sheetPlan,
   testBlock,
@@ -25,6 +25,7 @@ export type Move = {
   action: ItemAction | TestAction | 'pay' | 'settle' | 'feed' | 'tonk'
   item?: string
   qty?: number
+  enchanted?: boolean
   amount?: number
   currency?: number
   recruit?: boolean
@@ -112,6 +113,21 @@ function item(s: Live, m: Move, add = false) {
   const i = inventory(s).find((i) => i.id === m.item)
   const qty = whole(m.qty)
   if (!i || (!add && qty > i.quantity)) throw Error('Check the item and available quantity.')
+  if (!add) {
+    const spell = keenness(s, i.id)
+    const enchanted = spell && !spell.thrown
+    if (m.enchanted && !enchanted) throw Error('Check the current Keenness spell.')
+    if (enchanted) {
+      if (qty < i.quantity && typeof m.enchanted !== 'boolean')
+        throw Error('Choose whether the quantity includes the enchanted item.')
+      if (qty === i.quantity && m.enchanted === false)
+        throw Error('One item has Keenness. Reduce the ordinary quantity.')
+      if (m.enchanted !== false && m.action !== 'handoff')
+        throw Error(
+          'Transfer the enchanted item in Stores or end Keenness. It crumbles when the spell ends.',
+        )
+    }
+  }
   return { ...i, quantity: qty }
 }
 function give(s: Live, i: Stack) {
@@ -305,7 +321,26 @@ export function transaction(
         i.name
       if (m.action === 'handoff') {
         if (!m.target || m.target === m.pc) throw Error('Select another soldier.')
-        patches[m.target] = give(soldier(party, m.target), i)
+        const recipient = soldier(party, m.target)
+        const received: Patch = give(recipient, i)
+        const spell = keenness(s, i.id)
+        if (spell && !spell.thrown && m.enchanted !== false) {
+          if (s.effects.some((e) => e.id === 'force' && e.item === i.id))
+            throw Error(
+              'End Force before transferring ammunition affected by both Force and Keenness.',
+            )
+          if (keenness(recipient, i.id))
+            throw Error('The recipient already has Keenness on this weapon stack.')
+          if (recipient.field === 'dead')
+            throw Error('End Keenness before moving an enchanted item into a dead field.')
+          if (party[m.pc].combat !== party[m.target].combat)
+            throw Error('Keep the enchanted item in the same encounter until Keenness ends.')
+          // Keep the original casting and caster. This is a move, not expiry.
+          p.effects = s.effects.filter((e) => e !== spell)
+          received.effects = [...recipient.effects, spell]
+          lines.push('Keenness moves with one ' + i.name + '.')
+        }
+        patches[m.target] = received
         summary += ' to ' + name(m.target)
       } else if (m.action === 'buy') {
         const cost = whole(amount(m) * i.quantity)

@@ -7,6 +7,8 @@ import {
   enchant,
   forceRange,
   keen,
+  recoverWeapon,
+  throwWeapon,
   tick,
   spendShot,
   spellReduction,
@@ -485,6 +487,9 @@ export function options(f: Fight, r: Roster, pc: string, foe: string) {
     if (!solo && !heldNpc && !captive(f, r, foe)) add('restrain', 'Restrain · Strength')
     if (!solo && !ambushing(f)) add('escape', 'Escape pursuit · Agility')
     if (u.thrown?.some((id) => !u.broken.includes(id))) add('retrieve', 'Recover a thrown weapon')
+    for (const e of s.effects)
+      if (e.id === 'keenness' && e.thrown && !u.broken.includes(weaponKey(e.item)))
+        add('retrieve-' + e.item, 'Recover enchanted ' + e.item)
     Object.entries(loads(u)).forEach(([id, left], i) =>
       add(i ? 'reload-' + id : 'reload', 'Reload ' + id + ' · ' + left + ' left'),
     )
@@ -858,18 +863,20 @@ export function preview(f: Fight, r: Roster, m: Move) {
     reasons.push(
       wornName(s) + (wornArmour(s)?.id === 'light-armour' ? ' · protects on odd rolls only.' : ''),
     )
-  const extra =
+  const striking = w ?? riposte?.weapon
+  const attackBonus =
     bonus +
     Number(opening && !!attack) +
     (attack?.extraDamage ?? 0) +
     (attack && m.trueName ? 2 : 0) +
-    keen(s, w?.ammunition?.id ?? w?.id ?? '') +
     Number(called) +
     Number(called && quality(w?.id, 'Precise')) +
-    Number(enemyShield) -
-    Number(careful)
+    Number(enemyShield)
+  // A Riposte uses the defence roll. Only the weapon and ongoing stance carry over.
   const inflict = (critical: boolean) =>
-    damage.indexOf((critical ? w?.critical : w?.damage) ?? '') + extra
+    damage.indexOf((critical ? striking?.critical : striking?.damage) ?? '') +
+    keen(s, striking?.ammunition?.id ?? striking?.id ?? '') +
+    (riposte ? Number(has(n, 'Shield')) - Number(u.careful) : attackBonus - Number(careful))
   const incomingStep = (critical: boolean) =>
     (critical ? arm.crit : arm.hit) +
     Number(opening && defending) +
@@ -1041,6 +1048,7 @@ export function spellWound(
     }
     changes[k] = { ...patch, damage: next, ...(n.magicFocus ? { magicFocus: '' } : {}) }
     if (combat) skip(f, k)
+    lines.push(r.names[k] + ' · ' + damage[next])
   } else {
     const target = { ...r.pc[k], ...patch }
     const h = incoming(target, hit, true, undefined, true)
@@ -1055,9 +1063,11 @@ export function spellWound(
       u.fieldWound = false
       if (h.changes.actionOwed && !u.skip) changes[k].actionOwed = false
     }
-    if (h.next === 3 || h.next === 4) lines.push('Resolve the hit location on Wounds.')
+    if (h.next !== target.damage && (h.next === 3 || h.next === 4))
+      lines.push('Resolve the hit location on Wounds.')
+    const unchanged = h.next === target.damage ? damage[h.after] + ' hit · remains ' : ''
+    lines.push(r.names[k] + ' · ' + unchanged + damage[h.next])
   }
-  lines.push(r.names[k] + ' · ' + damage[changes[k].damage!])
 }
 // The board shortcuts, prepared releases and the full planner share this resolution.
 export function spellAreas(r: Roster, spell: string) {
@@ -1266,7 +1276,7 @@ export function resolve(
         if (p.riposte) {
           const w = p.riposte.weapon!
           hit(
-            damage.indexOf(roll.critical ? w.critical : w.damage) + Number(has(n, 'Shield')),
+            p.inflict(roll.critical),
             w.notes.includes('Piercing') && (!w.notes.includes('with Edge') || p.net > 0),
           )
           lines.push('Riposte · Hit with ' + w.name + '.')
@@ -1320,6 +1330,11 @@ export function resolve(
       if (s.damage === 1) changes[pc] = { ...patch, damage: 0 }
     }
     if (action === 'reload' || action.startsWith('reload-')) reload(u, action)
+    if (action.startsWith('retrieve-')) {
+      const e = s.effects.find((e) => e.thrown && action === 'retrieve-' + e.item)!
+      changes[pc] = { ...patch, ...recoverWeapon(s, e) }
+      lines.push('Recovered enchanted ' + e.item + '.')
+    }
     if (action === 'retrieve' && u.thrown) {
       const index = u.thrown.findIndex((id) => !u.broken.includes(id))
       const [id] = u.thrown.splice(index, 1)
@@ -1340,14 +1355,14 @@ export function resolve(
           patch,
           weapon.ammunition
             ? spendShot({ ...s, ...patch }, spendId, left)
-            : quantity(s, spendId, left),
+            : throwWeapon({ ...s, ...patch }, spendId, left),
         )
         changes[pc] = patch
         lines.push((weapon.ammunition?.name ?? weapon.name) + ' remaining · ' + left)
       }
       if (weapon.ammunition) u.shots++
       if (p.attack.ranged && !weapon.ammunition && (roll.ok || !roll.critical)) {
-        u.thrown = [...(u.thrown ?? []), key]
+        if (!keen(s, key)) u.thrown = [...(u.thrown ?? []), key]
         lines.push(weapon.name + ' thrown. Recover it before reusing it.')
       }
       if (reloadTime(key) && (roll.ok || !roll.critical))

@@ -9,7 +9,7 @@ import {
   canContribute,
   type Work,
 } from './anchors'
-import { lostTrauma, traumas } from './campaign'
+import { failedTrauma, traumas } from './campaign'
 import { spells, rituals, focusRituals, spellIssue } from '../src/rules/spells'
 import {
   able,
@@ -18,6 +18,7 @@ import {
   grade,
   sheetPlan,
   snags,
+  stresses,
   resolveTest,
   type Live,
   type Mode,
@@ -56,6 +57,7 @@ import {
   enchant,
   guidedShot,
   heldFast,
+  keenness,
   seconds,
   tick,
   distanceYards,
@@ -141,6 +143,16 @@ export type Field = {
 export type ArcaneView = Field & { self: string; gm: boolean; run: (m: Cast) => Promise<void> }
 type Changes = Result['changes']
 export { gifted }
+export const canMaintain = (a: Live | Enemy) =>
+  !heldFast(a) && a.field !== 'dead' && ('profile' in a ? !out(a) : able(a))
+
+// Deliberate activation depends on the wielder, even if the maker has died.
+export function itemBlock(user?: Live) {
+  if (!user || !able(user)) return 'Choose a user able to act.'
+  if (heldFast(user)) return 'Held by magic. The user cannot act.'
+  if (user.field === 'dead') return 'A magic item cannot be used in a dead field.'
+  if (user.stress >= 2) return 'Choose a user who can take 1 stress.'
+}
 export function learning(s: Live, sp: string, source: string) {
   const magic = spells.find((x) => x.id === sp)
   if (!magic) throw Error('Choose a spell.')
@@ -666,6 +678,7 @@ export async function weave(
   if (m.action === 'end' || m.action === 'focus') {
     const e = effectsOf(actor(r, selected))[i]
     const convert = m.action === 'focus'
+    if (convert && !canMaintain(a)) throw Error('Unable to concentrate.')
     if (!e || e.id !== m.id || (m.casting && m.casting !== e.casting))
       throw Error(convert ? 'Choose your own fixed spell.' : 'Choose a current effect.')
     const own = e.source === key(r, k)
@@ -705,6 +718,7 @@ export async function weave(
     return finish('Time passed · ' + amount + ' seconds')
   }
   if (m.action === 'sustain') {
+    if (!canMaintain(a)) throw Error('Unable to spend an action maintaining a spell.')
     const e = enchant(a, m.id)
     if (m.id === 'protection' ? !e : focus(a) !== m.id) throw Error('No active spell.')
     action()
@@ -758,14 +772,19 @@ export async function weave(
     const v = await test(k, traumas.Misery.skill, -amount)
     update({ guilt: false })
     if (!v.ok) {
-      if (s.stress === 4) {
-        update(lostTrauma(s, 'Misery', changes[k]))
+      update(failedTrauma(s, 'Misery', changes[k], 2))
+      const { resilience, stress } = changes[k]
+      if (resilience !== undefined && stress !== undefined)
+        lines.push(
+          'Resilience · ' + resilience + ' of ' + s.magnitude + ' marked · ' + stresses[stress],
+        )
+      if (changes[k].stress === 5) {
         lines.push(
           'Lost to Misery · ' +
             traumas.Misery.effect +
             ' for one hour. Resolve the aftermath under Trauma.',
         )
-      } else update({ stress: Math.min(4, (changes[k]?.stress ?? s.stress) + 2) })
+      }
       if (v.critical) {
         const name = flawsOf(s).some((x) => x.name === 'Tainted')
           ? (await field.chooseTaint?.()) ||
@@ -834,6 +853,10 @@ export async function weave(
         [stat]: Math.min(99, s[stat] + loss),
         ['skills.' + skill + '.rating']: Math.max(1, Math.min(99, rating)),
       })
+    }
+    if (changes[k]?.damage === 5) {
+      update(interrupt(s, changes[k]))
+      lines.push('Slain · concentration and preparations end. Existing anchors remain.')
     }
     return finish(m.action === 'feed' ? 'One day of feeding' : 'One day of recovery')
   }
@@ -957,6 +980,11 @@ export async function weave(
   if (triggering && (!anchor || anchor.id !== m.id)) throw Error('Choose a current anchor.')
   if (triggering && anchor.activation !== (m.action === 'item' ? 'item' : 'condition'))
     throw Error('Check the anchor activation with the GM.')
+  if (triggering) onlyGM()
+  if (m.action === 'item') {
+    const reason = itemBlock(r.pc[selected])
+    if (reason) throw Error(reason)
+  }
   if (release && !held) throw Error('Spell not prepared.')
   const stored = triggering
     ? anchor.choices
@@ -1045,17 +1073,16 @@ export async function weave(
       : undefined
   if (base === 'Force' && c.item && !projectile)
     throw Error('Choose ammunition carried by the target.')
-  if (base === 'Keenness' && area.center !== k && (!c.item || c.item === 'unarmed'))
-    throw Error('Choose a weapon or ammunition for another soldier.')
-  if (
-    base === 'Keenness' &&
-    s &&
-    c.item &&
-    c.item !== 'unarmed' &&
-    r.pc[area.center] &&
-    !count(r.pc[area.center], c.item)
-  )
-    throw Error('Choose a carried weapon or ammunition.')
+  if (base === 'Keenness' && m.action !== 'prepare' && (triggering || !v.anchor)) {
+    const wielder = r.pc[area.center]
+    if (!c.item || c.item === 'unarmed') {
+      if (area.center !== proxy) throw Error('Choose a weapon or ammunition for another soldier.')
+    } else {
+      if (wielder && !count(wielder, c.item)) throw Error('Choose a carried weapon or ammunition.')
+      if (keenness(actor(r, area.center), c.item))
+        throw Error('Keenness already affects this weapon stack. Choose another weapon.')
+    }
+  }
   if (
     base === 'Scrying' &&
     v.contact &&
@@ -1068,7 +1095,6 @@ export async function weave(
     throw Error('Choose a different observer.')
   if (base === 'Conjuring' && c.note === 'Observed') throw Error('The object must be unseen.')
   if (triggering) {
-    onlyGM()
     if (anchor.permanent && combat && m.action === 'trigger') markAnchor(f, s, k, i, true)
     if (!anchor.permanent) {
       const anchors = s.anchors.filter((_, j) => j !== i)
@@ -1081,8 +1107,6 @@ export async function weave(
     }
     if (m.action === 'item') {
       const user = r.pc[proxy]
-      if (!user || user.stress >= 2 || !able(user))
-        throw Error('Choose a user who can take 1 stress.')
       if (combat) spend(f, r, proxy)
       patch(
         changes,

@@ -11,6 +11,7 @@ import {
   type Move,
 } from './stores'
 import { funds, inventory, weight } from './service'
+import { keen } from './arcana'
 import { diceCount, modes, type Live } from './play'
 import { trait } from './traits'
 import type { View } from './squad-sheet'
@@ -221,6 +222,9 @@ function Deal({ v, pc }: { v: View; pc: string }) {
   const chosen = items.find((x) => x.id === form.item) ?? items[0]
   const test = moneyTests.includes(action)
   const usesItem = itemActions.includes(action)
+  const enchanted =
+    usesItem && !['issue', 'buy'].includes(action) && chosen && keen(s, chosen.id) > 0
+  const mixed = enchanted && (form.qty ?? 1) < chosen.quantity
   const sale = ['sale', 'haggle'].includes(action)
   const amountTitle =
     action === 'pay'
@@ -239,6 +243,7 @@ function Deal({ v, pc }: { v: View; pc: string }) {
     action,
     item: chosen?.id,
     qty: form.qty ?? 1,
+    enchanted: mixed ? form.enchanted : undefined,
     index: form.index ?? 0,
     currency,
     skill: form.skill ?? 'guile',
@@ -306,7 +311,9 @@ function Deal({ v, pc }: { v: View; pc: string }) {
               Item
               <select
                 value={chosen?.id ?? ''}
-                onChange={(e) => update({ item: e.target.value, qty: 1, amount: undefined })}
+                onChange={(e) =>
+                  update({ item: e.target.value, qty: 1, amount: undefined, enchanted: undefined })
+                }
               >
                 {items.map((x) => (
                   <option key={x.id} value={x.id}>
@@ -321,9 +328,24 @@ function Deal({ v, pc }: { v: View; pc: string }) {
                 type="number"
                 min="1"
                 value={move.qty || ''}
-                onChange={(e) => update({ qty: +e.target.value })}
+                onChange={(e) => update({ qty: +e.target.value, enchanted: undefined })}
               />
             </label>
+            {mixed && (
+              <label>
+                Keenness
+                <select
+                  value={form.enchanted === undefined ? '' : String(form.enchanted)}
+                  onChange={(e) =>
+                    update({ enchanted: e.target.value ? e.target.value === 'true' : undefined })
+                  }
+                >
+                  <option value="">Choose items</option>
+                  <option value="false">Ordinary items only</option>
+                  {action === 'handoff' && <option value="true">Include the enchanted item</option>}
+                </select>
+              </label>
+            )}
           </>
         )}
         {action === 'handoff' && (

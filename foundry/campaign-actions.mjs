@@ -2,8 +2,8 @@ import { snapshot, checkApproach, withApproach, checkRuling } from './approach.m
 import { awaiting } from './session'
 import { inCombat } from './encounter.mjs'
 import { advancement, fieldPlan, fieldResult, marked, accept } from './campaign'
-import { milestone, count, quantity, weaponKey } from './service'
-import { spendShot, enchant } from './arcana'
+import { milestone, count, weaponKey } from './service'
+import { spendShot, throwWeapon, enchant } from './arcana'
 import { grade, modes, damage, stresses, diceCount } from './play'
 import { cap } from '../src/rules/tables'
 import { testRoll, values, postRoll } from './rolls.mjs'
@@ -73,6 +73,8 @@ function fieldCard(party, roller, result, manual = false, proposal = false) {
     const effects = []
     if (p.damage !== undefined) effects.push(damage[p.damage])
     if (p.stress !== undefined) effects.push(stresses[p.stress])
+    if (p.resilience !== undefined)
+      effects.push('Resilience · ' + p.resilience + ' of ' + party[k].s.magnitude + ' marked')
     if (p.treated) effects.push('Treated')
     if (p.infection === false) effects.push('Infection cleared')
     if (p.scarPending) effects.push('Resolve a lasting flaw under Wounds')
@@ -338,5 +340,5 @@ export function expend(s, test, result) {
   const id = w.ammunition?.id ?? weaponKey(w.id)
   const left = count(s, id) - 1
   result.hints.push((w.ammunition?.name ?? w.name) + ' remaining · ' + left)
-  return w.ammunition ? spendShot(s, id, left) : quantity(s, id, left)
+  return w.ammunition ? spendShot(s, id, left) : throwWeapon(s, id, left)
 }

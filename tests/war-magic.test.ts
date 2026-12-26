@@ -7,7 +7,8 @@ import { spells } from '../src/rules/spells'
 import { newSoldier, actions, incoming, sheetPlan, snags } from '../foundry/play'
 import { anchorWork, pendingAnchors, elapsedWorkDays } from '../foundry/anchors'
 import { AnchorRound, Permanence } from '../foundry/anchor-panel'
-import { arcanaDefaults, tick } from '../foundry/arcana'
+import { transaction } from '../foundry/stores'
+import { arcanaDefaults, keen, tick } from '../foundry/arcana'
 import {
   start,
   unit,
@@ -2491,4 +2492,306 @@ test('G5 · an older permanent anchor must be classified explicitly by a GM', as
   apply(v, await weave(v, 'a', classify, dice()))
   expect(pendingAnchors(v.f, v.r)).toEqual([])
   await expect(weave(v, 'a', classify, dice())).rejects.toThrow('unclassified')
+})
+
+// Playtest 3.1 · 0.13.1
+test.each([
+  [3, 1, 4, ''],
+  [3, 2, 3, ''],
+  [4, 1, 5, 'hour'],
+  [4, 2, 4, ''],
+] as const)(
+  'B1 · guilt from %i with %i free boxes absorbs two points before the ceiling',
+  async (stress, magnitude, end, recovery) => {
+    const v = field(false)
+    const { a } = v.r.pc
+    Object.assign(a, { stress, magnitude, guilt: true, focus: { id: 'sense', details: '' } })
+    apply(v, await weave(v, 'a', cast('', {}, 'guilt'), dice([84, 84])))
+    expect(a).toMatchObject({ stress: end, resilience: magnitude, recovery, guilt: false })
+    expect(a.focus.id).toBe(recovery ? '' : 'sense')
+  },
+)
+test('B1 · a cleared box stops Lost without cancelling extreme Terror or charging twice', () => {
+  const v = field(false)
+  const { a } = v.r.pc
+  Object.assign(a, { stress: 4, magnitude: 1, resilience: 1, days: 0 })
+  Object.assign(a, nextDay(a, 3))
+  const terror = { ...initialField, kind: 'trauma' as const, trauma: 'Terror' as const }
+  const result = fieldResult(careParty(v), 'a', terror, [99, 99])
+  Object.assign(a, settle(v.r, result.changes).a)
+  expect(a).toMatchObject({ stress: 4, resilience: 1, recovery: '', trauma: '', panic: true })
+  expect(result.notes.join(' ')).not.toContain('Lost')
+  expect(fieldResult(careParty(v), 'a', terror, [84, 84]).changes.a).toMatchObject({
+    stress: 5,
+    trauma: 'Terror',
+    recovery: 'hour',
+  })
+})
+test.each(['power', 'strength'] as const)(
+  'B2 · feeding drains %s to zero, ends remote focus once and leaves an anchor',
+  async (skill) => {
+    const v = field(false)
+    const { a, b } = v.r.pc
+    apply(
+      v,
+      await weave(
+        v,
+        'a',
+        cast('blast-fire', {
+          time: 1,
+          spend: { anchor: 1 },
+          activation: 'condition',
+          trigger: 'Door opens',
+        }),
+        dice([24]),
+      ),
+    )
+    apply(v, await weave(v, 'a', cast('blast-cold', {}, 'prepare'), dice([24])))
+    apply(v, await weave(v, 'a', cast('keenness', { target: 'b', item: 'sword' }), dice()))
+    apply(v, await weave(v, 'a', { ...cast('keenness', {}, 'focus'), target: 'b' }, dice()))
+    a.spirit = 'Feeding'
+    a.skills[skill].rating = 6
+    apply(v, await weave(v, 'a', cast('', {}, 'feed'), dice([1, 1])))
+    expect(a.prepared).toHaveLength(1)
+    expect(a.focus.id).toBe('keenness')
+    apply(v, await weave(v, 'a', cast('', {}, 'feed'), dice([5, 5])))
+    expect(a).toMatchObject({ damage: 5, prepared: [], focus: { id: '' } })
+    expect(b.effects).toEqual([])
+    expect(count(b, 'sword')).toBe(0)
+    expect(a.anchors).toHaveLength(1)
+    apply(v, await weave(v, 'a', cast('blast-fire', { target: 'x' }, 'trigger'), dice()))
+    expect(v.r.npc.x.damage).toBe(1)
+  },
+)
+test.each([{ unconscious: true }, { damage: 4 }, { damage: 5 }])(
+  'B3 · %j blocks focus and maintenance but allows expiry and removal',
+  async (state) => {
+    const v = field(false)
+    const { a } = v.r.pc
+    apply(v, await weave(v, 'a', cast('protection'), dice()))
+    Object.assign(a, state)
+    for (const action of ['focus', 'sustain'] as const)
+      await expect(weave(v, 'a', cast('protection', {}, action), dice())).rejects.toThrow('Unable')
+    const html = renderToStaticMarkup(
+      createElement(Arcana, {
+        v: { ...v, self: 'a', gm: true, run: async () => {} },
+        disabled: false,
+        send: () => {},
+      }),
+    )
+    expect(html).not.toMatch(/Convert to focus|Maintain Protection/)
+    expect(html).toContain('End spell')
+    expect((await weave(v, 'a', cast('protection', {}, 'end'), dice())).changes.a.effects).toEqual(
+      [],
+    )
+    apply(v, await weave(v, 'a', { ...cast('', {}, 'expire'), amount: 5 }, dice()))
+    expect(a.effects).toEqual([])
+  },
+)
+test.each([true, false])(
+  'B4 · a prohibited wielder cannot consume the item or an action, combat = %s',
+  async (combat) => {
+    const v = field(false)
+    const { a, b } = v.r.pc
+    apply(
+      v,
+      await weave(
+        v,
+        'a',
+        cast('blast-fire', { time: 1, spend: { anchor: 1 }, activation: 'item', trigger: 'Touch' }),
+        dice([24]),
+      ),
+    )
+    apply(v, await weave(v, 'a', cast('hold', { target: 'b' }), dice()))
+    v.combat = combat
+    const use = () =>
+      weave(v, 'a', { ...cast('blast-fire', { target: 'x' }, 'item'), target: 'b' }, dice())
+    const before = structuredClone(v)
+    await expect(use()).rejects.toThrow('Held')
+    expect(v).toEqual(before)
+    b.effects = []
+    b.field = 'dead'
+    await expect(use()).rejects.toThrow('dead field')
+    expect(a.anchors).toHaveLength(1)
+    expect(unit(v.f, 'b').spent).toBe(false)
+    b.field = 'ordinary'
+    a.field = 'dead'
+    apply(v, await use())
+    expect(b.stress).toBe(1)
+    expect(a.anchors).toHaveLength(0)
+    expect(v.r.npc.x.damage).toBe(1)
+    expect(unit(v.f, 'b').spent).toBe(combat)
+  },
+)
+test('B5 · a mixed stack requires a choice and the casting follows only the enchanted blade', async () => {
+  const v = field(false)
+  const { a, b } = v.r.pc
+  Object.assign(b, equipStock(b, 'sword', 1, 3))
+  const command = cast('keenness', { target: 'b', item: 'sword' })
+  apply(v, await weave(v, 'a', command, dice()))
+  const original = structuredClone(b.effects[0])
+  await expect(weave(v, 'a', command, dice())).rejects.toThrow('already')
+  const moveBlade = (enchanted?: boolean) =>
+    transaction(newBook(), careParty(v), {
+      action: 'handoff',
+      pc: 'b',
+      target: 'a',
+      item: 'sword',
+      qty: 1,
+      enchanted,
+    }).patches
+  expect(() => moveBlade()).toThrow('enchanted')
+  expect(moveBlade(false).b.effects).toBeUndefined()
+  expect(moveBlade(false).a.effects).toBeUndefined()
+  expect(count(b, 'sword')).toBe(2)
+  const patches = moveBlade(true)
+  Object.assign(a, patches.a)
+  Object.assign(b, patches.b)
+  expect(a.effects).toEqual([original])
+  expect(b.effects).toEqual([])
+  expect([keen(a, 'sword'), keen(b, 'sword')]).toEqual([1, 0])
+  apply(v, await weave(v, 'a', command, dice()))
+  expect(() => moveBlade(true)).toThrow('already')
+  for (const action of ['sale', 'use', 'lost', 'broken'] as const)
+    expect(() =>
+      transaction(newBook(), careParty(v), { action, pc: 'b', item: 'sword', qty: 1, amount: 100 }),
+    ).toThrow('Keenness')
+  apply(
+    v,
+    await weave(v, 'a', { ...cast('keenness', {}, 'end'), casting: original.casting }, dice()),
+  )
+  expect([count(a, 'sword'), count(b, 'sword')]).toEqual([1, 1])
+  expect([keen(a, 'sword'), keen(b, 'sword')]).toEqual([0, 1])
+})
+test.each([true, false])(
+  'B5 · an enchanted thrown dagger crumbles once, retrieved = %s',
+  async (retrieve) => {
+    const v = field(false)
+    const { b } = v.r.pc
+    b.worn = b.shield = false
+    Object.assign(b, equipStock(b, 'dagger', 1, 1))
+    apply(v, await weave(v, 'a', cast('keenness', { target: 'b', item: 'dagger' }), dice()))
+    const toss = { ...move, pc: 'b', foe: 'x', distance: 1, action: 'throw-dagger', edge: false }
+    const thrown = resolve(v.f, v.r, toss, [84, 84])
+    settle(v.r, thrown.changes)
+    apply(v, thrown)
+    expect([count(b, 'dagger'), keen(b, 'dagger')]).toEqual([1, 0])
+    unit(v.f, 'b').spent = false
+    v.f.pending = ''
+    const choices = () => options(v.f, v.r, 'b', 'x').map((x) => x.key)
+    expect(choices()).toContain('retrieve-dagger')
+    expect(choices()).not.toContain('retrieve')
+    if (retrieve) {
+      apply(v, resolve(v.f, v.r, { ...toss, action: 'retrieve-dagger' }))
+      expect([count(b, 'dagger'), keen(b, 'dagger')]).toEqual([2, 1])
+      unit(v.f, 'b').spent = false
+    }
+    Object.assign(b, settle(v.r, { b: tick(b, 5) }).b)
+    expect([count(b, 'dagger'), keen(b, 'dagger')]).toEqual([1, 0])
+    expect(choices().some((key) => key.startsWith('retrieve'))).toBe(false)
+  },
+)
+test.each([
+  [true, false, 3],
+  [false, true, 1],
+  [true, true, 2],
+] as const)(
+  'B6 · Riposte with Keenness %s and Careful %s uses one defence',
+  async (enchanted, careful, damage) => {
+    const v = field(false)
+    const { b } = v.r.pc
+    v.r.npc.x.profile = 'guard'
+    b.worn = b.shield = false
+    b.enlistment.feats.push({ name: 'Riposte', id: 'riposte', choices: [], effect: '' })
+    if (enchanted)
+      apply(v, await weave(v, 'a', cast('keenness', { target: 'b', item: 'sword' }), dice()))
+    unit(v.f, 'a').spent = unit(v.f, 'b').spent = true
+    unit(v.f, 'b').careful = careful
+    const order = {
+      ...move,
+      pc: 'b',
+      foe: 'x',
+      distance: 3,
+      action: 'riposte-weapon-sword',
+      edge: false,
+    }
+    const result = resolve(v.f, v.r, order, [24])
+    expect(result.changes.x.damage).toBe(damage)
+    expect(unit(result.fight, 'b').used).toContain('Riposte')
+    const miss = resolve(v.f, v.r, order, [84]).changes.b
+    expect(miss.stress).toBe(1 + Number(miss.damage === 3 || miss.damage === 4))
+  },
+)
+test('B7 · show the penetrating Stunned hit and the unchanged wound in chat', async () => {
+  const v = field()
+  const { b } = v.r.pc
+  b.damage = 2
+  b.treated = true
+  b.enlistment.feats.push({ name: 'Toughened', id: 'toughened', choices: [], effect: '' })
+  const result = await weave(v, 'a', cast('blast-fire', { target: 'b' }), dice())
+  expect(result.lines.join(' ')).toContain('Stunned hit · remains Wounded')
+  expect(result.lines.join(' ')).not.toContain('undefined')
+  apply(v, result)
+  expect(b).toMatchObject({ damage: 2, treated: false })
+})
+test('B1 · a paid Snag and the failed trauma share the remaining Resilience', () => {
+  const v = field(false)
+  const { a } = v.r.pc
+  Object.assign(a, { stress: 1, magnitude: 1 })
+  const test = {
+    ...initialField,
+    kind: 'trauma' as const,
+    trauma: 'Misery' as const,
+    adjust: -1,
+    pay: true,
+  }
+  const res = fieldResult(careParty(v), 'a', test, [84])
+  expect(res.mode).toBe('pay')
+  expect(res.changes.a).toMatchObject({ resilience: 1, stress: 2 })
+})
+test('B5 · handoff preserves remote concentration until the original caster stops', async () => {
+  const v = field(false)
+  const { a, b } = v.r.pc
+  apply(v, await weave(v, 'a', cast('keenness', { target: 'b', item: 'sword' }), dice()))
+  apply(v, await weave(v, 'a', { ...cast('keenness', {}, 'focus'), target: 'b' }, dice()))
+  const pass = () =>
+    transaction(newBook(), careParty(v), {
+      pc: 'b',
+      action: 'handoff',
+      target: 'a',
+      qty: 1,
+      item: 'sword',
+    })
+  a.field = 'dead'
+  expect(pass).toThrow('dead field')
+  a.field = 'ordinary'
+  const { patches } = pass()
+  Object.assign(a, patches.a)
+  Object.assign(b, patches.b)
+  expect(a.effects[0]).toMatchObject({ duration: 'Concentration', source: 'a' })
+  apply(v, await weave(v, 'a', cast('keenness', {}, 'stop'), dice()))
+  expect(a.effects).toEqual([])
+  expect(b.effects).toEqual([])
+  expect([count(a, 'sword'), count(b, 'sword')]).toEqual([1, 0])
+})
+test('B5 · a transferred enchanted bolt is spent once, even on a miss', async () => {
+  const v = field(false)
+  const { a, b } = v.r.pc
+  Object.assign(b, equipStock(b, 'bolts', 1, 0.1))
+  apply(v, await weave(v, 'a', cast('keenness', { target: 'b', item: 'bolts' }), dice()))
+  const { patches } = transaction(newBook(), careParty(v), {
+    pc: 'b',
+    action: 'handoff',
+    target: 'a',
+    qty: 1,
+    item: 'bolts',
+  })
+  Object.assign(a, patches.a)
+  Object.assign(b, patches.b)
+  expect([count(a, 'bolts'), keen(a, 'bolts')]).toEqual([21, 1])
+  const shot = resolve(v.f, v.r, { ...quickBlast, action: 'weapon-crossbow' }, [82, 82])
+  settle(v.r, shot.changes)
+  apply(v, shot)
+  expect([count(a, 'bolts'), keen(a, 'bolts')]).toEqual([20, 0])
+  expect([count(b, 'bolts'), keen(b, 'bolts')]).toEqual([0, 0])
 })

@@ -37,7 +37,7 @@ import {
   relieveStress,
   type Milestone,
 } from './service'
-import { sick } from './arcana'
+import { keen, recoverWeapon, sick } from './arcana'
 import { strengthLocked } from './service'
 import { able, blocked, damage, stresses, locations, modes, type Live } from './play'
 import { circumstances, trait } from './traits'
@@ -791,50 +791,70 @@ export function Supplies(p: PanelProps) {
           <small>{weight(s)} lb including coins</small>
         </div>
         <div className="bc-grid">
-          {inventory(s).map((i) => (
-            <div key={i.id} className="bc-row bc-stack">
-              <div>
-                <b>{i.name}</b>
-                <small>
-                  {+(i.quantity * i.lb).toFixed(2)} lb{!i.quantity ? ' · depleted' : ''}
-                </small>
+          {inventory(s).map((i) => {
+            const reserved = keen(s, i.id) ? 1 : 0
+            return (
+              <div key={i.id} className="bc-row bc-stack">
+                <div>
+                  <b>{i.name}</b>
+                  <small>
+                    {+(i.quantity * i.lb).toFixed(2)} lb{!i.quantity ? ' · depleted' : ''}
+                    {reserved ? ' · 1 with Keenness · transfer in Stores' : ''}
+                  </small>
+                </div>
+                <div className="bc-line">
+                  <button
+                    type="button"
+                    aria-label={'Use ' + i.name}
+                    disabled={disabled || i.quantity <= reserved}
+                    onClick={() => save(quantity(s, i.id, i.quantity - 1))}
+                  >
+                    −
+                  </button>
+                  <input
+                    key={i.quantity}
+                    aria-label={'Quantity of ' + i.name}
+                    type="number"
+                    min={reserved}
+                    max="99999"
+                    defaultValue={i.quantity}
+                    disabled={disabled}
+                    onBlur={(e) => {
+                      const v = +e.target.value
+                      if (!e.target.value || v < reserved || v > 99999 || !Number.isInteger(v))
+                        e.target.value = String(i.quantity)
+                      else if (v !== i.quantity) save(quantity(s, i.id, v))
+                    }}
+                  />
+                  <button
+                    type="button"
+                    aria-label={'Replace ' + i.name}
+                    disabled={disabled || i.quantity === 99999}
+                    onClick={() => save(quantity(s, i.id, i.quantity + 1))}
+                  >
+                    +
+                  </button>
+                </div>
               </div>
-              <div className="bc-line">
-                <button
-                  type="button"
-                  aria-label={'Use ' + i.name}
-                  disabled={disabled || !i.quantity}
-                  onClick={() => save(quantity(s, i.id, i.quantity - 1))}
-                >
-                  −
-                </button>
-                <input
-                  key={i.quantity}
-                  aria-label={'Quantity of ' + i.name}
-                  type="number"
-                  min="0"
-                  max="99999"
-                  defaultValue={i.quantity}
-                  disabled={disabled}
-                  onBlur={(e) => {
-                    const v = +e.target.value
-                    if (!e.target.value || v < 0 || v > 99999 || !Number.isInteger(v))
-                      e.target.value = String(i.quantity)
-                    else if (v !== i.quantity) save(quantity(s, i.id, v))
-                  }}
-                />
-                <button
-                  type="button"
-                  aria-label={'Replace ' + i.name}
-                  disabled={disabled || i.quantity === 99999}
-                  onClick={() => save(quantity(s, i.id, i.quantity + 1))}
-                >
-                  +
-                </button>
-              </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
+        {s.effects
+          .filter((e) => e.id === 'keenness' && e.thrown)
+          .map((e) =>
+            p.party[p.self]?.combat ? (
+              <small key={e.item}>Recover enchanted {e.item} on the board.</small>
+            ) : (
+              <button
+                type="button"
+                key={e.item}
+                disabled={disabled}
+                onClick={() => apply(p, () => recoverWeapon(s, e))}
+              >
+                Recover enchanted {e.item}
+              </button>
+            ),
+          )}
       </section>
       <section>
         <div className="bc-heading">

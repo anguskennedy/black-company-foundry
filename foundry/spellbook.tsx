@@ -2,7 +2,7 @@ import { AnchorWork, Permanence, Classify } from './anchor-panel'
 import { anchorReview } from './anchors'
 import { RollRuling } from './roll-ruling'
 import { Targeting } from './magic-panel'
-import { onField, type ArcaneView, type Cast } from './weave'
+import { itemBlock, onField, type ArcaneView, type Cast } from './weave'
 import { spellsOf } from './service'
 import { useState } from 'react'
 import { BookOpen, Dices, Eye, Flame, FlaskConical, Sparkles } from 'lucide-react'
@@ -61,6 +61,10 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
   const change = (values: Partial<Choices>) => set({ ...c, ...values })
   const [manual, setManual] = useState(false)
   const [user, setUser] = useState(v?.self ?? '')
+  const itemUsers = v
+    ? Object.keys(v.r.pc).filter((k) => onField(v, k) && !itemBlock(v.r.pc[k]))
+    : []
+  const selectedUser = itemUsers.includes(user) ? user : ''
   const act = (action: Action) => {
     if (v && send && !manual && action === 'end')
       return send({ action: 'stop', id: s.focus.id, choices: basic }, clear)
@@ -328,22 +332,24 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
                             <>
                               <select
                                 aria-label="Item user"
-                                value={user}
+                                value={selectedUser}
                                 onChange={(e) => setUser(e.target.value)}
                               >
-                                {Object.keys(v.r.pc)
-                                  .filter((k) => onField(v, k))
-                                  .map((k) => (
-                                    <option key={k} value={k}>
-                                      {v.r.names[k]}
-                                    </option>
-                                  ))}
+                                <option value="">
+                                  {itemUsers.length ? 'Choose a user' : 'No eligible user'}
+                                </option>
+                                {itemUsers.map((k) => (
+                                  <option key={k} value={k}>
+                                    {v.r.names[k]}
+                                  </option>
+                                ))}
                               </select>
                               <button
                                 type="button"
+                                disabled={disabled || !selectedUser}
                                 onClick={() =>
                                   send(
-                                    { action: 'item', id, target: user, choices: c, index },
+                                    { action: 'item', id, target: selectedUser, choices: c, index },
                                     clear,
                                   )
                                 }

@@ -15,6 +15,7 @@ export type Effect = {
   seconds: number
   amount: number
   item: string
+  thrown?: boolean
   rangeYards?: number
   note: string
   muted: boolean
@@ -108,9 +109,12 @@ export function endBoost(s: Partial<Mystic>) {
     ? { effects: rows.map((e) => (e.boosted ? { ...e, boosted: false } : e)) }
     : {}
 }
-export const keen = (a: Partial<Mystic>, item: string) =>
-  effectsOf(a).find((e) => e.id === 'keenness' && weaponKey(e.item) === weaponKey(item))?.amount ??
-  0
+export const keenness = (a: Partial<Mystic>, item: string) =>
+  effectsOf(a).find((e) => e.id === 'keenness' && weaponKey(e.item) === weaponKey(item))
+export function keen(a: Partial<Mystic>, item: string) {
+  const effect = keenness(a, item)
+  return effect && !effect.thrown ? effect.amount : 0
+}
 export const sick = (s: Live) => s.conditions.Sick || !!enchant(s, 'affliction')
 // A casting cost can already have applied an exposure in this same action.
 export function exposure(s: Live, c: 'Drunk' | 'Exhausted', pending: Record<string, unknown> = {}) {
@@ -181,23 +185,46 @@ export function spendShot(s: Live, id: string, left: number) {
   const effects = s.effects.filter((e) => e.item !== id || !['keenness', 'force'].includes(e.id))
   return effects.length === s.effects.length ? stock : { ...stock, effects }
 }
+// A thrown enchanted weapon is already out of stock. Its own spell record
+// tracks retrieval so expiry cannot destroy a spare or leave a recoverable copy.
+export function throwWeapon(s: Live, id: string, left: number) {
+  const stock = quantity(s, id, left)
+  const e = keenness(s, id)
+  if (!e || e.thrown) return stock
+  return { ...stock, effects: s.effects.map((x) => (x === e ? { ...x, thrown: true } : x)) }
+}
+export function recoverWeapon(s: Live, e: Effect) {
+  if (e.id !== 'keenness' || !e.thrown || !s.effects.includes(e))
+    throw Error('Choose a thrown enchanted weapon.')
+  const id = weaponKey(e.item)
+  return {
+    ...quantity(s, id, count(s, id) + 1),
+    effects: s.effects.map((x) => (x === e ? { ...x, thrown: false } : x)),
+  }
+}
 export function crumble(s: Live, removed: Effect[], stock = s.stock) {
   let next = { ...s, stock }
   for (const e of removed) {
     if (e.id !== 'keenness' || !e.item || e.item === 'unarmed') continue
     const id = weaponKey(e.item)
     const left = count(next, id)
-    // The shot and removal of its enchantment are part of a single update.
-    if (!left || left < count(s, id)) continue
+    // Shooting or throwing can spend the weapon in this same update.
+    // Retrieval can also end the wielder's own concentration.
+    const before = count(s, id)
+    if (!left || left < before || (e.thrown && left === before)) continue
     next = { ...next, ...quantity(next, id, left - 1) }
   }
   return next.stock !== stock ? { stock: next.stock } : {}
 }
-export function absorb(s: Live, patch: Record<string, unknown>) {
+export function absorb(
+  s: Live,
+  patch: Record<string, unknown>,
+  source: 'ordinary' | 'trauma' = 'ordinary',
+) {
   const delta = Number(patch.stress) - s.stress
   if (
     delta > 0 &&
-    patch.stress !== 5 &&
+    (patch.stress !== 5 || source === 'trauma') &&
     s.resilience < s.magnitude &&
     patch.resilience === undefined
   ) {

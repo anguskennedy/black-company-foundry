@@ -7,6 +7,7 @@ import { carriedAmmo, spellsOf } from './service'
 import { profileFor, out } from './enemies'
 import {
   spellArea,
+  canMaintain,
   fixedCastings,
   fireResponse,
   spellLuckPlan,
@@ -579,7 +580,7 @@ function FixedSpell({
           <button type="button" disabled={disabled} onClick={() => command('end')}>
             End spell
           </button>
-          {!s.focus.id && spellsOf(s).some((sp) => sp.id === e.id) && (
+          {canMaintain(s) && !s.focus.id && spellsOf(s).some((sp) => sp.id === e.id) && (
             <button type="button" disabled={disabled} onClick={() => command('focus')}>
               Convert to focus
             </button>
@@ -682,7 +683,7 @@ export function Arcana({ v, send, disabled }: Control) {
                   End effect
                 </button>
               )}
-            {e.id === 'protection' && (
+            {e.id === 'protection' && canMaintain(a) && (
               <button type="button" onClick={() => act('sustain', { id: e.id })}>
                 Maintain Protection · 1 action · +1 until next action
               </button>
@@ -708,9 +709,11 @@ export function Arcana({ v, send, disabled }: Control) {
         )}
       {s?.focus.id && (
         <div className="bc-line">
-          <button type="button" onClick={() => act('sustain')}>
-            Maintain {s.focus.id} · 1 action
-          </button>
+          {canMaintain(s) && (
+            <button type="button" onClick={() => act('sustain')}>
+              Maintain {s.focus.id} · 1 action
+            </button>
+          )}
           {s.focus.id === 'necromancy' && gm && (
             <button type="button" onClick={() => act('prophecy')}>
               Secret answer · GM only

@@ -244,8 +244,14 @@ export function fieldPlan(
   return { test, mode, net, fixed, notes, target }
 }
 
-export function lostTrauma(s: Live, trauma: Trauma, changes: Patch): Patch {
-  return interrupt(s, { ...changes, stress: 5, trauma, recovery: 'hour' })
+// pp. 7, 58–59. Resolve the entire gain (including test costs) before the
+// ordinary ceiling. Only a soldier already Broken can become Lost.
+export function failedTrauma(s: Live, trauma: Trauma, changes: Patch, gain = 1): Patch {
+  const result = { ...changes, stress: (changes.stress ?? s.stress) + gain }
+  absorb(s, result, 'trauma')
+  if (s.stress === 4 && result.stress > 4)
+    return interrupt(s, { ...result, stress: 5, trauma, recovery: 'hour' })
+  return { ...result, stress: Math.min(4, result.stress) }
 }
 type Outcome = { ok: boolean; critical: boolean }
 export function firstAid(s: Live, roll: Outcome): Patch {
@@ -282,13 +288,12 @@ export function fieldResult(party: Party, id: string, m: Field, dice: number[], 
   const current = () => ({ ...patient, ...p })
   const { ok, critical } = roll
   if (m.kind === 'trauma' && !ok) {
-    patch.stress = s.stress === 4 ? 5 : Math.min(4, (patch.stress ?? s.stress) + 1)
+    Object.assign(patch, failedTrauma(s, m.trauma, patch))
     if (critical && m.trauma === 'Terror') {
       patch.panic = true
       notes.push('Extreme terror · lose the next action.')
     }
     if (patch.stress === 5) {
-      Object.assign(patch, lostTrauma(s, m.trauma, patch))
       notes.push('Lost · ' + traumas[m.trauma].effect + ' for one hour.')
     }
   }
