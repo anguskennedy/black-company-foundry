@@ -2,6 +2,8 @@ import { heldFast, ward } from './arcana'
 import {
   able,
   sheetPlan,
+  rollOptions,
+  testBlock,
   diceCount,
   blocked,
   damage,
@@ -12,11 +14,14 @@ import {
   type Mode,
   type Live,
 } from './play'
+import { inventory } from './service'
+import { nextDay } from './campaign'
 import { castingBlock, interrupt } from './sorcery'
 import { brief, side } from './objectives'
 import { profiles, type Profile } from './enemies'
 import {
   start,
+  pressure,
   resolveFalls,
   ambushing,
   captor,
@@ -27,12 +32,17 @@ import {
   move,
   preview,
   losesAction,
+  type Unit,
   type Fight,
   type Roster,
   type Result,
 } from './skirmish'
 
-export type Draw = (count: number, faces?: number) => Promise<number[]>
+export type Draw = (
+  count: number,
+  faces?: number,
+  request?: { pc?: string; label: string },
+) => Promise<number[]>
 export type War = {
   outnumbered: boolean
   training: number
@@ -96,19 +106,40 @@ export function enemyBattleCaster(f: Fight, r: Roster, k: string) {
     n.field !== 'dead'
   )
 }
-export const pressure = (f: Fight, r: Roster, k: string) =>
-  f.war && able(r.pc[k])
-    ? Math.max(0, 1 + Number(f.war.outnumbered) - (unit(f, k).attacksFaced ?? 0))
-    : 0
-export function battleOdds(f: Fight, r: Roster) {
+export { pressure } from './skirmish'
+export type Tally = Record<string, 'hit' | 'miss' | 'both'>
+export function battleOdds(f: Fight, r: Roster, choices: Tally = {}) {
   const w = f.war!
   const squad = soldiers(f, r)
-  const results = squad.map((k) => unit(f, k).attackResult).filter(Boolean)
-  const hit = results.filter((x) => x === 'hit').length,
-    miss = results.length - hit
+  const mixed: string[] = [],
+    pending: string[] = []
+  let hit = 0,
+    miss = 0
+  // Follow-up attacks affect the objective individually. The round counts soldiers.
+  for (const k of Object.keys(r.pc)) {
+    const u = unit(f, k)
+    if (!u.attackResult) continue
+    let count
+    if (u.attackResult === 'mixed') {
+      mixed.push(k)
+      count = u.tally ?? choices[k]
+      if (!['hit', 'miss', 'both'].includes(count)) pending.push(k)
+    } else count = u.attackResult
+    if (count === 'hit' || count === 'both') hit++
+    if (count === 'miss' || count === 'both') miss++
+  }
   const net = Number(hit > 0 && hit >= miss) + w.training + w.support
   const finalNet = !w.wins ? -1 : w.wins >= w.losses ? 1 : 0
-  return { hit, miss, net, finalNet, squad, remaining: squad.filter((k) => pressure(f, r, k)) }
+  return {
+    hit,
+    miss,
+    net,
+    finalNet,
+    squad,
+    mixed,
+    pending,
+    remaining: squad.filter((k) => pressure(f, r, k)),
+  }
 }
 export function casualties(die: number) {
   const won = grade(die, 50) >= 2
@@ -132,8 +163,8 @@ export type WarOrder =
   | { kind: 'configure'; training: number; support: number; outnumbered: boolean }
   | { kind: 'opposition'; id: string; slot: number }
   | { kind: 'back'; id: string; spell: string; description: string }
-  | { kind: 'assault'; id: string; profile: Profile; dodge: boolean; risk: boolean }
-  | { kind: 'roll'; captureRisk?: Record<string, boolean> }
+  | { kind: 'assault'; id: string; profile: Profile; dodge: boolean; risk: boolean; pay?: boolean }
+  | { kind: 'roll'; tally?: Tally; captureRisk?: Record<string, boolean> }
   | { kind: 'final' }
   | { kind: 'casualty'; id: string; tough: boolean }
 export function report(
@@ -147,8 +178,16 @@ export function report(
   f.last = title + ' · ' + outcome
   return { fight: f, title, outcome, lines, changes, offer: false }
 }
-const companyRoll = async (draw: Draw, net: number, rating = 50) => {
-  const dice = await draw(net ? 2 : 1)
+const companyRoll = async (draw: Draw, net: number, rating = 50, pc?: string) => {
+  const dice = await draw(net ? 2 : 1, 100, {
+    pc,
+    label:
+      (pc ? 'Company Power' : 'Company Luck') +
+      ' · ' +
+      rating +
+      '%' +
+      (net > 0 ? ' · Edge' : net < 0 ? ' · Snag' : ''),
+  })
   const die = dice.reduce((a, b) => ((grade(b, rating) - grade(a, rating)) * net > 0 ? b : a))
   return {
     die,
@@ -189,7 +228,7 @@ export async function battle(f: Fight, r: Roster, m: WarOrder, draw: Draw): Prom
   if (m.kind === 'casualty') {
     if (!w.final || !r.npc[m.id] || w.lossesNpc.includes(m.id))
       throw Error('Choose an unchecked NPC after the final roll.')
-    const [n] = await draw(1),
+    const [n] = await draw(1, 100, { label: 'NPC casualty · ' + r.names[m.id] }),
       rate = w.final.rate
     const hit = m.tough && n % 2 ? 0 : n <= rate ? 5 : n <= 2 * rate ? 2 : 0
     w.lossesNpc.push(m.id)
@@ -204,7 +243,11 @@ export async function battle(f: Fight, r: Roster, m: WarOrder, draw: Draw): Prom
   }
   if (w.final) throw Error('Company result already recorded.')
   if (m.kind === 'configure') {
-    if (![m.training, m.support].every((x) => [-1, 0, 1].includes(x)) || !soldiers(f, r).length)
+    if (
+      ![m.training, m.support].every((x) => [-1, 0, 1].includes(x)) ||
+      typeof m.outnumbered !== 'boolean' ||
+      !soldiers(f, r).length
+    )
       throw Error('Choose Company soldiers and battle conditions.')
     Object.assign(w, { training: m.training, support: m.support, outnumbered: m.outnumbered })
     return report(
@@ -214,7 +257,11 @@ export async function battle(f: Fight, r: Roster, m: WarOrder, draw: Draw): Prom
     )
   }
   if (!f.war) throw Error('Start a major battle first.')
-  const { hit, miss, net, finalNet, squad, remaining } = battleOdds(f, r)
+  const { hit, miss, net, finalNet, squad, remaining, mixed, pending } = battleOdds(
+    f,
+    r,
+    m.kind === 'roll' ? m.tally : undefined,
+  )
   if (m.kind === 'final') {
     if (
       !t.result ||
@@ -224,7 +271,9 @@ export async function battle(f: Fight, r: Roster, m: WarOrder, draw: Draw): Prom
       throw Error('Resolve the objective and the last Company round first.')
     const roll = await companyRoll(draw, finalNet),
       result = casualties(roll.die)
-    const reason = result.won ? '' : reasons[(await draw(1, 10))[0] - 1]
+    const reason = result.won
+      ? ''
+      : reasons[(await draw(1, 10, { label: 'Reason for defeat' }))[0] - 1]
     w.final = { ...result, reason }
     return report(
       next,
@@ -307,10 +356,24 @@ export async function battle(f: Fight, r: Roster, m: WarOrder, draw: Draw): Prom
     }
     const temp = start({ pc: {}, npc: { [id]: army }, names: {} })
     const trial = { ...next, pending: id, units: [...next.units, ...temp.units] }
-    const action = { ...move, pc: m.id, foe: id, action: m.dodge ? 'defend' : 'take', edge: m.risk }
+    const action = {
+      ...move,
+      pc: m.id,
+      foe: id,
+      action: m.dodge ? 'defend' : 'take',
+      edge: m.risk,
+      pay: !!m.pay,
+    }
     const p = preview(trial, rr, action)
     if (p.errors.length) throw Error(p.errors.join(' '))
-    const result = resolve(trial, rr, action, p.test ? await draw(p.mode === 'normal' ? 1 : 2) : [])
+    const result = resolve(
+      trial,
+      rr,
+      action,
+      p.test
+        ? await draw(diceCount(p.mode), 100, { pc: m.id, label: 'Army defence · ' + p.mode })
+        : [],
+    )
     result.fight.units.pop()
     return result
   }
@@ -319,6 +382,12 @@ export async function battle(f: Fight, r: Roster, m: WarOrder, draw: Draw): Prom
     (!t.result && (!['Enemies', 'Round over'].includes(t.phase) || remaining.length))
   )
     throw Error('Finish soldier actions and resolve incoming attacks first.')
+  if (pending.length) throw Error('Review the mixed attack results before rolling for the Company.')
+  for (const k of mixed) {
+    const u = unit(next, k)
+    u.tally ??= m.tally?.[k]
+    lines.push(r.names[k] + ' · Mixed attacks · GM counts ' + u.tally)
+  }
   const caster = r.pc[w.caster]
   const approach = caster && !caster.magnitude ? caster.approach : undefined
   if (approach) lines.push('Previous approach · ' + (approach.carry > 0 ? 'Edge' : 'Snag'))
@@ -330,6 +399,7 @@ export async function battle(f: Fight, r: Roster, m: WarOrder, draw: Draw): Prom
       Number(!!caster?.battleEdge && !caster.magnitude) -
       (caster && !caster.magnitude ? snags(caster, 'power', true).length : 0),
     caster && !caster.magnitude ? w.power : 50,
+    caster && !caster.magnitude ? w.caster : undefined,
   )
   if (caster && !caster.magnitude && !roll.ok && !blocked(caster))
     changes[w.caster] = { ...changes[w.caster], 'skills.power.advancement': true }
@@ -349,7 +419,10 @@ export async function battle(f: Fight, r: Roster, m: WarOrder, draw: Draw): Prom
     if (!captureDue(w, s, k)) continue
     const current = { ...s, ...changes[k] }
     const { test, mode, net, plus } = capturePlan(current, roll.ok, m.captureRisk?.[k])
-    const dice = await draw(diceCount(mode))
+    const dice = await draw(diceCount(mode), 100, {
+      pc: k,
+      label: 'Avoid capture · Luck · ' + mode,
+    })
     const check = resolveTest(current, test, mode, dice, net)
     if (Object.keys(check.changes).length) changes[k] = { ...changes[k], ...check.changes }
     w.captures.push({ id: k, escaped: check.ok })
@@ -394,34 +467,102 @@ export const needs = [
 ]
 export const materials = ['Wood', 'Stone', 'Thick stone', 'Metal']
 export const engines = [
-  'Light catapult / heavy ballista',
-  'Trebuchet / ram / appalling sorcery',
-  'Huge trebuchet / undermining / terrifying sorcery',
+  'Small catapult / heavy ballista throwing stones',
+  'Trebuchet / heavy catapult / battering ram / borer',
+  'Huge trebuchet',
 ]
+export const alternatives = ['A week of undermining', 'Appalling sorcery', 'Terrifying sorcery']
 export const impacts = ['No impact', 'Smashing', 'Crushing', 'Shattering', 'Devastating']
-export type Site = {
+type Position = {
   name: string
   material: number
   weak: boolean
   destroyed: boolean
-  day: number
-  broken: boolean
   barrier: number
   successes: number
   breached: boolean
+  lastTool?: number
+}
+type Engine = { name: string; day: number; broken: boolean }
+export type Site = Position & {
+  day: number
+  broken: boolean // Original unnamed engine on older saves
+  others?: Position[]
+  artillery?: Engine[]
+  advanced?: string[]
+}
+export const defaultEngine = 'Engine 1'
+export function artillery(b: Site): Engine[] {
+  return b.artillery ?? [{ name: defaultEngine, day: b.day, broken: b.broken }]
+}
+export function siegeEngine(b: Site, name = defaultEngine) {
+  const label = name.trim()
+  if (!label || label.length > 60) throw Error('Name the siege engine.')
+  return (
+    artillery(b).find((x) => x.name.toLowerCase() === label.toLowerCase()) ?? {
+      name: label,
+      day: 0,
+      broken: false,
+    }
+  )
+}
+function focusSite(b: Site, target: Position) {
+  const { others = [], artillery: engines, advanced = [], day, broken, ...current } = b
+  return {
+    ...target,
+    lastTool: target.lastTool ?? -1,
+    day,
+    broken,
+    advanced,
+    artillery: engines ?? artillery(b),
+    others: [...others.filter((x) => x.name !== target.name), current],
+  }
+}
+const toolNames = [
+  [],
+  ['axe', 'maul', 'battleaxe', 'battle axe', 'greataxe', 'great axe', 'wood axe'],
+  ['mattock', 'pick', 'pickaxe', 'pick axe'],
+]
+export function carriedTool(s: Live | undefined, tool: number, u: Unit) {
+  if (!s || !toolNames[tool]) return
+  return inventory(s).find((i) => {
+    const thrown = s.stock.length ? 0 : (u.thrown ?? []).filter((id) => id === i.id).length
+    return (
+      i.quantity > thrown &&
+      !u.broken.includes(i.id) &&
+      [i.id, i.name].some((name) =>
+        toolNames[tool].includes(name.trim().toLowerCase().replaceAll('-', ' ')),
+      )
+    )
+  })
+}
+export function captainSkill(s: Live) {
+  return s.skills.command.rating < s.skills.craft.rating ? 'command' : 'craft'
 }
 export type SiegeOrder = {
-  kind: 'build' | 'break' | 'fire' | 'repair' | 'avoid'
+  kind: 'build' | 'select' | 'break' | 'fire' | 'repair' | 'avoid' | 'impact'
   name: string
   barrier: number
   material: number
   tool: number
+  supplied?: boolean
+  keep?: number
+  quick?: boolean
   engine: number
+  engineName?: string
+  day?: number
+  fullDay?: boolean
+  advance?: string[]
+  source?: number
+  result?: 'none' | 'success' | 'critical'
+  week?: boolean
   id: string
   crew: string
   size: number
   avoidance?: 'luck' | 'escaped' | 'hit'
   risk: boolean
+  pay?: boolean
+  affected?: string
 }
 export function impact(material: number, weak: boolean, level: number) {
   const power = Math.min(4, level + Number(weak && level > 0))
@@ -459,60 +600,164 @@ export async function siege(f: Fight, r: Roster, m: SiegeOrder, draw: Draw): Pro
   const result = (...args: Parameters<typeof report>) => ({ ...report(...args), approach })
   const next = structuredClone(f)
   if (m.kind === 'build') {
-    if (!m.name.trim() || !materials[m.material] || !barriers[m.barrier])
+    const name = m.name.trim()
+    if (
+      !name ||
+      name.length > 80 ||
+      !Number.isInteger(m.material) ||
+      !materials[m.material] ||
+      !Number.isInteger(m.barrier) ||
+      !barriers[m.barrier]
+    )
       throw Error('Name the position and choose its construction.')
-    next.site = {
-      name: m.name.trim().slice(0, 80),
+    const old = next.site
+    if (
+      old &&
+      [old, ...(old.others ?? [])].some((x) => x.name.toLowerCase() === name.toLowerCase())
+    )
+      throw Error('Choose a distinct name for each position.')
+    const fresh = {
+      name,
       material: m.material,
       weak: false,
       destroyed: false,
-      day: 0,
-      broken: false,
       barrier: m.barrier,
       successes: 0,
       breached: false,
+      lastTool: -1,
     }
+    next.site = old
+      ? focusSite(old, fresh)
+      : { ...fresh, day: 0, broken: false, others: [], artillery: [], advanced: [] }
     return result(next, next.site.name, 'Position recorded')
   }
   const b = next.site
   if (!b) throw Error('Set a siege target first.')
+  if (m.kind === 'select') {
+    const target = b.others?.find((x) => x.name === m.name)
+    if (!target) throw Error('Choose another recorded position.')
+    next.site = focusSite(b, target)
+    return result(next, target.name, 'Position selected')
+  }
   const s = r.pc[m.id],
     changes: Result['changes'] = {},
     lines: string[] = []
-  const test = async (skill: 'command' | 'craft' | 'strength' | 'agility', actor: Live) => {
-    if (!able(actor) || heldFast(actor)) throw Error('Choose an able soldier.')
-    approach = actor.approach
-    if (approach) lines.push('Previous approach · ' + (approach.carry > 0 ? 'Edge' : 'Snag'))
-    const net = (approach?.carry ?? 0) + Number(actor.battleEdge) - snags(actor, skill).length
-    const mode: Mode = net < 0 ? 'snag' : net > 0 && m.risk && actor.stress < 4 ? 'edge' : 'normal'
-    const dice = await draw(mode === 'normal' ? 1 : 2)
-    const t = resolveTest(
-      actor,
-      { id: 'siege', skill, name: 'Siege', rating: actor.skills[skill].rating, detail: '' },
-      mode,
-      dice,
+  const test = async (
+    skill: 'command' | 'craft' | 'strength' | 'agility' | 'luck',
+    actor: Live,
+    id = m.id,
+  ) => {
+    if (skill !== 'luck' && (!able(actor) || heldFast(actor)))
+      throw Error('Choose an able soldier.')
+    if (skill !== 'luck') approach = actor.approach
+    const { test, net, fixed, plus, minus } = sheetPlan(actor, {
+      id: 'siege',
+      skill,
+      name: 'Siege',
+      rating: skill === 'luck' ? 50 : actor.skills[skill].rating,
+      detail: '',
+    })
+    const options = rollOptions(actor, net, fixed)
+    const mode =
+      m.pay && options.includes('pay')
+        ? 'pay'
+        : !m.risk && options.includes('normal')
+          ? 'normal'
+          : options[0]
+    const reason = testBlock(actor, test, mode, net)
+    if (reason) throw Error(reason)
+    const dice = await draw(diceCount(mode), 100, {
+      pc: id,
+      label: 'Siege · ' + skill + ' ' + test.rating + '% · ' + mode,
+    })
+    const t = resolveTest(actor, test, mode, dice, net)
+    if (Object.keys(t.changes).length) changes[id] = { ...changes[id], ...t.changes }
+    if (plus.length) lines.push('Edge · ' + plus.join(', '))
+    if (minus.length) lines.push('Snag · ' + minus.join(', '))
+    lines.push(
+      r.names[id] +
+        ' · ' +
+        skill +
+        ' ' +
+        dice.join(' / ') +
+        ' vs ' +
+        test.rating +
+        '% · ' +
+        t.outcome,
     )
-    changes[m.id] = t.changes
-    lines.push(r.names[m.id] + ' · ' + skill + ' ' + dice.join(' / ') + ' · ' + t.outcome)
-    return grade(dice[t.kept], actor.skills[skill].rating)
+    return grade(dice[t.kept], test.rating)
+  }
+  const soldier = (id: string) => {
+    const actor = r.pc[id]
+    if (!actor) throw Error('Choose a soldier.')
+    const patch = changes[id]
+    if (!patch) return actor
+    const conditions = { ...actor.conditions }
+    for (const key of ['Sick', 'Exhausted', 'Drunk'] as const) {
+      const v = patch['conditions.' + key]
+      if (typeof v === 'boolean') conditions[key] = v
+    }
+    return { ...actor, ...patch, conditions }
+  }
+  const npc = async (enemy: boolean) => {
+    const label = (enemy ? 'Enemy · reverse' : 'Ally') + ' Luck'
+    let g: number
+    if (!m.affected && Object.keys(r.pc).length)
+      throw Error('Choose the most affected soldier for NPC Luck.')
+    if (m.affected) g = await test('luck', soldier(m.affected), m.affected)
+    else {
+      const [die] = await draw(1, 100, { label })
+      lines.push('Luck · ' + die + ' vs 50%')
+      g = grade(die, 50)
+    }
+    lines.push(label)
+    return enemy ? 3 - g : g
   }
   if (m.kind === 'repair') {
-    if (!b.broken) throw Error('Engine is intact.')
-    b.broken = false
-    return result(next, b.name, 'Engine replaced')
+    const engine = siegeEngine(b, m.engineName)
+    if (!engine.broken) throw Error('Engine is intact.')
+    b.artillery = artillery(b).map((x) => (x.name === engine.name ? { ...x, broken: false } : x))
+    if (engine.name === defaultEngine) b.broken = false
+    return result(next, engine.name, 'Working replacement confirmed')
   }
   if (m.kind === 'break') {
     const needed = needs[b.barrier][m.tool]
-    if (!s || !able(s) || heldFast(s) || !Number.isInteger(needed) || needed < 0 || b.breached)
+    if (
+      !s ||
+      !able(s) ||
+      heldFast(s) ||
+      !Number.isInteger(m.tool) ||
+      !Number.isInteger(needed) ||
+      needed < 0 ||
+      b.breached
+    )
       throw Error('Choose a soldier and a tool capable of breaking this barrier.')
-    if (needed) {
-      const g = await test('strength', s)
-      b.successes += g === 3 ? 2 : g === 2 ? 1 : 0
+    const item = carriedTool(s, m.tool, unit(f, m.id))
+    if (m.tool && !item && m.supplied !== true)
+      throw Error('Check the carried tool or confirm the GM supplied one.')
+    lines.push(
+      r.names[m.id] + ' · ' + (item?.name ?? tools[m.tool] + (m.tool ? ' · supplied' : '')),
+    )
+    if (!needed) lines.push('No test required.')
+    else {
+      if (b.successes && b.lastTool !== m.tool) {
+        const keep = m.keep ?? -1
+        if (!Number.isInteger(keep) || keep < 0 || keep > b.successes)
+          throw Error('Review how many prior successes to keep after changing tools.')
+        b.successes = keep
+        lines.push('GM retained ' + keep + ' successes.')
+      }
+      if (b.successes < needed) {
+        const g = await test('strength', s)
+        if (g === 3) lines.push(m.quick ? 'Half the time' : 'Double progress')
+        b.successes += g === 3 && !m.quick ? 2 : Number(g >= 2)
+      }
     }
+    b.lastTool = m.tool
     b.breached = b.successes >= needed
     return result(
       next,
-      barriers[b.barrier],
+      b.name + ' · ' + barriers[b.barrier],
       b.breached ? 'Breached' : b.successes + ' / ' + needed,
       lines,
       changes,
@@ -531,9 +776,9 @@ export async function siege(f: Fight, r: Roster, m: SiegeOrder, draw: Draw): Pro
       lines.push('GM ruling · ' + (avoided ? 'Avoided' : 'Hit'))
     } else {
       if (m.avoidance && m.avoidance !== 'luck') throw Error('Choose NPC avoidance.')
-      const [die] = await draw(1)
-      avoided = grade(die, 50) >= 2
-      lines.push('NPC Luck · ' + die + ' vs 50%')
+      if (side(f, r, m.id) === 'neutral')
+        throw Error('The GM decides whether a neutral NPC avoided the impact.')
+      avoided = (await npc(side(f, r, m.id) === 'opposition')) >= 2
     }
     if (!avoided) {
       if (s && plan.hit) {
@@ -550,26 +795,73 @@ export async function siege(f: Fight, r: Roster, m: SiegeOrder, draw: Draw): Pro
       changes,
     )
   }
-  if (b.broken || b.destroyed || !engines[m.engine])
-    throw Error('Choose a working engine and a standing target.')
-  let g: number
-  if (m.crew === 'soldier') {
-    if (!s) throw Error('Choose a captain.')
-    g = await test(s.skills.command.rating < s.skills.craft.rating ? 'command' : 'craft', s)
+  if (b.destroyed) throw Error('Choose a standing target.')
+  let level: number
+  let title = b.name
+  let broken = false
+  if (m.kind === 'impact') {
+    // Only record the outcome already adjudicated at the table. No extra spell or mining test.
+    const source = m.source ?? -1
+    if (
+      !Number.isInteger(source) ||
+      !alternatives[source] ||
+      !m.result ||
+      !['none', 'success', 'critical'].includes(m.result)
+    )
+      throw Error('Choose the source and its agreed result.')
+    if (source === 0 && m.week !== true) throw Error('Confirm a full week of undermining.')
+    lines.push(alternatives[source] + ' · ' + m.result)
+    level = m.result === 'none' ? 0 : (source === 1 ? 2 : 3) + Number(m.result === 'critical')
   } else {
-    const [n] = await draw(1)
-    g = m.crew === 'enemy' ? 3 - grade(n, 50) : grade(n, 50)
-    lines.push(m.crew + ' captain · Luck ' + n)
+    if (
+      m.kind !== 'fire' ||
+      !Number.isInteger(m.engine) ||
+      !engines[m.engine] ||
+      !['soldier', 'ally', 'enemy'].includes(m.crew)
+    )
+      throw Error('Choose an engine and a captain.')
+    const engine = siegeEngine(b, m.engineName)
+    const day = m.day ?? 0
+    if (engine.broken) throw Error('Confirm a working replacement first.')
+    if (
+      m.fullDay !== true ||
+      !Number.isSafeInteger(day) ||
+      day < 1 ||
+      day < b.day ||
+      day > b.day + 1
+    )
+      throw Error('Confirm a full day of work by the team on the current or next siege day.')
+    if (day <= engine.day) throw Error('This engine has already tested today.')
+    const advanced = day === b.day ? (b.advanced ?? []) : []
+    for (const id of m.advance ?? []) {
+      if (advanced.includes(id)) throw Error('This soldier already advanced today.')
+      if (!r.pc[id] || r.pc[id].damage >= 4) throw Error('Check the soldiers advancing a day.')
+      changes[id] = nextDay(r.pc[id])
+      advanced.push(id)
+      lines.push(r.names[id] + ' · New day in Care')
+    }
+    lines.push(engine.name + ' · ' + engines[m.engine])
+    const captain = m.crew === 'soldier' ? soldier(m.id) : null
+    const g = captain ? await test(captainSkill(captain), captain) : await npc(m.crew === 'enemy')
+    broken = g === 0
+    b.artillery = [
+      ...artillery(b).filter((x) => x.name !== engine.name),
+      { name: engine.name, day, broken },
+    ]
+    if (engine.name === defaultEngine) b.broken = broken
+    b.day = day
+    b.advanced = advanced
+    title += ' · day ' + day
+    level = g >= 2 ? m.engine + g - 1 : 0
   }
-  b.day++
-  b.broken = g === 0
-  const hit = impact(b.material, b.weak, g >= 2 ? m.engine + g - 1 : 0)
+  const hit = impact(b.material, b.weak, level)
+  if (b.weak && level > 0) lines.push('Weakened · +1 impact step')
   b.weak = hit.weak
   b.destroyed = hit.destroyed
   return result(
     next,
-    b.name + ' · day ' + b.day,
-    b.broken ? 'Engine breaks' : impacts[hit.power],
+    title,
+    broken ? 'Engine breaks' : impacts[hit.power],
     [...lines, b.destroyed ? 'Destroyed' : b.weak ? 'Weakened' : 'Standing'],
     changes,
   )

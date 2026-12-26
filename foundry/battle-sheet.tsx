@@ -48,6 +48,7 @@ import { canRoll, damage, stresses, modes } from './play'
 import { castingBlock } from './sorcery'
 import {
   move,
+  attacksFull,
   ambushing,
   captor,
   captive,
@@ -727,13 +728,16 @@ export function BattleSheet({
         />
         {(!ambushing(f) || complete) && (
           <WarPanel
+            delegates={delegates}
             f={f}
             r={r}
             gm={gm}
-            busy={busy}
+            busy={busy || !!call}
             submit={(o) =>
               act(
-                ['build', 'break', 'fire', 'repair', 'avoid'].includes(o.kind) ? 'siege' : 'war',
+                ['build', 'select', 'break', 'fire', 'repair', 'avoid', 'impact'].includes(o.kind)
+                  ? 'siege'
+                  : 'war',
                 o,
               )
             }
@@ -781,6 +785,12 @@ export function BattleSheet({
                       ? profileFor(n).traits.join(' · ')
                       : 'No active NPC opponent'}
                 </small>
+                {t.reacting && attacksFull(f, r, pc) && (
+                  <p>
+                    {r.names[pc]} has faced the required attacks. Choose another target or a
+                    different action.
+                  </p>
+                )}
                 {t.phase === 'Response' && <p>Ranged miss. Resolve this foe’s action now.</p>}
                 {t.phase === 'Enemies' && !t.volley && (
                   <p>

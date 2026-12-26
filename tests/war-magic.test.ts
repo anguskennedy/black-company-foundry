@@ -181,13 +181,16 @@ test('barriers, weakened structures, enemy crews and indestructible metal', asyn
     barrier: 0,
     material: 1,
     tool: 2,
+    affected: 'a',
+    supplied: true,
+    fullDay: true,
     crew: 'enemy',
     size: 0,
     risk: false,
     engine: 1,
   }
   const go = async (kind: SiegeOrder['kind'], ...rolls: number[][]) =>
-    apply(v, await siege(v.f, v.r, { ...m, kind }, dice(...rolls)))
+    apply(v, await siege(v.f, v.r, { ...m, kind, day: (v.f.site?.day ?? 0) + 1 }, dice(...rolls)))
   await go('build')
   await go('break')
   expect(v.f.site?.breached).toBe(true)
@@ -1169,14 +1172,14 @@ test('A14 · siege impact names and damages the exposed participant, including h
     engine: 0,
   }
   apply(v, await siege(v.f, v.r, order, dice()))
-  const avoid = { ...order, kind: 'avoid' as const, id: 'x', size: 2 }
+  const avoid = { ...order, kind: 'avoid' as const, id: 'x', size: 2, affected: 'a' }
   n.profile = 'elephant'
   const view = renderToStaticMarkup(
     createElement(WarPanel, { ...v, gm: true, busy: false, submit: () => {} }),
   )
   expect(view).toContain('Exposed participant')
   expect(view).toContain('>Enemy</option>')
-  const hit = await siege(v.f, v.r, avoid, dice([84]))
+  const hit = await siege(v.f, v.r, avoid, dice([25]))
   expect(hit.title).toContain(v.r.names.x)
   expect(hit.outcome).toBe('Maimed')
   expect(hit.changes.x.damage).toBe(3)
@@ -1224,4 +1227,261 @@ test('A17 · personal capture offers Lucky, charges failure only, and leaves Com
   s.stress = 0
   s.battleEdge = true
   expect((await roll(true, [81], [81, 24])).changes.b.battleEdge).toBe(false)
+})
+test.each([false, true])(
+  'army and visible attacks share the same allowance in either order · army first %s',
+  async (armyFirst) => {
+    const v = field(),
+      { r } = v
+    v.f.war = war()
+    r.npc.x.profile = 'guard'
+    for (const id of ['a', 'b']) unit(v.f, id).spent = true
+    const block = { ...move, action: 'defend', pc: 'a', foe: 'x', edge: false }
+    if (armyFirst) {
+      apply(v, await battle(v.f, r, front, dice([25])))
+      expect(options(v.f, r, 'a', 'x').map((o) => o.key)).not.toContain('defend')
+      for (const action of ['defend', 'take'])
+        expect(() => resolve(v.f, r, { ...block, action }, [25])).toThrow('already faced')
+      expect(() =>
+        referee(v.f, r, { actor: 'x', target: 'a', action: 'miss', piercing: false, severity: 1 }),
+      ).toThrow('already faced')
+      expect(options(v.f, r, 'b', 'x').map((o) => o.key)).toContain('defend')
+    } else {
+      apply(v, resolve(v.f, r, block, [25]))
+      await expect(battle(v.f, r, front, dice())).rejects.toThrow('exposed')
+    }
+    expect(unit(v.f, 'a').attacksFaced).toBe(1)
+    expect(battleOdds(v.f, r).remaining).toEqual(['b'])
+  },
+)
+test('a compulsory melee counter fills one slot, severe pressure allows one more, and a new round clears both', async () => {
+  const v = field(),
+    { r } = v
+  v.f.war = { ...war(), outnumbered: true }
+  unit(v.f, 'b').spent = true
+  const sword = actions(r.pc.a).attacks.find((x) => !x.ranged)!
+  const order = { ...move, pc: 'a', foe: 'x', action: sword.id, edge: false }
+  const p = preview(v.f, r, order)
+  expect(p.reply).toBe(true)
+  apply(v, resolve(v.f, r, order, p.mode === 'snag' ? [87, 86] : [87]))
+  expect(unit(v.f, 'a')).toMatchObject({ attackResult: 'miss', attacksFaced: 1 })
+  expect(pressure(v.f, r, 'a')).toBe(1)
+  apply(v, await battle(v.f, r, front, async (n) => Array(n).fill(25)))
+  expect(pressure(v.f, r, 'a')).toBe(0)
+  await expect(battle(v.f, r, front, dice())).rejects.toThrow('exposed')
+  for (let i = 0; i < 2; i++)
+    apply(v, await battle(v.f, r, { ...front, id: 'b' }, async (n) => Array(n).fill(25)))
+  apply(v, await battle(v.f, r, { kind: 'roll' }, dice([42])))
+  apply(v, advance(v.f, r))
+  expect(pressure(v.f, r, 'a')).toBe(2)
+  expect(unit(v.f, 'a').attackResult).toBeUndefined()
+})
+test.each(['hit', 'miss'] as const)(
+  'mixed follow-ups require review whichever result came first · %s',
+  async (first) => {
+    const v = field(),
+      { r } = v
+    v.f.war = war()
+    const ruling = { actor: 'a', target: 'x', piercing: false, severity: 1 }
+    apply(v, referee(v.f, r, { ...ruling, action: first }))
+    v.f.bonus = 'a'
+    apply(v, referee(v.f, r, { ...ruling, action: first === 'hit' ? 'miss' : 'hit' }))
+    v.f.hits = v.f.goal
+    expect(battleOdds(v.f, r).pending).toEqual(['a'])
+    await expect(battle(v.f, r, { kind: 'roll' }, dice())).rejects.toThrow('mixed')
+    expect(battleOdds(v.f, r, { a: 'both' })).toMatchObject({ hit: 1, miss: 1, net: 1 })
+    expect(battleOdds(v.f, r, { a: 'miss' })).toMatchObject({ hit: 0, miss: 1, net: 0 })
+    const res = await battle(v.f, r, { kind: 'roll', tally: { a: 'hit' } }, dice([65, 43]))
+    expect(res.lines.join(' ')).toContain('GM counts hit')
+    expect(battleOdds(res.fight, r)).toMatchObject({ pending: [], hit: 1, miss: 0 })
+    expect(res.fight.war?.wins).toBe(1)
+  },
+)
+const position: SiegeOrder = {
+  kind: 'build',
+  name: 'South wall',
+  id: 'a',
+  crew: 'soldier',
+  engine: 0,
+  tool: 0,
+  barrier: 0,
+  material: 1,
+  risk: false,
+  size: 0,
+}
+test('carried, exhausted and supplied tools, no-test door and impossible bare-handed attempt', async () => {
+  const v = field(),
+    s = v.r.pc.a
+  apply(v, await siege(v.f, v.r, position, dice()))
+  s.stock = [
+    { id: 'pick', name: 'Pick', quantity: 0, lb: 5 },
+    { id: 'shovel', name: 'Shovel', quantity: 1, lb: 5 },
+  ]
+  s.battleEdge = true
+  const open = { ...position, kind: 'break' as const, tool: 2 }
+  await expect(siege(v.f, v.r, open, dice())).rejects.toThrow('carried')
+  expect((await siege(v.f, v.r, { ...open, supplied: true }, dice())).fight.site?.breached).toBe(
+    true,
+  )
+  s.stock.push({ id: 'loot-1', name: 'Mattock', quantity: 1, lb: 4 })
+  const result = await siege(v.f, v.r, open, dice())
+  expect(result.fight.site?.breached).toBe(true)
+  expect(result.lines.join(' ')).toContain('Mattock')
+  expect(result.changes).toEqual({})
+  expect(result.approach).toBeUndefined()
+  apply(v, await siege(v.f, v.r, { ...position, name: 'Stone', barrier: 3 }, dice()))
+  await expect(siege(v.f, v.r, { ...open, tool: 1, supplied: true }, dice())).rejects.toThrow(
+    'capable',
+  )
+})
+test('barrier progress, changing tools and the choice of time or double progress on a critical success', async () => {
+  const v = field()
+  apply(v, await siege(v.f, v.r, { ...position, barrier: 1 }, dice()))
+  const order = { ...position, kind: 'break' as const }
+  expect((await siege(v.f, v.r, order, dice([1]))).fight.site?.successes).toBe(2)
+  apply(v, await siege(v.f, v.r, { ...order, quick: true }, dice([1])))
+  expect(v.f.site?.successes).toBe(1)
+  const maul = { ...order, tool: 1, supplied: true }
+  await expect(siege(v.f, v.r, maul, dice())).rejects.toThrow('prior successes')
+  apply(v, await siege(v.f, v.r, { ...maul, keep: 1 }, dice([13])))
+  expect(v.f.site?.breached).toBe(true)
+})
+test('engine days require confirmation, are shared across positions and advance selected Care calendars only once', async () => {
+  const v = field(),
+    { r } = v
+  apply(v, await siege(v.f, r, position, dice()))
+  r.pc.a.skills.command.rating = 35
+  r.pc.a.skills.craft.rating = 60
+  r.pc.a.dailyUses = ['test']
+  const order = { ...position, kind: 'fire' as const, engine: 1, day: 1, advance: ['a'] }
+  await expect(siege(v.f, r, order, dice())).rejects.toThrow('full day')
+  const fire = { ...order, fullDay: true }
+  apply(v, await siege(v.f, r, fire, dice([52])))
+  expect(r.pc.a).toMatchObject({ days: 1, dailyUses: [], restReady: false })
+  expect(r.pc.a.skills.command.advancement).toBe(true)
+  expect(v.f.site).toMatchObject({ weak: false, day: 1 })
+  apply(v, await siege(v.f, r, { ...position, name: 'Gate' }, dice()))
+  await expect(siege(v.f, r, { ...fire, engine: 0 }, dice())).rejects.toThrow('already tested')
+  await expect(siege(v.f, r, { ...fire, engineName: 'Second' }, dice())).rejects.toThrow(
+    'already advanced',
+  )
+  apply(v, await siege(v.f, r, { ...fire, engineName: 'Second', advance: ['b'] }, dice([18])))
+  expect(r.pc.a.days).toBe(1)
+  expect(r.pc.b.days).toBe(1)
+  expect(v.f.site?.weak).toBe(true)
+  apply(v, await siege(v.f, r, { ...position, kind: 'select' }, dice()))
+  expect(v.f.site).toMatchObject({ name: position.name, weak: false, day: 1 })
+  expect(v.f.site?.others?.[0]).toMatchObject({ name: 'Gate', weak: true })
+  await expect(siege(v.f, r, position, dice())).rejects.toThrow('distinct name')
+  apply(v, await siege(v.f, r, { ...fire, day: 2 }, dice([21])))
+  expect(r.pc.a.days).toBe(2)
+  expect(v.f.site).toMatchObject({ weak: true, day: 2 })
+})
+test('a broken engine stays broken across sections and replacement cannot give a second test today', async () => {
+  const v = field()
+  apply(v, await siege(v.f, v.r, position, dice()))
+  const fire = {
+    ...position,
+    kind: 'fire' as const,
+    fullDay: true,
+    day: 1,
+    crew: 'enemy',
+    affected: 'a',
+  }
+  apply(v, await siege(v.f, v.r, fire, dice([1])))
+  apply(v, await siege(v.f, v.r, { ...position, name: 'Tower' }, dice()))
+  await expect(siege(v.f, v.r, { ...fire, day: 2 }, dice())).rejects.toThrow('replacement')
+  apply(v, await siege(v.f, v.r, { ...fire, kind: 'repair' }, dice()))
+  await expect(siege(v.f, v.r, fire, dice())).rejects.toThrow('already tested')
+})
+test('under a castle or using sorcery, agreed impact does not fire, break or advance an engine', async () => {
+  const v = field()
+  apply(v, await siege(v.f, v.r, { ...position, material: 2 }, dice()))
+  const m = { ...position, kind: 'impact' as const, source: 0, result: 'success' as const }
+  await expect(siege(v.f, v.r, m, dice())).rejects.toThrow('week')
+  await expect(siege(v.f, v.r, { ...m, source: 1, result: undefined }, dice())).rejects.toThrow(
+    'agreed',
+  )
+  apply(v, await siege(v.f, v.r, { ...m, week: true }, dice()))
+  expect(v.f.site).toMatchObject({ weak: true, destroyed: false, day: 0 })
+  const spell = await siege(v.f, v.r, { ...m, source: 1 }, dice())
+  expect(spell.outcome).toBe('Shattering')
+  apply(v, await siege(v.f, v.r, { ...m, source: 2 }, dice()))
+  expect(v.f.site).toMatchObject({ destroyed: true, broken: false, day: 0 })
+})
+test('NPC Luck benefits allies and hurts enemies on both engine and avoidance rolls', async () => {
+  const v = field()
+  apply(v, await siege(v.f, v.r, position, dice()))
+  const dodge = { ...position, kind: 'avoid' as const, id: 'x', affected: 'a', risk: true }
+  v.r.pc.a.battleEdge = true
+  const hit = await siege(v.f, v.r, dodge, dice([15, 90]))
+  expect(hit.changes.x.damage).toBe(5)
+  expect(hit.changes.a.battleEdge).toBe(false)
+  unit(v.f, 'x').side = 'company'
+  expect((await siege(v.f, v.r, dodge, dice([15, 90]))).outcome).toBe('Avoided')
+  const fire = {
+    ...position,
+    kind: 'fire' as const,
+    fullDay: true,
+    day: 1,
+    affected: 'a',
+    engine: 1,
+  }
+  for (const crew of ['ally', 'enemy']) {
+    const res = await siege(v.f, v.r, { ...fire, crew }, dice([20]))
+    expect(res.fight.site?.weak).toBe(crew === 'ally')
+  }
+})
+test('0.10.0 positions keep their progress, clock and broken engine after adding another section', async () => {
+  const v = field()
+  v.f.site = {
+    name: 'Old tower',
+    weak: true,
+    material: 1,
+    barrier: 3,
+    successes: 2,
+    breached: false,
+    destroyed: false,
+    day: 7,
+    broken: true,
+  }
+  apply(v, await siege(v.f, v.r, position, dice()))
+  const fire = { ...position, kind: 'fire' as const, day: 8, fullDay: true }
+  await expect(siege(v.f, v.r, fire, dice())).rejects.toThrow('replacement')
+  apply(v, await siege(v.f, v.r, { ...position, kind: 'select', name: 'Old tower' }, dice()))
+  expect(v.f.site).toMatchObject({ weak: true, successes: 2, day: 7, broken: true })
+  const tool = { ...position, kind: 'break' as const, tool: 2, supplied: true }
+  await expect(siege(v.f, v.r, tool, dice())).rejects.toThrow('prior successes')
+  apply(v, await siege(v.f, v.r, { ...tool, keep: 2 }, dice([19])))
+  expect(v.f.site?.breached).toBe(true)
+})
+test('a broken tool is unavailable and neutral NPCs need a ruling', async () => {
+  const v = field()
+  apply(v, await siege(v.f, v.r, position, dice()))
+  v.r.pc.a.stock = [{ id: 'maul', name: 'Maul', quantity: 1, lb: 5 }]
+  unit(v.f, 'a').broken = ['maul']
+  await expect(siege(v.f, v.r, { ...position, kind: 'break', tool: 1 }, dice())).rejects.toThrow(
+    'carried',
+  )
+  const dodge = { ...position, kind: 'avoid' as const, id: 'x' }
+  await expect(siege(v.f, v.r, dodge, dice())).rejects.toThrow('most affected')
+  unit(v.f, 'x').side = 'neutral'
+  await expect(siege(v.f, v.r, dodge, dice())).rejects.toThrow('neutral')
+  expect((await siege(v.f, v.r, { ...dodge, avoidance: 'escaped' }, dice())).changes).toEqual({})
+})
+test('the board warns before a compulsory melee counter can exceed the normal allowance', () => {
+  const v = field()
+  v.f.war = war()
+  unit(v.f, 'a').attacksFaced = 1
+  const attack = {
+    ...move,
+    pc: 'a',
+    foe: 'x',
+    action: actions(v.r.pc.a).attacks.find((x) => !x.ranged)!.id,
+  }
+  const p = preview(v.f, v.r, attack)
+  expect(p.reply).toBe(true)
+  expect(p.reasons.join(' ')).toContain('automatic melee counter')
+  v.f.war = null
+  expect(preview(v.f, v.r, attack).reasons.join(' ')).not.toContain('automatic melee counter')
 })

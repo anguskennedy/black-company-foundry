@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { damage } from './play'
-import { type Fight, type Roster, turn, unit } from './skirmish'
+import { SiegePanel } from './siege-panel'
+import { heldFast } from './arcana'
+import { noDodge, type Fight, type Roster, turn, unit } from './skirmish'
 import { profiles, type Profile } from './enemies'
 import {
   war,
@@ -9,23 +10,79 @@ import {
   enemyBattleCaster,
   captureDue,
   capturePlan,
-  impactTargets,
-  impactPlan,
-  sizes,
   pressure,
-  barriers,
-  tools,
-  needs,
-  engines,
-  materials,
   type SiegeOrder,
   type WarOrder,
+  type Tally,
 } from './war'
 import { spells } from '../src/rules/spells'
 import { brief } from './objectives'
-export type Order = WarOrder | SiegeOrder
-type Props = { f: Fight; r: Roster; gm: boolean; busy: boolean; submit: (o: Order) => void }
-export function WarPanel({ f, r, gm, busy, submit }: Props) {
+export type Order = (WarOrder | SiegeOrder) & {
+  rollers?: Record<string, string>
+  affected?: string
+}
+const mod = (n: number) => (n === 0 ? 'Normal' : n > 0 ? 'Edge' : 'Snag')
+type Props = {
+  delegates?: Record<string, { id: string; name: string }[]>
+  f: Fight
+  r: Roster
+  gm: boolean
+  busy: boolean
+  submit: (o: Order) => void
+}
+export function WarPanel({ f, r, gm, busy, submit: send, delegates }: Props) {
+  const [assign, setAssign] = useState<Record<string, string>>({})
+  const [shared, setShared] = useState('')
+  const pcs = Object.keys(r.pc)
+  const owners = pcs.filter((k) => delegates?.[k]?.length)
+  const rollers = Object.fromEntries(
+    owners.map((k) => {
+      const list = delegates![k]
+      return [k, list.find((x) => x.id === assign[k])?.id ?? list[0].id]
+    }),
+  )
+  const pool = owners.length ? owners : pcs
+  const affected = pool.includes(shared) ? shared : pool.length === 1 ? pool[0] : ''
+  const submit = (o: Order) =>
+    send({ ...o, affected, rollers: owners.length ? rollers : undefined })
+  const playerControls = gm && pcs.length > 0 && (
+    <div className="bc-line">
+      <label className="bc-roller">
+        Company & NPC dice
+        <select value={affected} onChange={(e) => setShared(e.target.value)}>
+          {pool.length > 1 && <option value="">Choose most affected soldier</option>}
+          {pool.map((k) => (
+            <option key={k} value={k}>
+              {r.names[k]}
+              {rollers[k] ? ' · ' + delegates![k].find((x) => x.id === rollers[k])!.name : ''}
+            </option>
+          ))}
+        </select>
+      </label>
+      {owners
+        .filter((k) => delegates![k].length > 1)
+        .map((k) => (
+          <label key={k}>
+            {r.names[k]}’s player
+            <select
+              value={rollers[k]}
+              onChange={(e) => setAssign({ ...assign, [k]: e.target.value })}
+            >
+              {delegates![k].map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      <small>
+        {owners.length
+          ? 'Personal tests go to each soldier’s player.'
+          : 'No player owners · local table dice'}
+      </small>
+    </div>
+  )
   const w = f.war ?? war(),
     t = turn(f, r),
     done = w.resolved === f.round
@@ -34,28 +91,22 @@ export function WarPanel({ f, r, gm, busy, submit }: Props) {
     [many, setMany] = useState(w.outnumbered)
   const [profile, setProfile] = useState<Profile>('regular'),
     [risk, riskEdge] = useState(false),
+    [pay, setPay] = useState(false),
     [note, describe] = useState(''),
     [tough, toggle] = useState(false)
-  const { hit, miss, net, finalNet, remaining, squad } = battleOdds({ ...f, war: w }, r)
+  const [review, setReview] = useState<{ round: number; tally: Tally }>({
+    round: f.round,
+    tally: {},
+  })
+  const tally = review.round === f.round ? review.tally : {}
+  const { hit, miss, net, finalNet, remaining, squad, mixed, pending } = battleOdds(
+    { ...f, war: w },
+    r,
+    tally,
+  )
+  const forecast = pending.length ? 'Review mixed attacks' : mod(net)
   const casters = battleCasters(f, r, t)
   const [risks, setRisks] = useState<Record<string, boolean>>({})
-  const [siege, edit] = useState<SiegeOrder>({
-    kind: 'build',
-    name: '',
-    material: 1,
-    barrier: 0,
-    tool: 0,
-    engine: 0,
-    id: Object.keys(r.pc)[0] ?? '',
-    crew: 'soldier',
-    size: 0,
-    risk: false,
-  })
-  const b = f.site
-  const [exposed, expose] = useState('')
-  const targets = impactTargets(f, r)
-  const target = targets.includes(exposed) ? exposed : ''
-  const impact = target ? impactPlan(r, target, siege.size) : null
   const select = (label: string, list: string[], v: number, on: (n: number) => void) => (
     <label>
       {label}
@@ -68,13 +119,7 @@ export function WarPanel({ f, r, gm, busy, submit }: Props) {
       </select>
     </label>
   )
-  const siteChoice = (
-    label: string,
-    list: string[],
-    key: 'tool' | 'barrier' | 'engine' | 'material' | 'size',
-  ) => select(label, list, siege[key], (n) => edit({ ...siege, [key]: n }))
-  const order = (kind: SiegeOrder['kind']) => submit({ ...siege, risk, kind })
-  const mod = (n: number) => (n === 0 ? 'Normal' : n > 0 ? 'Edge' : 'Snag')
+
   const factors = ['Opposition', 'Even', 'Company']
   const finalReady =
     t.result &&
@@ -97,7 +142,7 @@ export function WarPanel({ f, r, gm, busy, submit }: Props) {
                     : 'Company defeat'
                   : done
                     ? 'Round resolved'
-                    : mod(net))
+                    : forecast)
               : ''}
           </summary>
           {gm && !done && !w.final && (
@@ -125,11 +170,39 @@ export function WarPanel({ f, r, gm, busy, submit }: Props) {
           )}
           {f.war && (
             <>
+              {playerControls}
               <p>
-                Round {f.round} · {hit} successful attackers / {miss} failed ·{' '}
+                Round {f.round} · {hit} succeeded / {miss} failed ·{' '}
                 {w.caster ? r.names[w.caster] + ' · ' + w.contribution : 'Company Luck'} ·{' '}
-                {mod(net)}
+                {forecast}
               </p>
+              {mixed.map((k) => (
+                <div key={k} className="bc-line">
+                  {gm && !done ? (
+                    <label>
+                      Count {r.names[k]}’s hits and misses
+                      <select
+                        value={tally[k] ?? ''}
+                        onChange={(e) =>
+                          setReview({
+                            round: f.round,
+                            tally: { ...tally, [k]: e.target.value as Tally[string] },
+                          })
+                        }
+                      >
+                        <option value="">GM review required</option>
+                        <option value="hit">As a success</option>
+                        <option value="miss">As a failure</option>
+                        <option value="both">In both groups</option>
+                      </select>
+                    </label>
+                  ) : (
+                    <small>
+                      {r.names[k]} · Mixed attacks · {unit(f, k).tally ?? 'Awaiting GM review'}
+                    </small>
+                  )}
+                </div>
+              ))}
               {squad.map((k) => (
                 <div className="bc-row" key={k}>
                   <b>
@@ -137,7 +210,7 @@ export function WarPanel({ f, r, gm, busy, submit }: Props) {
                   </b>
                   <span>
                     {unit(f, k).attackResult || '—'} · {unit(f, k).attacksFaced ?? 0} /{' '}
-                    {w.outnumbered ? 2 : 1} attacks faced
+                    {w.outnumbered ? 2 : 1} faced
                   </span>
                   {gm &&
                     !done &&
@@ -149,8 +222,10 @@ export function WarPanel({ f, r, gm, busy, submit }: Props) {
                           <button
                             type="button"
                             key={String(dodge)}
-                            disabled={busy}
-                            onClick={() => submit({ kind: 'assault', profile, id: k, risk, dodge })}
+                            disabled={busy || (dodge && (heldFast(r.pc[k]) || noDodge(r.pc[k])))}
+                            onClick={() =>
+                              submit({ kind: 'assault', profile, id: k, risk, dodge, pay })
+                            }
                           >
                             {dodge ? 'Defend' : 'Take hit'}
                           </button>
@@ -207,10 +282,10 @@ export function WarPanel({ f, r, gm, busy, submit }: Props) {
                       </div>
                     </>
                   )}
-                  {!t.result && (
+                  {!t.result && remaining.length > 0 && (
                     <div className="bc-line">
                       <label>
-                        Extra attacks from
+                        Army attacks from
                         <select
                           value={profile}
                           onChange={(e) => setProfile(e.target.value as Profile)}
@@ -225,6 +300,10 @@ export function WarPanel({ f, r, gm, busy, submit }: Props) {
                       <label className="bc-check">
                         <input type="checkbox" checked={risk} onChange={() => riskEdge(!risk)} />
                         Risk stress for defence Edge
+                      </label>
+                      <label className="bc-check">
+                        <input type="checkbox" checked={pay} onChange={() => setPay(!pay)} />
+                        Take stress to cancel a defence Snag if allowed
                       </label>
                     </div>
                   )}
@@ -257,10 +336,11 @@ export function WarPanel({ f, r, gm, busy, submit }: Props) {
                     className="bc-primary"
                     disabled={
                       busy ||
+                      !!pending.length ||
                       (!t.result &&
                         (!!remaining.length || !['Round over', 'Enemies'].includes(t.phase)))
                     }
-                    onClick={() => submit({ kind: 'roll', captureRisk: risks })}
+                    onClick={() => submit({ kind: 'roll', captureRisk: risks, tally })}
                   >
                     Resolve Company round
                   </button>
@@ -314,156 +394,7 @@ export function WarPanel({ f, r, gm, busy, submit }: Props) {
           )}
         </details>
       )}
-      {(gm || b) && (
-        <details>
-          <summary>
-            Structures & siege{' '}
-            {b
-              ? ' · ' +
-                b.name +
-                ' · ' +
-                (b.destroyed ? 'Destroyed' : b.weak ? 'Weakened' : 'Standing')
-              : ''}
-          </summary>
-          {gm && (
-            <>
-              <div className="bc-line">
-                <label>
-                  Position
-                  <input
-                    type="text"
-                    value={siege.name}
-                    onChange={(e) => edit({ ...siege, name: e.target.value })}
-                  />
-                </label>
-                {siteChoice('Construction', materials, 'material')}
-                {siteChoice('Barrier', barriers, 'barrier')}
-                <button
-                  type="button"
-                  disabled={busy || !siege.name.trim()}
-                  onClick={() => order('build')}
-                >
-                  {b ? 'Replace position' : 'Set position'}
-                </button>
-              </div>
-              {b && (
-                <>
-                  <div className="bc-line">
-                    <label>
-                      Soldier
-                      <select
-                        value={siege.id}
-                        onChange={(e) => edit({ ...siege, id: e.target.value })}
-                      >
-                        {Object.keys(r.pc).map((k) => (
-                          <option key={k} value={k}>
-                            {r.names[k]}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    {siteChoice(barriers[b.barrier], tools, 'tool')}
-                    <button
-                      type="button"
-                      disabled={busy || b.breached || needs[b.barrier][siege.tool] < 0}
-                      onClick={() => order('break')}
-                    >
-                      {b.breached
-                        ? 'Breached'
-                        : needs[b.barrier][siege.tool] < 0
-                          ? 'Impossible'
-                          : 'Break · ' + b.successes + ' / ' + needs[b.barrier][siege.tool]}
-                    </button>
-                  </div>
-                  <div className="bc-line">
-                    {siteChoice(materials[b.material] + ' · day ' + b.day, engines, 'engine')}
-                    <label>
-                      Captain
-                      <select
-                        value={siege.crew}
-                        onChange={(e) => edit({ ...siege, crew: e.target.value })}
-                      >
-                        <option value="soldier">Lower of Command & Craft</option>
-                        <option value="ally">Ally · Luck</option>
-                        <option value="enemy">Enemy · reverse Luck</option>
-                      </select>
-                    </label>
-                    <button
-                      type="button"
-                      disabled={busy || b.destroyed}
-                      onClick={() => order(b.broken ? 'repair' : 'fire')}
-                    >
-                      {b.broken ? 'Replace broken engine' : 'Resolve full day'}
-                    </button>
-                  </div>
-                  <div className="bc-line">
-                    <label>
-                      Exposed participant
-                      <select
-                        value={target}
-                        onChange={(e) => {
-                          expose(e.target.value)
-                          edit({ ...siege, size: 0, avoidance: 'luck' })
-                        }}
-                      >
-                        <option value="">Choose who is in the way</option>
-                        {targets.map((k) => (
-                          <option value={k} key={k}>
-                            {r.names[k]}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    {impact?.custom && siteChoice('Target size', sizes, 'size')}
-                    {impact && (
-                      <>
-                        <strong>
-                          {r.names[target]} · {sizes[impact.size]} · {damage[impact.next]} on impact
-                        </strong>
-                        {impact.canAvoid && r.npc[target] && (
-                          <label>
-                            NPC avoidance
-                            <select
-                              value={siege.avoidance ?? 'luck'}
-                              onChange={(e) =>
-                                edit({
-                                  ...siege,
-                                  avoidance: e.target.value as SiegeOrder['avoidance'],
-                                })
-                              }
-                            >
-                              <option value="luck">Roll Luck · 50%</option>
-                              <option value="escaped">GM · Avoided</option>
-                              <option value="hit">GM · Hit</option>
-                            </select>
-                          </label>
-                        )}
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() =>
-                            submit({ ...siege, kind: 'avoid', id: target, risk, size: impact.size })
-                          }
-                        >
-                          {!impact.canAvoid
-                            ? 'Apply impact'
-                            : r.pc[target]
-                              ? 'Avoid impact · Agility'
-                              : 'Resolve NPC impact'}
-                        </button>
-                      </>
-                    )}
-                    <label className="bc-check">
-                      <input type="checkbox" checked={risk} onChange={() => riskEdge(!risk)} />
-                      Risk stress for soldier’s siege Edge
-                    </label>
-                  </div>
-                </>
-              )}
-            </>
-          )}
-        </details>
-      )}
+      <SiegePanel {...{ f, r, gm, busy, submit, playerControls }} />
     </div>
   )
 }

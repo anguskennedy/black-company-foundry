@@ -1020,8 +1020,30 @@
   gap: 5px 10px;
   align-items: end;
 }
-.bc-window .bc-war .bc-line select {
-  max-width: 260px;
+.bc-window .bc-war .bc-line label:not(.bc-check) {
+  flex: 1 1 155px;
+}
+.bc-window .bc-war .bc-line :is(select, input[type='text']) {
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+}
+.bc-window .bc-war .bc-line label.bc-engine {
+  flex: 3 1 356px;
+}
+.bc-window .bc-war .bc-line label.bc-roller {
+  flex: 1 1 235px;
+}
+.bc-window .bc-war :is(.bc-line, .bc-row) {
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+}
+.bc-window .bc-war .bc-line button {
+  max-width: 100%;
+}
+.bc-window .bc-war .bc-siege-action {
+  padding-top: 5px;
+  border-top: 1px solid var(--rule);
 }
 .bc-window .bc-arcana {
   display: grid;

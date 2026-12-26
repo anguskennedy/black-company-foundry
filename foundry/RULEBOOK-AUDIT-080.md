@@ -4,6 +4,8 @@
 
 Reviewed against source `66876c1`. [Playing guide](README.md) · [Previous audit](RULEBOOK-AUDIT-060.md) · [Repeatable checks](playtests/rule-checks-080.mjs)
 
+> **[0.11.0 status](README.md#changes-in-0110)** · G6 now counts incoming attacks across the board and army, asks for a ruling on mixed attacks, checks tools and records confirmed siege days across multiple sections. G8 now includes player rolls for battles, capture, siege and NPC Luck with GM review. Position, mounts, formation, same-type combat and ambiguous outcomes stay with the table. G7 remains open. The original audit below describes 0.8.0.
+
 > **[0.10.0 status](README.md#changes-in-0100)** · G4 now records choices per player across handovers. G5 covers stores, forage, pay, replacement, loot, gambling, savings, debt and settlement of a played Tonk hand. Supply scarcity, actual prices, wages, elapsed time and card play remain table decisions. G6, G7 and the remaining shared rolls in G8 are open.
 
 > **[0.9.0 status](README.md#changes-in-090)** · Both rulings (T1–T2), critical ambush outcomes (G1), squad modifiers (G2), outstanding field wounds (G3) and player rolls for ambush and pursuit (part of G8) are implemented. All 48 current comparisons match, including the former G3 observation. [0.8.1](README.md#changes-in-081) and [0.8.2](README.md#changes-in-082) fixed B1–B11. The original findings below describe 0.8.0.

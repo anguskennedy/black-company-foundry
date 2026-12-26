@@ -2,7 +2,7 @@ import { snapshot, checkApproach, withApproach, checkRuling } from './approach.m
 import { ranks, settleRanks } from './ranks'
 import { tacticPlan, tacticResult } from './tactics'
 import { weave, settle } from './weave'
-import { battle, siege } from './war'
+import { artillery, battle, captureDue, soldiers, siege } from './war'
 import { arcanaDefaults, crumble, guidedShot } from './arcana'
 import { reviewTreatment } from './campaign-actions.mjs'
 import { serviceDefaults } from './service'
@@ -619,10 +619,12 @@ function undoState(f) {
     attacks: { hit: 0, miss: 0 },
     opening: '',
     war: null,
-    site: null,
     otherMomentum: false,
     alliedGuards: -1,
     ...f,
+    site: f.site
+      ? { others: [], advanced: [], lastTool: -1, artillery: artillery(f.site), ...f.site }
+      : null,
     objective: brief(f),
   }
 }
@@ -747,7 +749,7 @@ function submitted(call) {
     (m) => m.author?.id === call.player && m.getFlag(id, 'tacticRoll')?.ref === call.ref,
   )
 }
-async function requestTactic(combat, before, order, plan) {
+async function requestTactic(combat, before, order, plan, series, prior) {
   const { player, ...m } = order
   const user = game.users.get(player)
   if (!user || user.isGM || !actorAt(combat, m.pc).testUserPermission(user, 'OWNER'))
@@ -757,6 +759,7 @@ async function requestTactic(combat, before, order, plan) {
     combat: combat.id,
     revision: before.f.revision,
     order: m,
+    series,
     player,
     stamp: tacticStamp(combat, before),
     approach: before.r.pc[m.pc].approach,
@@ -767,7 +770,7 @@ async function requestTactic(combat, before, order, plan) {
     const content = resultCard({
       title: 'Roll requested · ' + user.name,
       outcome: before.r.names[m.pc] + ' · ' + m.kind,
-      lines: [plan.test.skill + ' ' + plan.test.rating + '%', ...plan.notes],
+      lines: series ? plan.notes : [plan.test.skill + ' ' + plan.test.rating + '%', ...plan.notes],
     })
     if (
       !(await ChatMessage.create({
@@ -777,7 +780,8 @@ async function requestTactic(combat, before, order, plan) {
     )
       throw Error('Could not post the request.')
   } catch (e) {
-    if (currentCall(combat)?.ref === call.ref) await combat.update({ [callKey]: '' })
+    if (currentCall(combat)?.ref === call.ref)
+      await combat.update({ [callKey]: prior ? JSON.stringify(prior) : '' })
     throw e
   }
 }
@@ -787,6 +791,7 @@ async function rollTactic(combat, ref) {
   if (submitted(call)) throw Error('This test has already been rolled. Await GM review.')
   if (!['public', 'ic'].includes(game.settings.get('core', 'messageMode')))
     throw Error('Select Public to roll for the squad.')
+  if (call.series) return rollWar(combat, before, call)
   const m = { ...call.order, edge: false, pay: false }
   const s = before.r.pc[m.pc]
   const p = tacticPlan(before.f, before.r, m)
@@ -870,6 +875,7 @@ async function reviewTactic(message) {
   const call = validateCall(combat, before, ask.ref, message.author)
   const firstReply = submitted(call)
   if (firstReply && firstReply !== message) throw Error('Use the first roll for this request.')
+  if (call.series) return reviewWar(combat, before, call, message)
   const m = { ...call.order, edge: ask.edge === true, pay: ask.pay === true }
   const plan = tacticPlan(before.f, before.r, m)
   const { dice, first } = reviewedDice(message, plan.mode)
@@ -880,6 +886,130 @@ async function reviewTactic(message) {
   validateCall(combat, before, ask.ref, message.author)
   await commit(combat, before, result)
   await message.update({ content, ['flags.' + id + '.-=tacticRoll']: null })
+}
+
+// Replay a GM order with the public dice already accepted. Stop as soon as a
+// player owes another roll. No intermediate actor, combat or calendar writes.
+async function warStep(combat, before, series) {
+  const { cmd, order, rows } = series
+  const { f, r } = before
+  const pending = {}
+  let index = 0
+  const draw = async (count, faces = 100, { pc = order.affected, label } = {}) => {
+    if (!pc || !Object.hasOwn(r.pc, pc))
+      throw Error('Choose the most affected soldier for Company and NPC dice.')
+    const player = order.rollers[pc]
+    const user = game.users.get(player)
+    if (!user || user.isGM || !actorAt(combat, pc).testUserPermission(user, 'OWNER'))
+      throw Error('Check player ownership for ' + r.names[pc] + '.')
+    const step = { pc, player, label, formula: count + 'd' + faces }
+    if (index === rows.length) {
+      pending.step = step
+      throw pending
+    }
+    const row = rows[index++]
+    if (
+      !same(row.step, step) ||
+      row.dice.length !== count ||
+      row.dice.some((x) => !Number.isInteger(x) || x < 1 || x > faces)
+    )
+      throw Error('The requested roll changed. Review the encounter.')
+    return row.dice
+  }
+  try {
+    const result = await (cmd === 'siege' ? siege : battle)(f, r, order, draw)
+    if (index !== rows.length) throw Error('The requested roll changed.')
+    return { result }
+  } catch (e) {
+    if (e !== pending) throw e
+    return pending
+  }
+}
+async function requestWar(combat, before, series, step, prior) {
+  const { pc, player, label, formula } = step
+  const notes = [formula]
+  if (series.rows.length)
+    notes.push(
+      'Previous rolls · ' +
+        series.rows.map((x) => x.step.label + ' ' + x.dice.join(' / ')).join(' · '),
+    )
+  return requestTactic(
+    combat,
+    before,
+    { pc, player, kind: label },
+    { notes },
+    { ...series, step },
+    prior,
+  )
+}
+async function rollWar(combat, before, call) {
+  const { step } = call.series
+  const roll = await new foundry.dice.Roll(step.formula).evaluate({ allowInteractive: true })
+  check(combat, before)
+  validateCall(combat, before, call.ref, game.user)
+  if (submitted(call)) throw Error('Already rolled. Await GM review.')
+  const content = resultCard(
+    {
+      title: before.r.names[step.pc],
+      outcome: step.label,
+      lines: [step.formula + ' · ' + values(roll).join(' / ')],
+    },
+    true,
+  )
+  if (
+    !(await postRoll(
+      roll,
+      {
+        speaker: ChatMessage.getSpeaker({
+          actor: actorAt(combat, step.pc),
+          token: member(combat, step.pc),
+        }),
+        content,
+        flags: { [id]: { tacticRoll: { ref: call.ref, combat: combat.id, war: true } } },
+      },
+      'public',
+    ))
+  )
+    throw Error('No roll posted.')
+}
+async function reviewWar(combat, before, call, message) {
+  const { step, rows, order, cmd } = call.series
+  if (message.rolls.length !== 1 || message.rolls[0].formula !== step.formula)
+    throw Error('The dice do not match this request.')
+  const dice = values(message.rolls[0])
+  const series = { cmd, order, rows: [...rows, { step, dice }] }
+  const next = await warStep(combat, before, series)
+  const receipt = resultCard({
+    title: before.r.names[step.pc],
+    outcome: step.label,
+    lines: [step.formula + ' · ' + dice.join(' / ')],
+  })
+  const preview = next.result
+    ? resultCard(next.result)
+    : receipt +
+      resultCard({
+        title: 'Next roll · ' + before.r.names[next.step.pc],
+        outcome: next.step.label,
+        lines: [next.step.formula],
+      })
+  if (
+    !(await Dialog().confirm({
+      window: {
+        title: next.result ? 'Apply player rolls?' : 'Accept roll and request the next test?',
+      },
+      content: preview,
+      yes: { label: next.result ? 'Apply result' : 'Request next roll' },
+    }))
+  )
+    return
+  check(combat, before)
+  validateCall(combat, before, call.ref, message.author)
+  if (next.step) await requestWar(combat, before, series, next.step, call)
+  else await commit(combat, before, next.result)
+  await message.update({
+    content: next.result ? preview : receipt,
+    ['flags.' + id + '.-=tacticRoll']: null,
+  })
 }
 
 async function command(combat, before, cmd, who) {
@@ -931,6 +1061,21 @@ async function command(combat, before, cmd, who) {
     return commit(combat, before, result)
   }
   if (cmd === 'war' || cmd === 'siege') {
+    if (currentCall(combat)) throw Error('Review or cancel the pending request first.')
+    if (who.rollers) {
+      const series = { cmd, order: who, rows: [] }
+      if (who.kind === 'roll' && f.war) {
+        for (const k of soldiers(f, r))
+          if (captureDue(f.war, r.pc[k], k) && !who.rollers[k])
+            throw Error('Check player ownership for ' + r.names[k] + '.')
+      }
+      const next = await warStep(combat, before, series)
+      check(combat, before)
+      if (next.step) return requestWar(combat, before, series, next.step)
+      if (!(await postRoll([], { content: resultCard(next.result) }, 'public')))
+        throw Error('Chat failed.')
+      return commit(combat, before, next.result)
+    }
     const dice = []
     const draw = async (n, faces = 100) => {
       const d = await new foundry.dice.Roll(n + 'd' + faces).evaluate({ allowInteractive: true })
@@ -1430,7 +1575,11 @@ Hooks.on('renderChatMessageHTML', (message, html) => {
   }
   if (game.user.isGM && message.getFlag(id, 'tacticRoll')) {
     const wrap = document.createElement('div')
-    button(wrap, 'Review ambush or pursuit', () => reviewTactic(message))
+    button(
+      wrap,
+      message.getFlag(id, 'tacticRoll').war ? 'Review battle or siege' : 'Review ambush or pursuit',
+      () => reviewTactic(message),
+    )
     html.append(wrap)
     return
   }

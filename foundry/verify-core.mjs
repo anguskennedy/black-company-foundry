@@ -15,7 +15,7 @@ globalThis.release = { ...release, version: release.generation + '.' + release.b
 globalThis.getDocumentClass = (name) => core.documents['Base' + name]
 const system = new core.packages.BaseSystem(await json(join(pkg, 'system.json')), { strict: true })
 assert.equal(system.availability, core.CONST.PACKAGE_AVAILABILITY_CODES.VERIFIED)
-assert.equal(system.version, '0.10.0')
+assert.equal(system.version, '0.11.0')
 const cover = system.media.find((entry) => entry.type === 'setup')
 const coverPath = cover?.thumbnail || cover?.url
 assert.equal(coverPath, `systems/${system.id}/company-cover.webp`)
@@ -944,6 +944,115 @@ await (await board()).run('siege', { kind: 'build', name: 'Keep', material: 2, b
 assert.equal((await board()).f.site.name, 'Keep')
 await (await board()).run('undo')
 assert.equal((await board()).f.site, null)
+// A single order can request dice from several players. Reopening the board must
+// retain accepted rolls without applying any half-completed round or siege day.
+{
+  const second = game.users.get('second')
+  const a = game.actors.get('hero'),
+    b = game.actors.get('medic')
+  const permissions = [a.testUserPermission, b.testUserPermission]
+  a.testUserPermission = (u) => u === player || u === gm
+  b.testUserPermission = (u) => u === second || u === gm
+  const people = { rollers: { hero: player.id, medic: second.id }, affected: 'hero' }
+  const supply = async (user, die) => {
+    const call = (await board()).call
+    assert.equal(call.player, user.name)
+    game.user = user
+    combatDie = die
+    await (await board()).run('rollTactic', call.ref)
+    game.messages.set(call.ref, message)
+    await assert.rejects((await board()).run('rollTactic', call.ref), /already/)
+    game.user = gm
+    return message
+  }
+  await (await board()).run('siege', { kind: 'build', name: 'Gate', material: 1, barrier: 3 })
+  const fire = {
+    ...people,
+    kind: 'fire',
+    id: 'medic',
+    crew: 'soldier',
+    engine: 1,
+    day: 1,
+    advance: ['hero', 'medic'],
+  }
+  const startDays = [hero.days, medic.days]
+  await assert.rejects((await board()).run('siege', fire), /full day/)
+  await (await board()).run('siege', { ...fire, fullDay: true })
+  const ref = (await board()).call.ref
+  game.user = player
+  await assert.rejects((await board()).run('rollTactic', ref), /ownership/)
+  game.user = gm
+  const bomb = await supply(second, 13)
+  assert.deepEqual([hero.days, medic.days], startDays)
+  b.testUserPermission = () => false
+  await assert.rejects(approveLatest(), /ownership/)
+  b.testUserPermission = (u) => u === second || u === gm
+  const formula = bomb.rolls[0].formula
+  bomb.rolls[0].formula = '1d10'
+  await assert.rejects(approveLatest(), /dice/)
+  bomb.rolls[0].formula = formula
+  await approveLatest()
+  assert.equal((await board()).f.site.day, 1)
+  assert.equal((await board()).f.site.weak, true)
+  assert.deepEqual(
+    [hero.days, medic.days],
+    startDays.map((x) => x + 1),
+  )
+  await assert.rejects(approveLatest(), /Expired/)
+  await (await board()).run('undo')
+  assert.equal((await board()).f.site.day, 0)
+  assert.deepEqual([hero.days, medic.days], startDays)
+  await (await board()).run('siege', { kind: 'build', name: 'Tower', material: 2, barrier: 0 })
+  assert.equal((await board()).f.site.others[0].name, 'Gate')
+  await (await board()).run('siege', { kind: 'select', name: 'Gate' })
+  assert.equal((await board()).f.site.name, 'Gate')
+  await (await board()).run('undo')
+  assert.equal((await board()).f.site.name, 'Tower')
+  await (await board()).run('restart')
+  assert.equal((await board()).f.site, null)
+  await (
+    await board()
+  ).run('war', { kind: 'configure', training: 0, support: 0, outnumbered: false })
+  hero.updateSource({ damage: 4 })
+  medic.updateSource({ damage: 4 })
+  await (
+    await board()
+  ).run('war', { ...people, kind: 'roll', captureRisk: { hero: true, medic: true } })
+  const original = await supply(player, 21)
+  await approveLatest()
+  assert.match((await board()).call.kind, /capture/)
+  assert.equal((await board()).f.war.wins, 0)
+  message = original
+  await assert.rejects(approveLatest(), /Expired/)
+  const save = await supply(player, 82)
+  assert.equal(save.rolls[0].formula, '2d100')
+  await approveLatest()
+  assert.equal((await board()).f.war.captures.length, 0)
+  assert.equal(hero.stress, 0)
+  await supply(second, 32)
+  await approveLatest()
+  const state = (await board()).f.war
+  assert.equal(state.wins, 1)
+  assert.deepEqual(state.captures, [
+    { id: 'hero', escaped: false },
+    { id: 'medic', escaped: true },
+  ])
+  assert.equal(hero.stress, 1)
+  assert.equal((await board()).call, undefined)
+  await assert.rejects(approveLatest(), /Expired/)
+  await (await board()).run('war', { ...people, kind: 'final' })
+  await supply(player, 85)
+  await approveLatest()
+  assert.match((await board()).call.kind, /defeat/)
+  const reason = await supply(player, 3)
+  assert.equal(reason.rolls[0].formula, '1d10')
+  await approveLatest()
+  assert.equal((await board()).f.war.final.reason, 'Enemy reinforcements')
+  await (await board()).run('restart')
+  assert.equal(hero.stress, 0)
+  combatDie = 42
+  ;[a.testUserPermission, b.testUserPermission] = permissions
+}
 // A17. The GM's round action rolls personal capture separately and Undo restores both results.
 {
   hero.updateSource({
@@ -1763,5 +1872,5 @@ for (const term of [
 console.log(
   'Foundry',
   globalThis.release.version,
-  'verified 0.10.0, player awards, stores and money, shared approaches, field wounds, delegated rolls, actors, visibility, player approval, treatment, trauma, group tests, advancement, supplies, equipment, ambush, restraint, pursuit, battles, sieges, spell approval, preparation, undo, replay, squad handover, objectives, hazards, shared awards and wider losses.',
+  'verified 0.11.0, multi-player captures, siege days and positions, player awards, stores and money, shared approaches, field wounds, delegated rolls, actors, visibility, player approval, treatment, trauma, group tests, advancement, supplies, equipment, ambush, restraint, pursuit, battles, sieges, spell approval, preparation, undo, replay, squad handover, objectives, hazards, shared awards and wider losses.',
 )

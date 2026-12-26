@@ -1,8 +1,33 @@
 # The Black Company for Foundry
 
-Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 0.10.0
+Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 0.11.0
 
 The [0.8.0 rulebook audit](RULEBOOK-AUDIT-080.md) tracks the fixes and remaining GM workarounds.
+
+## Changes in 0.11.0
+
+Open an encounter on any scene. Use **Major battle** for the Company round and **Structures & siege** for positions. The two panels work independently. The [full sequence](#major-battles-and-sieges-in-060) includes battle sorcery, final victory and casualties.
+
+### Who rolls · pp. 3–4, 19–20
+
+- Give players ownership of their soldiers. In **Company & NPC dice**, choose who rolls for the Company or whose soldier is most affected by the NPC. If several players own a soldier, choose the current player. Personal tests go to that soldier’s owner. The panel shows local table dice when there are no player owners.
+- Agree on stress choices with each player before requesting the roll. The player chooses **Roll** on the board or the public request. The GM uses **Review battle or siege** on the public reply. Check the result before applying it or requesting the next roll.
+- The Company result can lead to separate capture checks, one per downed soldier. A final defeat calls for a d10. The board saves each accepted roll while waiting for the next. Reopening the board resumes the pending request. The last approval applies the results together. Finish the sequence before changing the encounter, sheets or ownership. Cancel a stale request and review the situation first.
+
+### One round at a time · pp. 14–16, 19
+
+- Visible enemy attacks, automatic melee counters, recorded attacks and attacks from the wider army share one count. The board stops further voluntary attacks once a soldier has faced one, or two when severely outnumbered. If a soldier chooses another melee attack against a fresh opponent, the preview warns that a miss still triggers the compulsory counter on p. 14.
+- The Company tally counts soldiers. Repeated hits count once, as do repeated misses. If a soldier both hits and misses, p. 19 gives no tie-break. The GM chooses how to count that soldier before rolling. This leaves the individual attacks and objective progress intact.
+- As before, the table decides preparation, sorcery support, position, mounts and formation. Use **Record a table ruling** for pairings such as two NPCs.
+
+### Siege positions · p. 20
+
+- Use **Add section** for a castle or large ship. Select a section by name to return to its barrier and structural damage. The selected section also becomes available to Blast. Breaking a door does not demolish the structure.
+- **Barrier** checks carried tools and quantities. Confirm separately supplied equipment only when it is actually available. Impossible combinations stay unavailable. A pick or mattock opens a wooden door without rolling or spending an Edge. Choose double progress or half time for a critical success. When tools change, the GM reviews existing successes because the table gives no conversion rule.
+- **Siege engine** tracks each engine by name across all sections. Keep the same name when changing target or captain. Confirm a full day’s work by the team. Use the current day for another engine working alongside it, or the next day for another day’s work. Each engine tests once per day. Select only soldiers who also need **New day** in Care. This uses the normal day change, including expiring effects and infection, without granting three days of rest. Leave already advanced soldiers unchecked.
+- **Undermining & sorcery** records the table’s agreed result from the impact table. Confirm a full week for undermining. Manage elapsed campaign time in Care. A Blast resolved against the position already applies impact. Never enter that hit a second time. The system adds no extra spell test, ammunition charge, repair schedule or starvation timer.
+
+Existing positions retain their progress. The old engine uses **Engine 1**. An older unfinished breach may need the GM to confirm progress the first time a tool is selected. **Undo** restores a day and the affected sheets together. **Replay** restores the initial encounter.
 
 ## Changes in 0.10.0
 
@@ -171,21 +196,21 @@ The 115 automated tests and 28 rule checks passed. The packaged system was check
 Open **Actors → Open encounter** or start an encounter on any scene. Ordinary skirmishes keep their existing rules. Choose **Major battle** before the first action to add the Company rolls from p. 19.
 
 1. **Set the stakes.** Use an attack or progress objective when the scene shows only part of an army. Choose who has superior training and preparation, who has dangerous magical support, and whether the Company is severely outnumbered. Click **Start major battle**. An elimination or rout objective still responds to the last enemy on the map.
-2. **Play the soldiers’ actions.** The board tracks the last attack result for each Company soldier this round. At least one success and as many successes as failures give the Company an Edge. The GM can record a hit or miss through a table ruling. Defence and ordinary spell control are separate tests.
+2. **Play the soldiers’ actions.** The board tracks each Company soldier’s hits and misses. Review mixed results before the round roll. At least one success and as many successes as failures give the Company an Edge. The GM can record a hit or miss through a table ruling. Defence and ordinary spell control are separate tests.
 3. **Commit prepared sorcery.** On an eligible soldier’s turn, enter how a prepared spell helps, then commit it in **Major battle**. With GM agreement this spends the action and preparation, costs one stress and substitutes Power for the Company’s Luck. A caster with Magnitude contributes that many objective successes instead. During the enemy phase a sorcerous NPC can expend a ready spell to reduce progress by its Magnitude.
 4. **Resolve attacks.** Separate attacks and automatic melee counters count toward each soldier’s required one or two incoming attacks. Once soldiers finish, select an additional enemy profile and use **Defend** or **Take hit** to fill missing attacks from the wider battle. A critical defence can grant an extra action. If the objective has already ended the fight, go straight to the Company roll.
 5. **Resolve Company round.** This passes remaining NPC actions and records one win or loss. Victory gives each able Company soldier an Edge on their next test. Living downed soldiers check personal Luck against capture. Before resolving, the GM confirms each player’s **Risk 1 stress** checkbox. Lucky can give an Edge even on a loss. Victory provides an Edge for the check. A risked Edge rolls twice, keeps the better outcome and costs one stress only on failure. Captured soldiers go to Reserve. Start the next round from the normal board.
 6. **Roll for the army.** Once the soldiers succeed, withdraw or fall, finish the last Company round and choose **Final Company Luck**. A tied or winning record gives an Edge. Zero wins gives a Snag. The soldiers’ result and the army’s result are independent. The kept percentile roll supplies equal percentages slain and wounded, with zero digits counting as ten. Defeat also rolls a cause. For a named NPC, check once using the first percentage band for death and the next for wounds. Select **Veteran or HQ** if only even rolls count.
 
-The GM resolves the shared rolls in public chat. Company-wide Edges use the better result without assigning stress to a particular soldier. A won round grants the usual optional Edge to each eligible soldier. Multiple unspent battle Edges do not stack. **Undo** reverses the last board transaction. **Replay** returns to the initial roster and clears the major battle and siege records. Chat history remains.
+Players roll in public chat and the GM reviews the results as described [above](#changes-in-0110). Company-wide Edges use the better result without assigning stress to a particular soldier. A won round grants the usual optional Edge to each eligible soldier. Multiple unspent battle Edges do not stack. **Undo** reverses the last board transaction. **Replay** returns to the initial roster and clears the major battle and siege records. Chat history remains.
 
 ### Structures and siege
 
-Open **Structures & siege** on any encounter, enter a name, choose the material and barrier and set the position. Each encounter tracks one position at a time. Resolve a larger fortification in sections. Replacing the position starts fresh progress.
+Open **Structures & siege** on any encounter, enter a name, choose the material and barrier and set the position. Use **Add section** for further positions and select the active one by name.
 
 - For a breach, pick the soldier and tool. The sheet shows the Strength successes needed. Impossible combinations are disabled. A pick opens a wooden door without a test.
-- For bombardment, choose the engine and captain. **Resolve full day** records one day of work. A soldier uses the lower of Command and Craft. An allied NPC uses Luck and an enemy reverses it. A critical failure breaks the engine. Replace it when the GM agrees. A weakened structure adds one step to future impact. Metal can weaken but survives even Devastating impact.
-- **Exposed participant** is independent of the soldier operating the engine. Choose a target on the field and check the name, size and injury. Human targets face Slain, large predators face Dying and war elephants face Maimed. The GM chooses the size for custom NPCs. **Avoid impact** tests a soldier’s Agility. For an NPC, roll Luck at 50% or record the GM’s ruling of Hit or Avoided. A Held target cannot move out of the way. The siege clock is separate from the Care calendar. The GM confirms when a day, or a longer undermining operation, has passed.
+- For bombardment, choose the engine and captain. Confirm that a team spent the full day working, check the selected Care calendars and use **Resolve full day**. A soldier uses the lower of Command and Craft. An allied NPC uses Luck and an enemy reverses it. A critical failure breaks the engine. Replace it when the GM agrees. A weakened structure adds one step to future impact. Metal can weaken but survives even Devastating impact.
+- **Exposed participant** is independent of the soldier operating the engine. Choose a target on the field and check the name, size and injury. Human targets face Slain, large predators face Dying and war elephants face Maimed. The GM chooses the size for custom NPCs. **Avoid impact** tests a soldier’s Agility. The most affected soldier’s Luck success helps an allied NPC avoid impact and leaves an enemy NPC in the way. The GM can record Hit or Avoided directly and decides for neutrals. A Held target cannot move out of the way.
 
 ## Shared sorcery in 0.6.0
 

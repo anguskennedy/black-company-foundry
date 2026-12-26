@@ -312,7 +312,12 @@ function check(id, label, expected, observed) {
   apply(v, await siege(v.f, v.r, gate, dice()))
   let observed
   try {
-    const res = await siege(v.f, v.r, { kind: 'avoid', id: 'x', size: 2 }, dice([84]))
+    const res = await siege(
+      v.f,
+      v.r,
+      { kind: 'avoid', id: 'x', size: 2, affected: 'a' },
+      dice([25]),
+    )
     observed = damage[res.changes.x?.damage]
   } catch (e) {
     observed = e.message
@@ -434,10 +439,16 @@ function check(id, label, expected, observed) {
   apply(v, await battle(v.f, v.r, m, dice([25])))
   if (turn(v.f, v.r).phase === 'Enemies') {
     const defense = { ...board, action: 'defend' }
-    apply(v, resolve(v.f, v.r, defense, [25]))
+    try {
+      apply(v, resolve(v.f, v.r, defense, [25]))
+    } catch (e) {
+      if (!/already faced/.test(e.message)) throw e
+    }
   }
-  console.log(
-    'RULING R1 · Incoming attacks after army and visible enemy target the same soldier',
+  check(
+    'R1',
+    'Army and visible enemy share the incoming attack count',
+    1,
     unit(v.f, 'a').attacksFaced,
   )
 }

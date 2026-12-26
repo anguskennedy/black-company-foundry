@@ -3,7 +3,7 @@ import { Shield, Users, Swords } from 'lucide-react'
 import { brief, counted, criteria, hostile, sides, type Objective, type Side } from './objectives'
 import { damage } from './play'
 import { wornArmour } from './equipment'
-import { turn, type Fight, type Roster, type Ruling } from './skirmish'
+import { attacksFull, turn, type Fight, type Roster, type Ruling } from './skirmish'
 
 type Candidate = {
   id: string
@@ -240,6 +240,7 @@ export function RulingForm({
       </option>
     ))
   const attacking = m.action === 'hit' || m.action === 'miss'
+  const full = attacking && attacksFull(f, r, target)
   return (
     <details className="bc-ruling" open={!t.company.length || !t.foes.length || undefined}>
       <summary>Record a table ruling</summary>
@@ -274,6 +275,7 @@ export function RulingForm({
           </select>
         </label>
       )}
+      {full && <small>This soldier has faced all required attacks this round.</small>}
       {m.action === 'hit' && (
         <>
           <label>
@@ -319,7 +321,7 @@ export function RulingForm({
       )}
       <button
         type="button"
-        disabled={busy || (attacking && !target)}
+        disabled={busy || full || (attacking && !target)}
         onClick={() => submit({ ...m, actor, target })}
       >
         Record action

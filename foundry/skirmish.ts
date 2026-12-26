@@ -77,7 +77,8 @@ export type Roster = {
 }
 export type Unit = {
   attacksFaced?: number
-  attackResult?: 'hit' | 'miss'
+  attackResult?: 'hit' | 'miss' | 'mixed'
+  tally?: 'hit' | 'miss' | 'both'
   follow?: string
   used?: string[]
   nimble?: boolean
@@ -154,6 +155,28 @@ export function unit(f: Fight, id: string) {
   return u
 }
 export { able, noDodge }
+
+// The army supplies only attacks still missing after the actions on the board (p. 19).
+export function pressure(f: Fight, r: Roster, k: string) {
+  if (
+    !f.war ||
+    ambushing(f) ||
+    !r.pc[k] ||
+    !able(r.pc[k]) ||
+    side(f, r, k) !== 'company' ||
+    f.war.resolved === f.round ||
+    f.war.final
+  )
+    return 0
+  return Math.max(0, 1 + Number(f.war.outnumbered) - (unit(f, k).attacksFaced ?? 0))
+}
+export const attacksFull = (f: Fight, r: Roster, k: string) =>
+  !!f.war && !ambushing(f) && !!r.pc[k] && side(f, r, k) === 'company' && !pressure(f, r, k)
+
+function noteAttack(u: Unit, hit: boolean) {
+  const result = hit ? 'hit' : 'miss'
+  u.attackResult = u.attackResult && u.attackResult !== result ? 'mixed' : result
+}
 // Owners can apply a hit without permission to edit Combat. Each fight records
 // the last wound it accounted for, including the baseline when combat starts.
 export const losesAction = (s: Live, u: Unit) =>
@@ -385,7 +408,7 @@ export function options(f: Fight, r: Roster, pc: string, foe: string) {
       add('pass', 'Maintain restraint')
       return opts
     }
-    if (t.phase === 'Response' || t.attackers.includes(foe)) {
+    if (!attacksFull(f, r, pc) && (t.phase === 'Response' || t.attackers.includes(foe))) {
       if (!heldFast(s) && !noDodge(s)) add('defend', 'Defend · Agility')
       if (!t.volley || !opts.length) add('take', 'Take the hit')
       const defender = unit(f, pc)
@@ -485,6 +508,12 @@ export function preview(f: Fight, r: Roster, m: Move) {
     s = r.pc[pc],
     n = r.npc[foe]
   const choice = options(f, r, pc, foe).find((o) => o.key === action)
+  if (
+    !choice &&
+    (['take', 'defend'].includes(action) || action?.startsWith('riposte-')) &&
+    attacksFull(f, r, pc)
+  )
+    throw Error('This soldier has already faced the required attacks this round.')
   if (!choice) throw Error('Choose an available action for this turn.')
   let attack = actions(s).attacks.find((a) => a.id === action)
   const arm = n
@@ -846,6 +875,10 @@ export function preview(f: Fight, r: Roster, m: Move) {
     return m.hook ? Math.min(next, Math.max(1, victim.damage)) : next
   }
   if (attack) {
+    if (reply && !attack.ranged && attacksFull(f, r, pc))
+      reasons.push(
+        'Already faced all required attacks. A miss still triggers the automatic melee counter (p. 14).',
+      )
     const prediction = (critical: boolean) => damage[strikeTarget(inflict(critical), pierce)]
     reasons.push(
       'On hit · ' +
@@ -1086,7 +1119,7 @@ export function resolve(
   const companySide = side(f, r, pc) === 'company'
   if (companySide && p.attack && roll) countAttack(fight, roll.ok)
   if (fight.war && companySide && !ambushing(f)) {
-    if (p.attack && roll) u.attackResult = roll.ok ? 'hit' : 'miss'
+    if (p.attack && roll) noteAttack(u, roll.ok)
     if (p.defending || (p.attack && !p.attack.ranged && !roll?.ok && p.reply))
       u.attacksFaced = (u.attacksFaced ?? 0) + 1
   }
@@ -1438,6 +1471,7 @@ export function advance(f: Fight, r: Roster): Result {
   fight.bonus = fight.pending = ''
   for (const u of fight.units) {
     delete u.attackResult
+    delete u.tally
     delete u.attacksFaced
     const expiry = tick(r.pc[u.id] ?? r.npc[u.id], 5)
     if (expiry.effects || expiry.anchors) changes[u.id] = expiry
@@ -1505,6 +1539,8 @@ export function referee(f: Fight, r: Roster, m: Ruling): Result {
   if (r.pc[actor] && losesAction(r.pc[actor], u)) throw Error('Resolve the lost action first.')
   const attack = action === 'hit' || action === 'miss'
   const npc = r.npc[actor]
+  if (attack && attacksFull(f, r, target))
+    throw Error('This soldier has already faced the required attacks this round.')
   if (attack && (!hostile(f, r, actor, target) || ![...t.company, ...t.foes].includes(target)))
     throw Error('Choose an active opponent.')
   if (t.volley) {
@@ -1539,7 +1575,7 @@ export function referee(f: Fight, r: Roster, m: Ruling): Result {
   }
   if (attack && !npc && side(f, r, actor) === 'company') countAttack(fight, action === 'hit')
   if (fight.war && attack && !ambushing(f)) {
-    if (side(f, r, actor) === 'company' && !npc) u.attackResult = action === 'hit' ? 'hit' : 'miss'
+    if (side(f, r, actor) === 'company' && !npc) noteAttack(u, action === 'hit')
     if (r.pc[target]) unit(fight, target).attacksFaced = (unit(fight, target).attacksFaced ?? 0) + 1
   }
   if (attack && !npc) {
