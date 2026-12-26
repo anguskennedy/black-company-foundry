@@ -58,6 +58,9 @@ export type Live = Service &
     injuries: string[]
     injuryHistory: string[]
     woundCount: number
+    actionOwed: boolean
+    // Attached only to a roll snapshot, never persisted on the soldier.
+    approach?: { carry: number; revision: number }
     notes: string
   }
 
@@ -106,6 +109,7 @@ export function newSoldier(enlistment: Soldier): Live {
     injuries: [],
     injuryHistory: [],
     woundCount: 0,
+    actionOwed: false,
     notes: '',
   }
 }
@@ -320,11 +324,27 @@ export function physicalLimits(s: Live, t: Test) {
 // Older soldiers can still have locations marked after healing. Retire those
 // before another injury, too, so the next Maimed episode starts clean.
 export function injuryRecovery(s: Live, next: number): Partial<Live> {
-  if (!s.injuries.length || (s.damage >= 3 && next >= 3)) return {}
-  return { injuries: [], injuryHistory: [...(s.injuryHistory ?? []), ...s.injuries] }
+  const served = s.actionOwed && next < s.damage ? { actionOwed: false } : {}
+  if (!s.injuries.length || (s.damage >= 3 && next >= 3)) return served
+  return { ...served, injuries: [], injuryHistory: [...(s.injuryHistory ?? []), ...s.injuries] }
 }
 
-export function testBlock(s: Live, t: Test, mode: Mode, net = -snags(s, t.skill).length) {
+// Mode is a choice within the calculated circumstances, never a way to change them.
+export function rollOptions(s: Live, net: number, fixed: boolean | string = false): Mode[] {
+  if (net <= -3) return ['snag']
+  if (net < 0) return !fixed && canRoll(s, 'pay', net) ? ['snag', 'pay'] : ['snag']
+  if (net >= 3) return ['free']
+  if (net && (!fixed || fixed === 'Specialist') && canRoll(s, 'edge')) return ['edge', 'normal']
+  return ['normal']
+}
+
+export function ruledNet(net: number, ruling?: number) {
+  if (ruling === undefined) return net
+  if (!Number.isInteger(ruling) || Math.abs(ruling) > 3) throw Error('Check the GM ruling.')
+  return ruling
+}
+
+export function testBlock(s: Live, t: Test, mode: Mode, net?: number) {
   if (t.weapon?.ammunition && !count(s, t.weapon.ammunition.id)) return 'Out of ammunition.'
   // A downed soldier still rolls personal Luck for capture, independently of Dying saves.
   if (t.id === 'capture' && t.skill === 'luck' && s.damage < 5)
@@ -347,8 +367,14 @@ export function testBlock(s: Live, t: Test, mode: Mode, net = -snags(s, t.skill)
     (mode === 'pay' || (mode === 'edge' && t.risk !== 'Specialist'))
   )
     return 'Choose only one stress cost per test.'
-  if (!canRoll(s, mode, net)) return 'Check the roll and stress cost.'
-  return physicalLimits(s, t)[0]
+  if (!canRoll(s, mode, net ?? -snags(s, t.skill).length)) return 'Check the roll and stress cost.'
+  const limit = physicalLimits(s, t)[0]
+  if (limit) return limit
+  if (
+    net !== undefined &&
+    !rollOptions(s, net, t.risk || t.take || requiredRisk(s, t)).includes(mode)
+  )
+    return 'Choose a legal roll mode for the current Edges and Snags.'
 }
 
 export type TestOptions = {
@@ -356,12 +382,15 @@ export type TestOptions = {
   feat?: string
   combat?: boolean
   forceInRange?: boolean
+  ruling?: number
 }
 export function sheetPlan(s: Live, base: Test, opts: TestOptions = {}) {
   const test = technique(s, base, opts.feat)
   const { plus, minus } = traitFactors(s, test, opts.context)
   minus.push(...snags(s, test.skill, opts.combat))
   if (s.battleEdge) plus.push('Company victory')
+  if (s.approach && test.skill !== 'luck')
+    (s.approach.carry > 0 ? plus : minus).push('Previous approach')
   if (test.id === 'dying' && enchant(s, 'vitality')) plus.push('Vitality')
   if (opts.forceInRange && forceRange(s, test.weapon?.ammunition?.id)) plus.push('Force')
   if (test.weapon && trait(s, 'Green')) minus.push('Green')
@@ -372,16 +401,9 @@ export function sheetPlan(s: Live, base: Test, opts: TestOptions = {}) {
     (test.id === 'dodge' || (test.weapon && !test.ranged && !physicalLimits(s, test).length))
   )
     plus.push('Shield')
-  const net = plus.length - minus.length
+  const net = ruledNet(plus.length - minus.length, opts.ruling)
   const fixed = test.risk || test.take || requiredRisk(s, test)
-  const mode: Mode =
-    net < 0
-      ? 'snag'
-      : net >= 3
-        ? 'free'
-        : net > 0 && (!fixed || test.risk === 'Specialist') && s.stress < 4
-          ? 'edge'
-          : 'normal'
+  const mode = rollOptions(s, net, fixed)[0]
   return { test, plus, minus, net, fixed, mode }
 }
 export function canRetry(s: Live, t: Test, mode: Mode, dice: number[], extraRisk = false) {
@@ -510,7 +532,10 @@ export function incoming(s: Live, hit: number, piercing: boolean, die?: number, 
   if (next !== s.damage) {
     Object.assign(changes, injuryRecovery(s, next))
     changes.damage = next
-    if (next === 2 || next === 3) changes.woundCount = (s.woundCount ?? 0) + 1
+    if (next === 2 || next === 3) {
+      changes.woundCount = (s.woundCount ?? 0) + 1
+      changes.actionOwed = true
+    } else if (s.actionOwed) changes.actionOwed = false
     if (next >= 2 && next <= 4) {
       if (s.late && !s.infection) changes.late = false
       changes.infection = true

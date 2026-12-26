@@ -1,3 +1,4 @@
+import { RollRuling } from './roll-ruling'
 import { Targeting } from './magic-panel'
 import { onField, type ArcaneView, type Cast } from './weave'
 import { spellsOf } from './service'
@@ -31,11 +32,17 @@ type Props = {
 export function Spellbook({ s, disabled, save, run, v, send }: Props) {
   const spells = spellsOf(s)
   const [id, select] = useState(spells[0].id)
-  const [c, set] = useState(basic)
+  const [choice, set] = useState(basic)
   const [preparing, prepare] = useState(false)
   const [riskLuck, setRiskLuck] = useState(false)
   const scrounge = scroungePlan(s, riskLuck)
-  const p = plan(s, id, c, preparing)
+  const current = plan(s, id, choice, preparing)
+  // A shared modifier can change while the spellbook is open.
+  const c: Choices =
+    choice.mode !== 'auto' && !current.options.includes(choice.mode)
+      ? { ...choice, mode: 'auto' }
+      : choice
+  const p = c === choice ? current : plan(s, id, c, preparing)
   const { sp, fields } = p
   const active = concentrating(s)
   const spent = s.spent.includes(id)
@@ -378,13 +385,16 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
                 disabled={disabled}
                 onChange={(e) => change({ mode: e.target.value as Choices['mode'] })}
               >
-                <option value="auto">Auto · {modes[p.mode]}</option>
-                {Object.entries(modes).map(([key, label]) => (
+                <option value="auto">Auto · {modes[p.options[0]]}</option>
+                {p.options.map((key) => (
                   <option key={key} value={key}>
-                    {label}
+                    {modes[key]}
                   </option>
                 ))}
               </select>
+            )}
+            {p.test && v?.gm && (
+              <RollRuling value={c.ruling} change={(ruling) => change({ ruling, mode: 'auto' })} />
             )}
             <button type="button" onClick={clear}>
               Reset
@@ -397,6 +407,7 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
               {p.test
                 ? 'One control test · ' + p.triggers.join(', ')
                 : 'Automatic · No Power roll.'}
+              {p.test && p.advantages.length > 0 && ' Edge · ' + p.advantages.join(', ')}
               {p.test && p.causes.length > 0 && ' Snag · ' + p.causes.join(', ')}
               {preparing && ' On success, take 1 stress.'}
               {p.mode === 'edge' && p.test && ' Risk 1 stress.'}

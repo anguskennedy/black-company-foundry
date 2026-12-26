@@ -320,10 +320,13 @@ export async function battle(f: Fight, r: Roster, m: WarOrder, draw: Draw): Prom
   )
     throw Error('Finish soldier actions and resolve incoming attacks first.')
   const caster = r.pc[w.caster]
+  const approach = caster && !caster.magnitude ? caster.approach : undefined
+  if (approach) lines.push('Previous approach · ' + (approach.carry > 0 ? 'Edge' : 'Snag'))
   if (caster?.battleEdge && !caster.magnitude) changes[w.caster] = { battleEdge: false }
   const roll = await companyRoll(
     draw,
     net +
+      (approach?.carry ?? 0) +
       Number(!!caster?.battleEdge && !caster.magnitude) -
       (caster && !caster.magnitude ? snags(caster, 'power', true).length : 0),
     caster && !caster.magnitude ? w.power : 50,
@@ -364,13 +367,16 @@ export async function battle(f: Fight, r: Roster, m: WarOrder, draw: Draw): Prom
         .join(' · '),
     )
   }
-  return report(
-    next,
-    'Company · round ' + f.round,
-    roll.ok ? 'Won · Edge on next test' : 'Lost',
-    lines,
-    changes,
-  )
+  return {
+    approach,
+    ...report(
+      next,
+      'Company · round ' + f.round,
+      roll.ok ? 'Won · Edge on next test' : 'Lost',
+      lines,
+      changes,
+    ),
+  }
 }
 
 export const barriers = [
@@ -449,6 +455,8 @@ export function impactPlan(r: Roster, id: string, customSize = 0) {
   return { size, custom, next, hit, canAvoid }
 }
 export async function siege(f: Fight, r: Roster, m: SiegeOrder, draw: Draw): Promise<Result> {
+  let approach: Live['approach']
+  const result = (...args: Parameters<typeof report>) => ({ ...report(...args), approach })
   const next = structuredClone(f)
   if (m.kind === 'build') {
     if (!m.name.trim() || !materials[m.material] || !barriers[m.barrier])
@@ -464,7 +472,7 @@ export async function siege(f: Fight, r: Roster, m: SiegeOrder, draw: Draw): Pro
       successes: 0,
       breached: false,
     }
-    return report(next, next.site.name, 'Position recorded')
+    return result(next, next.site.name, 'Position recorded')
   }
   const b = next.site
   if (!b) throw Error('Set a siege target first.')
@@ -473,7 +481,9 @@ export async function siege(f: Fight, r: Roster, m: SiegeOrder, draw: Draw): Pro
     lines: string[] = []
   const test = async (skill: 'command' | 'craft' | 'strength' | 'agility', actor: Live) => {
     if (!able(actor) || heldFast(actor)) throw Error('Choose an able soldier.')
-    const net = Number(actor.battleEdge) - snags(actor, skill).length
+    approach = actor.approach
+    if (approach) lines.push('Previous approach · ' + (approach.carry > 0 ? 'Edge' : 'Snag'))
+    const net = (approach?.carry ?? 0) + Number(actor.battleEdge) - snags(actor, skill).length
     const mode: Mode = net < 0 ? 'snag' : net > 0 && m.risk && actor.stress < 4 ? 'edge' : 'normal'
     const dice = await draw(mode === 'normal' ? 1 : 2)
     const t = resolveTest(
@@ -489,7 +499,7 @@ export async function siege(f: Fight, r: Roster, m: SiegeOrder, draw: Draw): Pro
   if (m.kind === 'repair') {
     if (!b.broken) throw Error('Engine is intact.')
     b.broken = false
-    return report(next, b.name, 'Engine replaced')
+    return result(next, b.name, 'Engine replaced')
   }
   if (m.kind === 'break') {
     const needed = needs[b.barrier][m.tool]
@@ -500,7 +510,7 @@ export async function siege(f: Fight, r: Roster, m: SiegeOrder, draw: Draw): Pro
       b.successes += g === 3 ? 2 : g === 2 ? 1 : 0
     }
     b.breached = b.successes >= needed
-    return report(
+    return result(
       next,
       barriers[b.barrier],
       b.breached ? 'Breached' : b.successes + ' / ' + needed,
@@ -532,7 +542,7 @@ export async function siege(f: Fight, r: Roster, m: SiegeOrder, draw: Draw): Pro
       } else if (plan.next !== r.npc[m.id].damage) changes[m.id] = { damage: plan.next }
       resolveFalls(next, r, changes, lines)
     }
-    return report(
+    return result(
       next,
       'Impact · ' + r.names[m.id],
       avoided ? 'Avoided' : damage[plan.next],
@@ -556,7 +566,7 @@ export async function siege(f: Fight, r: Roster, m: SiegeOrder, draw: Draw): Pro
   const hit = impact(b.material, b.weak, g >= 2 ? m.engine + g - 1 : 0)
   b.weak = hit.weak
   b.destroyed = hit.destroyed
-  return report(
+  return result(
     next,
     b.name + ' · day ' + b.day,
     b.broken ? 'Engine breaks' : impacts[hit.power],

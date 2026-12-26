@@ -1,8 +1,9 @@
+import { snapshot, checkApproach, withApproach, checkRuling } from './approach.mjs'
 import { registerSquad, squadButton } from './squad-actions.mjs'
 import { strengthLocked } from './service'
 import { absorb, floor, crumble, sick } from './arcana'
 import { campaign, expend } from './campaign-actions.mjs'
-import { testRoll, postRoll } from './rolls.mjs'
+import { testRoll, postRoll, reviewedDice } from './rolls.mjs'
 import { createElement } from 'react'
 import {
   arcane,
@@ -114,6 +115,7 @@ class SoldierData extends foundry.abstract.TypeDataModel {
       injuries: new ArrayField(new StringField({ choices: locations }), { initial: [] }),
       injuryHistory: new ArrayField(new StringField({ choices: locations }), { initial: [] }),
       woundCount: counter(Number.MAX_SAFE_INTEGER),
+      actionOwed: flag(),
       notes: new StringField({ initial: '', required: true, nullable: false }),
     }
   }
@@ -255,7 +257,7 @@ class SoldierSheet extends reactWindow(foundry.applications.sheets.ActorSheetV2)
     return createElement(CompanySheet, {
       openSpells,
       name: this.actor.name,
-      live: s.toObject(),
+      live: snapshot(this.actor),
       campaign: campaign(this),
       arcane: arcane(this),
       editable: this.isEditable,
@@ -316,9 +318,10 @@ class SoldierSheet extends reactWindow(foundry.applications.sheets.ActorSheetV2)
       throw Error('Could not save changes to this soldier. Check the sheet.')
   }
 
-  async test(key, mode, opts = {}) {
+  async test(key, mode, opts = {}, review) {
+    checkRuling(opts.ruling, !review && game.user?.isGM)
     if (!this.isEditable) throw Error('Only an owner can roll for this soldier.')
-    const s = this.actor.system.toObject()
+    const s = snapshot(this.actor)
     const base = Object.values(actions(s))
       .flat()
       .find((t) => t.id === key)
@@ -329,9 +332,12 @@ class SoldierSheet extends reactWindow(foundry.applications.sheets.ActorSheetV2)
     })
     const reason = testBlock(s, test, mode, net)
     if (reason) throw Error(reason)
-    const messageMode = game.settings.get('core', 'messageMode')
-    const { roll, dice, first } = await testRoll(s, test, mode, messageMode)
+    const messageMode = review ? 'public' : game.settings.get('core', 'messageMode')
+    const { roll, dice, first } = review
+      ? reviewedDice(review, mode)
+      : await testRoll(s, test, mode, messageMode)
     const result = resolveTest(s, test, mode, dice, net, first)
+    if (opts.ruling !== undefined) result.hints.push('GM ruling · net ' + net)
     if (plus.length) result.hints.push('Edge · ' + plus.join(', '))
     if (minus.length) result.hints.push('Snag · ' + minus.join(', '))
     const manual = !['public', 'ic'].includes(messageMode)
@@ -343,33 +349,43 @@ class SoldierSheet extends reactWindow(foundry.applications.sheets.ActorSheetV2)
           (changes.stress !== result.changes.stress ? ' Relieve ritual stress.' : ''),
       )
     }
-    await this.post(s, roll, messageMode, card(test, mode, { ...result, changes }, manual), changes)
+    await this.post(
+      s,
+      roll,
+      messageMode,
+      card(test, mode, { ...result, changes }, manual),
+      changes,
+      test,
+      { key, mode, opts },
+      review,
+    )
   }
 
-  async magic(request) {
+  async magic(request, review) {
+    checkRuling(request.choices.ruling, !review && game.user?.isGM)
     if (!this.isEditable) throw Error('Only an owner can cast spells.')
-    const s = this.actor.system.toObject()
+    const s = snapshot(this.actor)
     const { test, mode } = magicTest(s, request)
+    if (review && test?.skill !== 'power') throw Error('Expected a Power test.')
     if (request.action === 'cancel' && (await cancelInCombat(this.actor, request.id))) return true
-    const messageMode = game.settings.get('core', 'messageMode')
+    const messageMode = review ? 'public' : game.settings.get('core', 'messageMode')
     const manual = !['public', 'ic'].includes(messageMode)
-    const { roll, dice, first } = await testRoll(
-      s,
-      test,
-      mode,
-      messageMode,
-      request.choices.exertion,
-    )
+    const { roll, dice, first } = review
+      ? reviewedDice(review, mode)
+      : await testRoll(s, test, mode, messageMode, request.choices.exertion)
     let result = resolveMagic(s, request, dice, false, first)
+    let saved = false
     if (result.offer && !manual) {
-      const saved = await foundry.applications.api.DialogV2.confirm({
-        window: { title: 'Failed Power test' },
-        content:
-          '<p>Take 1 stress to keep control? Otherwise the spell goes awry and the GM decides its effect.</p>' +
-          (request.action === 'prepare' ? '<p>The spell releases now either way.</p>' : ''),
-        yes: { label: 'Take 1 stress' },
-        no: { label: 'Let it go awry' },
-      })
+      saved = review
+        ? review.getFlag(id, 'skillTest').saved === true
+        : await foundry.applications.api.DialogV2.confirm({
+            window: { title: 'Failed Power test' },
+            content:
+              '<p>Take 1 stress to keep control? Otherwise the spell goes awry and the GM decides its effect.</p>' +
+              (request.action === 'prepare' ? '<p>The spell releases now either way.</p>' : ''),
+            yes: { label: 'Take 1 stress' },
+            no: { label: 'Let it go awry' },
+          })
       if (saved) result = resolveMagic(s, request, dice, true, first)
     }
     const { block, line } = chatCard()
@@ -380,24 +396,88 @@ class SoldierSheet extends reactWindow(foundry.applications.sheets.ActorSheetV2)
       if (result.offer) line('div', 'May take 1 stress to keep control instead.')
       line('em', 'Private action. Apply changes manually.')
     }
-    await this.post(s, roll, messageMode, block.outerHTML, result.changes)
+    await this.post(
+      s,
+      roll,
+      messageMode,
+      block.outerHTML,
+      result.changes,
+      test,
+      { request, saved },
+      review,
+    )
     return !manual
   }
 
-  async post(before, roll, messageMode, content, changes) {
+  async post(before, roll, messageMode, content, changes, test, order, review) {
+    const shared = ['public', 'ic'].includes(messageMode)
+    const ticket = test && test.skill !== 'luck' ? before.approach : undefined
+    const a = this.actor
+    const actor = a.uuid ?? a.id
+    const stamp = a._stats?.modifiedTime ?? 0
+    const save = async () => {
+      if (JSON.stringify(snapshot(a)) !== JSON.stringify(before))
+        throw Error('The soldier changed during the action. Check chat and apply changes manually.')
+      await withApproach(ticket, () => this.save(changes))
+    }
+    if (review) {
+      const ask = review.getFlag(id, 'skillTest')
+      if (!ticket || !ask || !game.user.isGM || stamp !== ask.stamp || ask.content !== content)
+        throw Error('The skill test changed.')
+      if (
+        !(await foundry.applications.api.DialogV2.confirm({
+          window: { title: 'Apply skill test and use the approach?' },
+          content,
+        }))
+      )
+        return
+      if (!a.testUserPermission(review.author, 'OWNER')) throw Error('Ownership changed.')
+      await save()
+      await review.update({ content, ['flags.' + id + '.-=skillTest']: null })
+      return
+    }
     const data = {
       speaker: ChatMessage.getSpeaker({ actor: this.actor, token: this.token }),
       content,
     }
+    if (shared && ticket && !game.user.isGM) {
+      data.flags = { [id]: { skillTest: { ...order, actor, stamp, content, ticket } } }
+      data.content += '<p>Awaiting GM review · previous approach</p>'
+    }
     const message = await postRoll(roll, data, messageMode)
     if (!message) throw Error('No chat message was created. The sheet is unchanged.')
-    if (!['public', 'ic'].includes(messageMode) || !Object.keys(changes).length) return
-    // Physical dice or a control decision may leave time for a concurrent edit.
-    if (JSON.stringify(this.actor.system.toObject()) !== JSON.stringify(before))
-      throw Error('The soldier changed during the action. Check chat and apply changes manually.')
-    await this.save(changes)
+    if (shared && !data.flags && (ticket || Object.keys(changes).length)) await save()
   }
 }
+
+Hooks.on('renderChatMessageHTML', (message, html) => {
+  const ask = message.getFlag(id, 'skillTest')
+  if (!game.user.isGM || !ask) return
+  const button = document.createElement('button')
+  button.textContent = 'Review skill test'
+  button.onclick = async () => {
+    try {
+      const a = [
+        ...game.actors.contents,
+        ...(globalThis.canvas?.scene?.tokens?.contents ?? []).map((t) => t.actor),
+      ].find((a) => a && (a.uuid ?? a.id) === ask.actor)
+      if (
+        message.blind ||
+        message.whisper.length ||
+        !message.author ||
+        !a?.testUserPermission(message.author, 'OWNER') ||
+        a.type !== 'soldier'
+      )
+        throw Error('Expired skill test or changed ownership.')
+      checkApproach(ask.ticket)
+      if (ask.request) await a.sheet.magic(ask.request, message)
+      else await a.sheet.test(ask.key, ask.mode, ask.opts, message)
+    } catch (e) {
+      error(e)
+    }
+  }
+  html.append(button)
+})
 
 Hooks.once('init', () => {
   registerEncounter()

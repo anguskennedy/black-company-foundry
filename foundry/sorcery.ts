@@ -5,7 +5,8 @@ import {
   able,
   activeInjuries,
   blocked,
-  canRoll,
+  rollOptions,
+  ruledNet,
   canRetry,
   damage,
   modes,
@@ -28,6 +29,7 @@ export type Choices = {
   tag?: string
   note?: string
   item?: string
+  ruling?: number
   counterId?: string
   alteration?: string
   distance?: number
@@ -392,15 +394,13 @@ export function plan(s: Live, id: string, c: Choices = basic, prepare = false) {
   ].filter(Boolean)
   const check = !!triggers.length
   const contact = !!(c.skin && reach === 'Touch')
-  const edges = Number(contact) + Number(s.battleEdge)
-  const mode: Mode =
-    c.mode === 'auto'
-      ? causes.length > edges
-        ? 'snag'
-        : causes.length < edges && !c.exertion && !costly && s.stress < 4
-          ? 'edge'
-          : 'normal'
-      : c.mode
+  const advantages = [contact && 'Skin contact', s.battleEdge && 'Company victory'].filter(
+    Boolean,
+  ) as string[]
+  if (s.approach) (s.approach.carry > 0 ? advantages : causes).push('Previous approach')
+  const net = ruledNet(advantages.length - causes.length, c.ruling)
+  const options = rollOptions(s, net, !!(c.exertion || costly))
+  const mode: Mode = !check ? 'normal' : c.mode === 'auto' ? options[0] : c.mode
   const risk = check && (mode === 'edge' || mode === 'pay')
   const unseen = c.unseen && range.includes(reach) && !(base === 'Scrying' && (c.link || c.taglock))
   const errors: string[] = []
@@ -447,10 +447,12 @@ export function plan(s: Live, id: string, c: Choices = basic, prepare = false) {
       time.indexOf(casting) > 3 ? 'Preparation takes at most 10 minutes.' : 'Already prepared.',
     )
   if ((prepare || costly) && s.stress >= 2) errors.push('Cannot take stress voluntarily.')
-  if (check && !canRoll(s, mode, -causes.length)) errors.push('This stress payment is unavailable.')
+
   if (c.exertion && s.stress >= 4) errors.push('Cannot risk stress while Broken.')
   if ((risk && c.exertion) || (costly && (risk || c.exertion)))
     errors.push('Only one voluntary stress choice per test.')
+  if (check && !options.includes(mode))
+    errors.push('Choose a legal roll mode for the current Edges and Snags.')
   const test: Test | undefined = check
     ? { id: 'control', name: sp.name, skill: 'power', rating: s.skills.power.rating, detail: '' }
     : undefined
@@ -471,6 +473,9 @@ export function plan(s: Live, id: string, c: Choices = basic, prepare = false) {
     mode,
     triggers,
     causes,
+    advantages,
+    options,
+    net,
     sources,
     test,
     costly,
@@ -485,11 +490,11 @@ export function scroungePlan(s: Live, risk: boolean) {
   const sources = ['Lucky', 'Trick Bag'].filter((name) => featsOf(s).some((f) => f.name === name))
   if (s.battleEdge) sources.push('Company victory')
   const mode: Mode =
-    sources.length >= 3 ? 'free' : sources.length && risk && canRoll(s, 'edge') ? 'edge' : 'normal'
+    sources.length >= 3 ? 'free' : sources.length && risk && s.stress < 4 ? 'edge' : 'normal'
   return { sources, mode }
 }
 
-export function magicTest(s: Live, req: Request): { test?: Test; mode: Mode } {
+export function magicTest(s: Live, req: Request): { test?: Test; mode: Mode; net?: number } {
   const { id, action, choices: c } = req
   if (!able(s) && !['sleep', 'end'].includes(action))
     throw Error(s.unconscious ? 'Unconscious.' : 'Incapacitated.')
@@ -507,7 +512,7 @@ export function magicTest(s: Live, req: Request): { test?: Test; mode: Mode } {
   if (action === 'cast' || action === 'prepare') {
     const p = plan(s, id, c, action === 'prepare')
     if (p.errors.length) throw Error(p.errors.join(' '))
-    return { test: p.test, mode: p.mode }
+    return { test: p.test, mode: p.mode, net: p.net }
   }
   if (action === 'scrounge') {
     if (!s.spent.includes(id)) throw Error('This spell already has its ingredient.')
@@ -527,12 +532,12 @@ export function resolveMagic(
   first?: number[],
 ) {
   const { id, action, choices: c } = req
-  const { test, mode } = magicTest(s, req)
+  const { test, mode, net } = magicTest(s, req)
   const sp = spellById(s, id)
   if (!test && dice.length) throw Error('No roll is required.')
   if (first && (!test || !canRetry(s, test, mode, first, c.exertion)))
     throw Error('Stubborn is not available.')
-  const result = test && resolveTest(s, test, mode, dice, undefined, first)
+  const result = test && resolveTest(s, test, mode, dice, net, first)
   const lines: string[] = []
   let changes: Patch = {}
   let awry = false
@@ -548,6 +553,12 @@ export function resolveMagic(
   }
   const held = s.prepared.find((p) => p.id === id)
   if (result) {
+    if (test?.skill === 'power') {
+      const p = plan(s, id, c, action === 'prepare')
+      if (p.advantages.length) lines.push('Edge · ' + p.advantages.join(', '))
+      if (p.causes.length) lines.push('Snag · ' + p.causes.join(', '))
+      if (c.ruling !== undefined) lines.push('GM ruling · net ' + c.ruling)
+    }
     if (s.battleEdge) changes.battleEdge = false
     if (result.changes['skills.power.advancement']) {
       changes['skills.power.advancement'] = true
@@ -669,7 +680,7 @@ export function resolveMagic(
             details: p.details,
             focused: p.duration === 'Concentration',
             absorbed,
-            formula: JSON.stringify(c),
+            formula: JSON.stringify({ ...c, mode: 'auto', ruling: undefined }),
           },
         ]
         stress = gain(stress)

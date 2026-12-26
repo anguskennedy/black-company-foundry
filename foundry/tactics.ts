@@ -17,6 +17,7 @@ import {
 import { trait } from './traits'
 
 export type Tactic = {
+  player?: string
   kind: 'stealth' | 'alertness' | 'pursue'
   pc: string
   foe?: string
@@ -91,6 +92,7 @@ export function tacticPlan(f: Fight, r: Roster, m: Tactic) {
     if (error) throw Error(error)
     const notes = [
       m.runner ? 'Runner · risk 1 stress' : '',
+      m.adjust ? 'GM · ' + Math.abs(m.adjust) + (m.adjust > 0 ? ' Edge' : ' Snag') : '',
       plus.length ? 'Edge · ' + plus.join(', ') : '',
       minus.length ? 'Snag · ' + minus.join(', ') : '',
     ].filter(Boolean)
@@ -103,15 +105,19 @@ export function tacticPlan(f: Fight, r: Roster, m: Tactic) {
     participants.map((k) => [k, { s: r.pc[k], name: r.names[k], combat: true, owned: true }]),
   )
   const hunter = turn(f, r).foes.some((k) => hostile(f, r, k, pc) && has(r.npc[k], 'Hunter'))
-  const plan = fieldPlan(party, pc, {
-    ...initialField,
-    participants,
-    skill: kind,
-    edge: m.edge,
-    pay: m.pay,
-    adjust: m.adjust - Number(hunter),
-  })
-  if (hunter) plan.notes.push('Snag · Hunter')
+  const plan = fieldPlan(
+    party,
+    pc,
+    {
+      ...initialField,
+      participants,
+      skill: kind,
+      edge: m.edge,
+      pay: m.pay,
+      adjust: m.adjust,
+    },
+    { plus: [], minus: hunter ? ['Hunter'] : [] },
+  )
   return plan
 }
 export function tacticResult(
@@ -145,19 +151,48 @@ export function tacticResult(
       u.pursued = true
       outcome = 'Escaped'
     }
-  } else if (roll.ok === (kind === 'stealth')) {
-    const team = side(f, r, pc)
-    fight.opening =
-      kind === 'stealth'
-        ? team === 'company'
-          ? 'company'
-          : 'opposition'
-        : team === 'company'
-          ? 'opposition'
-          : 'company'
-    outcome = sides[fight.opening] + ' ambush'
-    lines.push('One opening round · +1 damage. No counterattacks.')
+  } else {
+    const team = side(f, r, pc) === 'company' ? 'company' : 'opposition'
+    const enemy = team === 'company' ? 'opposition' : 'company'
+    const rout = roll.critical && (kind === 'stealth') === roll.ok
+    if (rout) {
+      const fled = roll.ok ? enemy : team
+      fight.opening = fled === 'company' ? 'company routed' : 'opposition routed'
+      outcome = sides[fled] + ' routed'
+      // Keep NPCs available to pursue. Routed soldiers can be brought back from Reserve.
+      for (const u of fight.units) {
+        if (side(f, r, u.id) !== fled) continue
+        if (r.npc[u.id] && !down(r.npc[u.id]) && !r.npc[u.id].retreated) {
+          changes[u.id] = { retreated: true }
+          lines.push(r.names[u.id] + ' · retreats')
+        } else if (r.pc[u.id] && r.pc[u.id].damage < 4 && !r.pc[u.id].unconscious) {
+          u.side = 'reserve'
+          lines.push(r.names[u.id] + ' · to Reserve')
+        }
+      }
+      const after = { ...r, npc: { ...r.npc } }
+      for (const [id, npc] of Object.entries(r.npc)) {
+        if (changes[id]?.retreated) after.npc[id] = { ...npc, retreated: true }
+      }
+      const chase = tactics(fight, after).fleeing.map((id) => r.names[id])
+      lines.push(
+        chase.length ? 'Available for pursuit · ' + chase.join(', ') : 'No eligible pursuit.',
+      )
+      lines.push(brief(fight).name + ' · ' + (turn(fight, after).result || 'Objective still open'))
+    } else if (roll.critical || roll.ok === (kind === 'stealth')) {
+      fight.opening = roll.ok ? team : enemy
+      outcome = sides[fight.opening] + ' ambush'
+      lines.push('One opening round · +1 damage. No counterattacks.')
+    } else if (kind === 'stealth') outcome = 'Enemy alerted · ordinary combat'
   }
   fight.last = title + ' · ' + roll.outcome + ' · ' + outcome
-  return { fight, changes, title, outcome: roll.outcome + ' · ' + outcome, lines, offer: false }
+  return {
+    fight,
+    changes,
+    title,
+    approach: r.pc[pc].approach,
+    outcome: roll.outcome + ' · ' + outcome,
+    lines,
+    offer: false,
+  }
 }

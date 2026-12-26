@@ -251,3 +251,23 @@ test('one ingredient per spell, Luck resupply, and exhaustion are independent', 
   expect(psychicBlocked(s)).toBe(true)
   expect(() => resolveMagic(s, req(fire, basic, 'sense'))).toThrow('dulled')
 })
+
+test('T2 · three Snags force the worse result, and a pending Edge cancels one first', () => {
+  const s = flint()
+  s.conditions.Exhausted = s.conditions.Sick = true
+  s.stress = 4
+  const force = { ...basic, pressure: true }
+  const check = () => plan(s, fire, force)
+  expect(check().options).toEqual(['snag'])
+  for (const mode of ['normal', 'free', 'pay', 'edge'] as const)
+    expect(() => magicTest(s, req(fire, { ...force, mode }))).toThrow()
+  expect(resolveMagic(s, req(fire, force), [21, 86]).awry).toBe(true)
+  s.stress = 0
+  s.approach = { carry: 1, revision: 3 }
+  expect(check()).toMatchObject({ net: -1, options: ['snag', 'pay'] })
+  s.conditions.Sick = s.conditions.Exhausted = false
+  expect(check().options).toEqual(['edge', 'normal'])
+  expect(plan(s, fire).test).toBeUndefined()
+  s.approach.carry = -1
+  expect(check().mode).toBe('snag')
+})

@@ -1,3 +1,4 @@
+import { squadWrite, checkRuling } from './approach.mjs'
 import { createElement } from 'react'
 import { inCombat, reactWindow } from './encounter.mjs'
 import { card } from './campaign-actions.mjs'
@@ -58,12 +59,14 @@ function check(before, keys = []) {
 function gm() {
   if (!game.user.isGM) throw Error('Only the GM can change the squad record.')
 }
-async function store(before, next) {
-  gm()
-  if (!same(book(), before.book) || next.revision !== before.book.revision + 1)
-    throw Error('The squad record changed.')
-  await game.settings.set(id, 'squad', JSON.stringify(next))
-  if (!same(book(), next)) throw Error('Could not save the squad record.')
+function store(before, next) {
+  return squadWrite(async () => {
+    gm()
+    if (!same(book(), before.book) || next.revision !== before.book.revision + 1)
+      throw Error('The squad record changed.')
+    await game.settings.set(id, 'squad', JSON.stringify(next))
+    if (!same(book(), next)) throw Error('Could not save the squad record.')
+  })
 }
 const data = (patch) =>
   Object.fromEntries(Object.entries(patch).map(([k, v]) => ['system.' + k, v]))
@@ -181,6 +184,7 @@ async function roll(before, m) {
   if (!party[m.pc]?.owned) throw Error('Choose a soldier you control.')
   if (!['public', 'ic'].includes(game.settings.get('core', 'messageMode')))
     throw Error('Choose Public in Chat to roll for the squad.')
+  if (m.adjust) checkRuling(m.adjust)
   const { test, mode } = planAttempt(b, party, m)
   check(before, m.participants)
   const { roll, dice, first } = await testRoll(party[m.pc].s, test, mode, 'public')
@@ -215,6 +219,7 @@ async function review(message) {
   )
     throw Error('This field roll has expired.')
   const { m, times } = request
+  if (m.adjust) checkRuling(m.adjust, false)
   const { mode } = planAttempt(b, party, m)
   if (
     !game.actors.get(m.pc)?.testUserPermission(message.author, 'OWNER') ||
@@ -280,13 +285,16 @@ async function act(before, order) {
     if (
       !(await confirm(
         'Record ' + label + ' as used?',
-        card('Previous approach', label + ' used on another test', [
-          'The next field test will no longer include it.',
+        card('Previous approach', label + ' used outside Foundry', [
+          'The next skill test will no longer include it.',
         ]),
       ))
     )
       return false
-    return store(before, record(b, label + ' used outside the squad window.', { carry: 0 }))
+    return store(
+      before,
+      record(b, label + ' used outside Foundry.', { carry: 0, carryRevision: b.revision + 1 }),
+    )
   }
   if (order.kind === 'start') return store(before, objective(b, order.name, order.goal))
   if (order.kind === 'approach') return store(before, approach(b, order.skill, order.how))
@@ -395,7 +403,10 @@ export function registerSquad() {
     config: false,
     type: String,
     default: JSON.stringify(newBook()),
-    onChange: refresh,
+    onChange: () => {
+      refresh()
+      Hooks.callAll?.('blackCompanyApproach')
+    },
   })
   game.settings.register(id, 'intel', {
     scope: 'user',

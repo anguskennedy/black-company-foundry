@@ -1,3 +1,4 @@
+import { snapshot, checkApproach, withApproach, checkRuling } from './approach.mjs'
 import { inCombat } from './encounter.mjs'
 import { advancement, fieldPlan, fieldResult, marked, accept } from './campaign'
 import { milestone, count, quantity, weaponKey } from './service'
@@ -39,7 +40,7 @@ function roster(actor) {
       k,
       {
         name: a.token ? a.token.name + ' (token)' : a.name,
-        s: a.system.toObject(),
+        s: snapshot(a),
         combat: inCombat(a),
         owned: game.user.isGM || a.isOwner,
       },
@@ -105,46 +106,54 @@ function fieldCard(party, roller, result, manual = false, proposal = false) {
 async function applyField(before, roller, m, result) {
   const { party, actors } = before
   check(party, roller, m)
-  const linked = [],
-    local = []
-  for (const [k, p] of Object.entries(result.changes)) {
-    const a = actors.get(k)
-    if (!game.user.isGM && !a.isOwner) throw Error('The GM must apply this treatment.')
-    if (a.isToken) local.push([a, systemPatch(p)])
-    else linked.push({ _id: a.id, ...systemPatch(p) })
-  }
-  try {
-    if (linked.length) await foundry.documents.Actor.updateDocuments(linked)
-    for (const [a, p] of local) if (!(await a.update(p))) throw Error('The token did not update.')
+  return withApproach(party[roller].s.approach, async () => {
+    const linked = [],
+      local = []
     for (const [k, p] of Object.entries(result.changes)) {
-      const now = actors.get(k).system.toObject()
-      for (const [field, v] of Object.entries(p))
-        if (!same(foundry.utils.getProperty(now, field), v))
-          throw Error('The treatment was not saved.')
+      const a = actors.get(k)
+      if (!game.user.isGM && !a.isOwner) throw Error('The GM must apply this treatment.')
+      if (a.isToken) local.push([a, systemPatch(p)])
+      else linked.push({ _id: a.id, ...systemPatch(p) })
     }
-  } catch (error) {
-    for (const [k, p] of Object.entries(result.changes)) {
-      const a = actors.get(k),
-        undo = {}
-      for (const [field, v] of Object.entries(p)) {
-        const old = foundry.utils.getProperty(party[k].s, field)
-        if (!same(old, v) && same(foundry.utils.getProperty(a.system, field), v)) undo[field] = old
+    try {
+      if (linked.length) await foundry.documents.Actor.updateDocuments(linked)
+      for (const [a, p] of local) if (!(await a.update(p))) throw Error('The token did not update.')
+      for (const [k, p] of Object.entries(result.changes)) {
+        const now = actors.get(k).system.toObject()
+        for (const [field, v] of Object.entries(p))
+          if (!same(foundry.utils.getProperty(now, field), v))
+            throw Error('The treatment was not saved.')
       }
-      if (Object.keys(undo).length) await a.update(systemPatch(undo))
+    } catch (error) {
+      for (const [k, p] of Object.entries(result.changes)) {
+        const a = actors.get(k),
+          undo = {}
+        for (const [field, v] of Object.entries(p)) {
+          const old = foundry.utils.getProperty(party[k].s, field)
+          if (!same(old, v) && same(foundry.utils.getProperty(a.system, field), v))
+            undo[field] = old
+        }
+        if (Object.keys(undo).length) await a.update(systemPatch(undo))
+      }
+      throw error
     }
-    throw error
-  }
+  })
 }
 async function field(before, roller, m) {
   const { party, actors } = before
   if (!party[roller]?.owned) throw Error('Choose a soldier you own.')
+  if (m.adjust) checkRuling(m.adjust)
   const { test, mode: how } = fieldPlan(party, roller, m)
   const visibility = mode(),
     manual = !publicMode()
   check(party, roller, m)
   const { roll, dice, first } = await testRoll(party[roller].s, test, how, visibility)
   const result = fieldResult(party, roller, m, dice, first)
-  const proposal = !manual && Object.keys(result.changes).some((k) => !party[k].owned)
+  const approach = party[roller].s.approach
+  const proposal =
+    !manual &&
+    !game.user.isGM &&
+    (approach || Object.keys(result.changes).some((k) => !party[k].owned))
   const data = {
     ...dataFor(actors.get(roller)),
     content: fieldCard(party, roller, result, manual, proposal),
@@ -154,6 +163,7 @@ async function field(before, roller, m) {
       [id]: {
         treatment: {
           roller,
+          approach,
           m,
           summary: fieldCard(party, roller, result),
           times: concerned(roller, m).map((k) => actors.get(k)._stats?.modifiedTime ?? 0),
@@ -173,13 +183,27 @@ export async function reviewTreatment(message) {
     { party, actors } = before
   if (
     !actors.get(roller)?.testUserPermission(message.author, 'OWNER') ||
-    !['aid', 'stitches', 'rest', 'surgery', 'medicine'].includes(m.kind) ||
+    ![
+      'aid',
+      'stitches',
+      'rest',
+      'surgery',
+      'medicine',
+      'group',
+      'recover',
+      'follow',
+      'trauma',
+    ].includes(m.kind) ||
+    (m.kind === 'group' &&
+      m.participants.some((k) => !actors.get(k)?.testUserPermission(message.author, 'OBSERVER'))) ||
     !same(
       times,
       concerned(roller, m).map((k) => actors.get(k)?._stats?.modifiedTime ?? 0),
     )
   )
     throw Error('Treatment or participants changed.')
+  if (m.adjust) checkRuling(m.adjust, false)
+  checkApproach(request.approach)
   const plan = fieldPlan(party, roller, m),
     rolls = message.rolls
   if (
@@ -229,7 +253,7 @@ export function campaign(sheet) {
         }
       }
       const s = before.party[self].s
-      if (!same(a.system.toObject(), s)) throw Error('The sheet has changed. Reopen it.')
+      if (!same(snapshot(a), s)) throw Error('The sheet has changed. Reopen it.')
       if (type === 'accept') return sheet.save(accept(s))
       if (type === 'finishEmpty') {
         if (!s.sessionAwards.length || marked(s, ['', '', '']).length)
@@ -240,8 +264,7 @@ export function campaign(sheet) {
             content: '<p>Decline any remaining squad awards for this soldier?</p>',
           })
         ) {
-          if (!same(a.system.toObject(), s))
-            throw Error('The sheet changed. Check the session again.')
+          if (!same(snapshot(a), s)) throw Error('The sheet changed. Check the session again.')
           await sheet.save({ sessions: s.sessions + 1, sessionAwards: [] })
         }
         return

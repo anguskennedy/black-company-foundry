@@ -15,7 +15,7 @@ globalThis.release = { ...release, version: release.generation + '.' + release.b
 globalThis.getDocumentClass = (name) => core.documents['Base' + name]
 const system = new core.packages.BaseSystem(await json(join(pkg, 'system.json')), { strict: true })
 assert.equal(system.availability, core.CONST.PACKAGE_AVAILABILITY_CODES.VERIFIED)
-assert.equal(system.version, '0.8.2')
+assert.equal(system.version, '0.9.0')
 const cover = system.media.find((entry) => entry.type === 'setup')
 const coverPath = cover?.thumbnail || cover?.url
 assert.equal(coverPath, `systems/${system.id}/company-cover.webp`)
@@ -682,6 +682,177 @@ await (await board()).run('restart')
   flags.initial = start
   await (await board()).run('restart')
 }
+// 0.9.0. Share a single approach between independent sheets and the combat board.
+{
+  const saved = squadSettings.get('squad')
+  const book = () => JSON.parse(squadSettings.get('squad'))
+  const pending = (carry) =>
+    squadSettings.set(
+      'squad',
+      JSON.stringify({ ...JSON.parse(saved), revision: book().revision + 1, carry }),
+    )
+  const actor = game.actors.get('hero')
+  const previousSheet = actor.sheet
+  const previousUpdate = actor.update
+  const testSheet = new Sheet()
+  testSheet.actor = actor
+  testSheet.isEditable = true
+  actor.sheet = testSheet
+  const owner = actor.testUserPermission
+  Object.assign(gm, { id: 'gm', name: 'GM' })
+  Object.assign(player, { id: 'player', name: 'Player' })
+  const other = { id: 'second', name: 'Scout', isGM: false }
+  game.users = new core.utils.Collection([gm, player, other].map((u) => [u.id, u]))
+  game.messages = new core.utils.Collection()
+  actor.testUserPermission = (u) => u === player || u === other || u === gm
+  const reviewButton = (msg) => {
+    game.user = gm
+    const card = element()
+    hooks.renderChatMessageHTML(msg, card)
+    return card.children[0]
+  }
+  hero.updateSource({ stress: 4, 'conditions.Exhausted': true, 'conditions.Sick': true })
+  game.user = player
+  for (const pick of ['normal', 'free', 'pay'])
+    await assert.rejects(testSheet.test('power', pick), /mode|stress/)
+  await assert.rejects(testSheet.test('power', 'normal', { ruling: 0 }), /GM/)
+  game.user = gm
+  await testSheet.test('power', 'normal', { ruling: 0 })
+  assert.match(message.content, /GM ruling/)
+  await (await board()).run('restart')
+  pending(1)
+  game.user = player
+  await testSheet.test('luck', 'normal')
+  assert.equal(book().carry, 1)
+  visibility = 'self'
+  await testSheet.test('lore', 'normal')
+  assert.equal(book().carry, 1)
+  visibility = 'public'
+  await testSheet.test('lore', 'normal')
+  const earlier = message
+  assert.match(earlier.content, /Previous approach/)
+  game.user = other
+  await testSheet.test('lore', 'edge')
+  const later = message
+  assert.equal(later.rolls[0].formula, '2d100')
+  assert.equal(book().carry, 1)
+  const btn = reviewButton(later)
+  const yes = foundry.applications.api.DialogV2.confirm
+  foundry.applications.api.DialogV2.confirm = async () => false
+  await btn.onclick()
+  assert.equal(book().carry, 1)
+  foundry.applications.api.DialogV2.confirm = yes
+  failSquadSave = true
+  await assert.rejects(btn.onclick(), /Squad save failed/)
+  failSquadSave = false
+  await btn.onclick()
+  assert.equal(book().carry, 0)
+  await assert.rejects(reviewButton(earlier).onclick(), /approach changed/)
+  await (await board()).run('restart')
+  pending(-1)
+  const task = { ...hit, action: 'task', skill: 'lore', edge: false }
+  await (await board()).run(task)
+  assert.equal(message.rolls[0].formula, '2d100')
+  assert.equal(book().carry, 0)
+  const record = book()
+  record.history.push('Later note')
+  record.revision++
+  squadSettings.set('squad', JSON.stringify(record))
+  await (await board()).run('undo')
+  assert.equal(book().carry, -1)
+  assert.ok(book().history.includes('Later note'))
+  const write = created.update
+  created.update = async () => false
+  await assert.rejects((await board()).run(task), /changed/)
+  created.update = write
+  assert.equal(book().carry, -1)
+  await (await board()).run(task)
+  pending(1)
+  await assert.rejects((await board()).run('undo'), /superseded/)
+  assert.equal(book().carry, 1)
+  await (await board()).run('restart')
+  // The same approach follows the group to the caster’s sheet.
+  pending(-1)
+  game.user = player
+  await assert.rejects(
+    (await magicSheet()).run({ ...actualCast, choices: { ...actualCast.choices, ruling: 0 } }),
+    /GM/,
+  )
+  await (await magicSheet()).run(ward)
+  await approveLatest()
+  assert.equal(book().carry, -1)
+  await (await board()).run('undo')
+  game.user = player
+  await (await magicSheet()).run(actualCast)
+  assert.equal(message.rolls[0].formula, '2d100')
+  assert.match(message.content, /Previous approach/)
+  assert.equal(book().carry, -1)
+  await approveLatest()
+  assert.equal(book().carry, 0)
+  await (await board()).run('undo')
+  assert.equal(book().carry, -1)
+  pending(1)
+  const ask = { kind: 'stealth', pc: 'hero', edge: false, pay: false, adjust: 0, player: player.id }
+  await (await board()).run('tactic', ask)
+  const ref = (await board()).call.ref
+  game.user = other
+  await assert.rejects((await board()).run('rollTactic', ref), /ownership/)
+  game.user = player
+  assert.equal((await board()).call.ref, ref)
+  combatDie = 11
+  await (await board()).run('rollTactic', ref)
+  combatDie = 42
+  assert.equal(foe.retreated, false)
+  assert.equal(book().carry, 1)
+  game.messages.set('original', message)
+  await assert.rejects((await board()).run('rollTactic', ref), /already/)
+  const originalDice = message.rolls
+  foundry.applications.api.DialogV2.confirm = async () => false
+  await approveLatest()
+  assert.equal(foe.retreated, false)
+  assert.equal(book().carry, 1)
+  foundry.applications.api.DialogV2.confirm = yes
+  game.user = player
+  assert.equal((await board()).call.rolled, true)
+  await assert.rejects((await board()).run('rollTactic', ref), /already/)
+  assert.deepEqual(message.rolls, originalDice)
+  await approveLatest()
+  assert.equal((await board()).f.opening, 'opposition routed')
+  assert.equal(foe.retreated, true)
+  assert.equal(book().carry, 0)
+  await assert.rejects(approveLatest(), /Expired/)
+  await (await board()).run('tactic', { ...ask, kind: 'pursue', foe: 'foe' })
+  const pursue = (await board()).call.ref
+  game.user = player
+  await (await board()).run('rollTactic', pursue)
+  await approveLatest()
+  assert.equal(foe.retreated, false)
+  await (await board()).run('undo')
+  assert.equal(foe.retreated, true)
+  await (await board()).run('restart')
+  await (await board()).run('tactic', ask)
+  const aborted = (await board()).call.ref
+  await (await board()).run('cancelTactic', aborted)
+  game.user = player
+  await assert.rejects((await board()).run('rollTactic', aborted), /Expired/)
+  game.user = gm
+  hero.updateSource({ damage: 2, woundCount: 1, actionOwed: true })
+  const u = flags.skirmish.units.find((u) => u.id === 'hero')
+  Object.assign(u, { skip: true, fieldWound: true, seenWounds: 1 })
+  await (await board()).run('served', 'hero')
+  assert.equal(hero.actionOwed, false)
+  await (await board()).run('undo')
+  assert.equal(hero.actionOwed, true)
+  await (await board()).run('owed', 'hero')
+  await (await board()).run({ ...hit, action: 'skip' })
+  assert.equal(hero.actionOwed, false)
+  await (await board()).run('restart')
+  assert.equal(hero.actionOwed, false)
+  actor.sheet = previousSheet
+  actor.update = previousUpdate
+  actor.testUserPermission = owner
+  squadSettings.set('squad', saved)
+}
 // A GM's opening roll, a reviewed restraint, and its release share the same undo record.
 {
   const order = { kind: 'stealth', pc: 'hero', edge: false, pay: false, adjust: 0 }
@@ -1063,6 +1234,20 @@ created.createEmbeddedDocuments = async (type, entries) =>
     created.combatants.set(c.tokenId, doc)
     return doc
   })
+// A wounded reinforcement must lose only the outstanding action, including after a reload.
+const relief = new Soldier(
+  { ...scout.toObject(), damage: 2, woundCount: 1, actionOwed: true },
+  { strict: true },
+)
+const newcomer = { ...game.actors.get('ash'), id: 'relief', name: 'Relief', system: relief }
+game.actors.set('relief', newcomer)
+squad.set('relief', {
+  ...squad.get('first'),
+  actor: newcomer,
+  id: 'relief',
+  actorId: 'relief',
+  name: 'Relief',
+})
 squad.set('late', {
   ...squad.get('left'),
   id: 'late',
@@ -1074,10 +1259,15 @@ await (await board()).run('goal')
 const change = (await ordersPanel._renderHTML()).props
 await change.save({
   ...options,
-  roles: { ...options.roles, reserve: 'company', late: 'opposition' },
+  roles: { ...options.roles, reserve: 'company', late: 'opposition', relief: 'company' },
   unlink: true,
 })
-assert.equal(created.combatants.size, 5)
+assert.equal(created.combatants.size, 6)
+assert.equal((await board()).f.units.find((u) => u.id === 'relief').fieldWound, true)
+await (await board()).run('served', 'relief')
+assert.equal(new Soldier(relief.toObject(), { strict: true }).actionOwed, false)
+await (await board()).run('undo')
+assert.equal(relief.actionOwed, true)
 assert.equal((await board()).f.hits, 1)
 assert.equal((await board()).f.units.find((u) => u.id === 'late').side, 'opposition')
 await (await board()).run('momentum', 'opposition')
@@ -1093,6 +1283,8 @@ assert.equal((await board()).f.objective.name, 'Rescue the miners')
 assert.equal((await board()).f.units.find((u) => u.id === 'late').side, 'reserve')
 assert.equal((await board()).f.units.find((u) => u.id === 'reserve').side, 'neutral')
 assert.equal((await board()).f.hits, 0)
+assert.equal((await board()).f.units.find((u) => u.id === 'relief').fieldWound, true)
+assert.equal(relief.actionOwed, true)
 // Campaign actions run outside the second encounter. The medic rolls for a
 // different owner. Private treatment stays manual, public treatment needs the GM.
 sheet.actor = game.actors.get('hero')
@@ -1121,6 +1313,8 @@ foundry.dice.Roll = class {
     return foundry.documents.ChatMessage.create({ ...data, rolls: [this] })
   }
 }
+const priorBook = squadSettings.get('squad')
+squadSettings.set('squad', JSON.stringify({ ...JSON.parse(priorBook), carry: 1 }))
 game.user = player
 visibility = 'blind'
 queue.push([24])
@@ -1132,7 +1326,11 @@ queue.push([24])
 await (await session()).run(treatment)
 assert.equal(medic.treated, false)
 assert.match(message.content, /Pending GM review/)
+assert.match(message.content, /Previous approach/)
+assert.equal(JSON.parse(squadSettings.get('squad')).carry, 1)
 await approveLatest()
+assert.equal(JSON.parse(squadSettings.get('squad')).carry, 0)
+squadSettings.set('squad', priorBook)
 assert.equal(medic.treated, true)
 assert.equal(medic.scarPending, true)
 assert.equal(medic.damage, 3)
@@ -1296,7 +1494,7 @@ await assert.rejects(
   await order({ kind: 'note', text: 'The guide offers a shortcut.' })
   assert.equal((await squad()).intel, 'The guide is lying.')
   assert.doesNotMatch(JSON.stringify((await squad()).book), /lying/)
-  await order({ kind: 'start', name: 'Find a way around', goal: 2 })
+  await order({ kind: 'start', name: 'Find a way around', goal: 3 })
   await order({ kind: 'approach', skill: 'lore', how: 'best' })
   game.user = player
   assert.equal((await squad()).intel, '')
@@ -1337,13 +1535,30 @@ await assert.rejects(
   assert.equal((await squad()).book.objective.progress, 1)
   assert.equal((await squad()).book.carry, 1)
   await assert.rejects(approve.onclick(), /expired/)
+  // Flint can decline Stitch's Edge on the sheet. It is still spent after reopening.
+  const flintSheet = new Sheet()
+  flintSheet.isEditable = true
+  flintSheet.actor = remote
+  const flintView = (await flintSheet._renderHTML()).props.live
+  assert.equal(flintView.approach.carry, 1)
+  queue.push([20])
+  await flintSheet.test('lore', 'normal')
+  assert.match(message.content, /Previous approach/)
+  assert.equal((await squad()).book.carry, 0)
+  assert.equal((await flintSheet._renderHTML()).props.live.approach, undefined)
+  assert.equal(Object.hasOwn(medic.toObject(), 'approach'), false)
+  await order({ kind: 'approach', skill: 'lore', how: 'best' })
+  queue.push([20])
+  await order(rollOrder)
+  assert.equal((await squad()).book.carry, 1)
   queue.push([83, 86])
   await order({ kind: 'roll', move: { ...fieldMove, hazard: 'fall10', skill: 'strength' } })
   assert.equal(hero.damage, 2)
+  assert.equal(new Soldier(hero.toObject(), { strict: true }).actionOwed, true)
   assert.equal(hero.infection, true)
   assert.equal(hero.skills.strength.advancement, true)
   assert.equal((await squad()).book.carry, 0)
-  assert.equal((await squad()).book.objective.progress, 1)
+  assert.equal((await squad()).book.objective.progress, 2)
   queue.push([50])
   await order({ kind: 'luck' })
   assert.match(message.content, /Success/)
@@ -1398,5 +1613,5 @@ for (const term of [
 console.log(
   'Foundry',
   globalThis.release.version,
-  'verified actors, visibility, player approval, treatment, trauma, group tests, advancement, supplies, equipment, ambush, restraint, pursuit, battles, sieges, spell approval, preparation, undo, replay, squad handover, objectives, hazards, shared awards and wider losses.',
+  'verified 0.9.0, shared approaches, field wounds, delegated rolls, actors, visibility, player approval, treatment, trauma, group tests, advancement, supplies, equipment, ambush, restraint, pursuit, battles, sieges, spell approval, preparation, undo, replay, squad handover, objectives, hazards, shared awards and wider losses.',
 )

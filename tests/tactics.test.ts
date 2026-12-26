@@ -423,3 +423,37 @@ test('a newly readied shield affects both sheet and board until lost, stunned or
   unit(next, 'a').heldBy = 'y'
   expect(preview(next, r, { ...act, action: 'defend' }).net).toBe(-1)
 })
+
+test.each([
+  ['stealth', 'opposition routed', 'company', 'checked', 'opposition'],
+  ['alertness', 'company', 'checked', 'opposition', 'company routed'],
+] as const)(
+  'G1 · all four %s outcomes respect sides, reserves and the objective',
+  (kind, ...expected) => {
+    const { a, r, f } = field(true)
+    unit(f, 'b').side = 'reserve'
+    a.skills[kind].rating = 60
+    f.objective = { name: 'Recover orders', rule: 'manual', result: '', detail: '' }
+    for (const [i, die] of [11, 24, 83, 99].entries()) {
+      const res = tacticResult(f, r, { ...order, kind }, [die])
+      expect(res.fight.opening).toBe(expected[i])
+      expect(res.fight.objective).toEqual(f.objective)
+      expect(res.changes.b).toBeUndefined()
+      expect(unit(res.fight, 'b').side).toBe('reserve')
+      if (expected[i] === 'opposition routed') {
+        expect(res.changes.x.retreated).toBe(true)
+        expect(res.lines.join()).toContain('Recover orders · Objective still open')
+        expect(res.lines.join()).toContain('Available for pursuit')
+        const after = { ...r, npc: { x: { ...r.npc.x, retreated: true } } }
+        expect(turn(res.fight, after).result).toBe('')
+        expect(tactics(res.fight, after).fleeing).toContain('x')
+      }
+      if (expected[i] === 'company routed') expect(unit(res.fight, 'a').side).toBe('reserve')
+    }
+    unit(f, 'a').side = 'opposition'
+    unit(f, 'x').side = 'company'
+    expect(tacticResult(f, r, { ...order, kind }, [11]).fight.opening).toBe(
+      kind === 'stealth' ? 'company routed' : 'opposition',
+    )
+  },
+)

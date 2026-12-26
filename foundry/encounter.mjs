@@ -1,3 +1,4 @@
+import { snapshot, checkApproach, withApproach, checkRuling } from './approach.mjs'
 import { ranks, settleRanks } from './ranks'
 import { tacticPlan, tacticResult } from './tactics'
 import { weave, settle } from './weave'
@@ -28,7 +29,7 @@ import {
   tokenStatus,
 } from './skirmish'
 import { diceCount } from './play'
-import { testRoll, postRoll, values } from './rolls.mjs'
+import { testRoll, postRoll, values, reviewedDice } from './rolls.mjs'
 
 const id = 'black-company'
 const { Actor, Scene, Combat, ChatMessage } = foundry.documents
@@ -195,7 +196,7 @@ function roster(entries) {
   const names = new Map()
   for (const [k, t] of entries) {
     const a = actorOf(t),
-      data = a.system.toObject()
+      data = snapshot(a)
     r.refs[k] = a.uuid ?? a.id ?? k
     const name = t.name || a.name
     names.set(name, (names.get(name) ?? 0) + 1)
@@ -277,6 +278,7 @@ function baseline(r) {
       'armourId',
       'injuryHistory',
       'woundCount',
+      'actionOwed',
       'dyingSuccess',
       'dyingFailure',
       'spent',
@@ -657,58 +659,236 @@ async function commit(combat, before, result, remember = true, move) {
   if (remember && !result.settled) settle(before.r, changes)
   if (remember) clearRestraints(fight, before.r, changes)
   const old = capture(combat, changes)
-  let applied
-  try {
-    await writeChanges(combat, changes)
-    applied = capture(combat, changes)
-    if (!same(applied, changes)) throw Error('Some actors could not update. Check the sheets.')
-    const update = {
-      round: fight.round,
-      turn: null,
-      ['flags.' + id + '.skirmish']: fight,
-      ['flags.' + id + '.undo']: remember
-        ? JSON.stringify({ fight: undoState(before.f), old, applied })
-        : '',
-    }
-    // Extend older reset records with the pre-action values of fields they never saved.
-    // Never guess a character's existing service history or replace an earlier snapshot.
-    const snapshot = remember && Object.keys(old).length && combat.getFlag(id, 'initial')
-    if (snapshot) {
-      const initial = JSON.parse(snapshot)
-      let extended = false
-      for (const [k, fields] of Object.entries(old)) {
-        const original = initial.actors[k]
-        for (const [key, value] of Object.entries(fields)) {
-          if (!original || Object.hasOwn(original, key)) continue
-          original[key] = value
-          extended = true
+  return withApproach(
+    result.approach,
+    async (receipt) => {
+      let applied
+      try {
+        await writeChanges(combat, changes)
+        applied = capture(combat, changes)
+        if (!same(applied, changes)) throw Error('Some actors could not update. Check the sheets.')
+        const update = {
+          round: fight.round,
+          turn: null,
+          ['flags.' + id + '.skirmish']: fight,
+          ['flags.' + id + '.undo']: remember
+            ? JSON.stringify({ fight: undoState(before.f), old, applied, receipt })
+            : '',
         }
+        // Extend older reset records with the pre-action values of fields they never saved.
+        // Never guess a character's existing service history or replace an earlier snapshot.
+        const snapshot = remember && Object.keys(old).length && combat.getFlag(id, 'initial')
+        if (snapshot) {
+          const initial = JSON.parse(snapshot)
+          let extended = false
+          for (const [k, fields] of Object.entries(old)) {
+            const original = initial.actors[k]
+            for (const [key, value] of Object.entries(fields)) {
+              if (!original || Object.hasOwn(original, key)) continue
+              original[key] = value
+              extended = true
+            }
+          }
+          if (extended) update['flags.' + id + '.initial'] = JSON.stringify(initial)
+        }
+        const marked = defeated(combat)
+        if (marked.length) update.combatants = marked
+        if (
+          !same(state(combat), before.f) ||
+          !(await combat.update(update, { companyRound: true, turnEvents: false }))
+        )
+          throw Error('The round changed before the action was saved.')
+      } catch (e) {
+        const now = capture(combat, changes)
+        const rollback = {}
+        for (const [k, fields] of Object.entries(old)) {
+          for (const [field, v] of Object.entries(fields)) {
+            if (!same(now[k][field], v) && same(now[k][field], changes[k][field]))
+              (rollback[k] ??= {})[field] = v
+          }
+        }
+        await writeChanges(combat, rollback)
+        throw e
       }
-      if (extended) update['flags.' + id + '.initial'] = JSON.stringify(initial)
-    }
-    const marked = defeated(combat)
-    if (marked.length) update.combatants = marked
+    },
+    result.restore,
+  )
+}
+
+// The GM's combat flag is the authoritative request. A player supplies only dice and
+// the legal stress choice. The request survives reconnects and expires on revision.
+const callKey = 'flags.' + id + '.tacticCall'
+function currentCall(combat) {
+  const v = combat?.getFlag(id, 'tacticCall')
+  if (!v) return
+  const call = JSON.parse(v)
+  if (state(combat)?.revision === call.revision) return call
+}
+function tacticStamp(combat, before) {
+  return before.f.units.map((u) => actorAt(combat, u.id)._stats?.modifiedTime ?? 0)
+}
+function validateCall(combat, before, ref, user) {
+  const call = currentCall(combat)
+  if (
+    !call ||
+    call.ref !== ref ||
+    !user ||
+    user.isGM ||
+    call.player !== user.id ||
+    !actorAt(combat, call.order.pc).testUserPermission(user, 'OWNER') ||
+    !same(call.stamp, tacticStamp(combat, before))
+  )
+    throw Error('Expired roll request or changed ownership.')
+  checkApproach(call.approach)
+  return call
+}
+function submitted(call) {
+  return game.messages?.contents?.find(
+    (m) => m.author?.id === call.player && m.getFlag(id, 'tacticRoll')?.ref === call.ref,
+  )
+}
+async function requestTactic(combat, before, order, plan) {
+  const { player, ...m } = order
+  const user = game.users.get(player)
+  if (!user || user.isGM || !actorAt(combat, m.pc).testUserPermission(user, 'OWNER'))
+    throw Error('Choose a player who owns the soldier.')
+  const call = {
+    ref: foundry.utils.randomID(),
+    combat: combat.id,
+    revision: before.f.revision,
+    order: m,
+    player,
+    stamp: tacticStamp(combat, before),
+    approach: before.r.pc[m.pc].approach,
+  }
+  if (!(await combat.update({ [callKey]: JSON.stringify(call) })))
+    throw Error('Could not request a player roll.')
+  try {
+    const content = resultCard({
+      title: 'Roll requested · ' + user.name,
+      outcome: before.r.names[m.pc] + ' · ' + m.kind,
+      lines: [plan.test.skill + ' ' + plan.test.rating + '%', ...plan.notes],
+    })
     if (
-      !same(state(combat), before.f) ||
-      !(await combat.update(update, { companyRound: true, turnEvents: false }))
+      !(await ChatMessage.create({
+        content,
+        flags: { [id]: { tacticRequest: { ref: call.ref, combat: combat.id } } },
+      }))
     )
-      throw Error('The round changed before the action was saved.')
+      throw Error('Could not post the request.')
   } catch (e) {
-    const now = capture(combat, changes)
-    const rollback = {}
-    for (const [k, fields] of Object.entries(old)) {
-      for (const [field, v] of Object.entries(fields)) {
-        if (!same(now[k][field], v) && same(now[k][field], changes[k][field]))
-          (rollback[k] ??= {})[field] = v
-      }
-    }
-    await writeChanges(combat, rollback)
+    if (currentCall(combat)?.ref === call.ref) await combat.update({ [callKey]: '' })
     throw e
   }
 }
+async function rollTactic(combat, ref) {
+  const before = read(combat)
+  const call = validateCall(combat, before, ref, game.user)
+  if (submitted(call)) throw Error('This test has already been rolled. Await GM review.')
+  if (!['public', 'ic'].includes(game.settings.get('core', 'messageMode')))
+    throw Error('Select Public to roll for the squad.')
+  const m = { ...call.order, edge: false, pay: false }
+  const s = before.r.pc[m.pc]
+  const p = tacticPlan(before.f, before.r, m)
+  const risk = p.net > 0 && p.net < 3 && s.stress < 4
+  const pay = p.net < 0 && p.net > -3 && s.stress < 2
+  if (!p.fixed && (risk || pay)) {
+    const yes = await Dialog().confirm({
+      window: { title: 'Choose how to roll' },
+      content: risk
+        ? '<p>Risk one stress to use the Edge?</p>'
+        : '<p>Take one stress to cancel the Snag?</p>',
+      rejectClose: true,
+    })
+    if (yes) m[risk ? 'edge' : 'pay'] = true
+  } else if (
+    p.fixed &&
+    !(await Dialog().confirm({
+      window: { title: 'Confirm stress risk' },
+      content: resultCard({ title: p.fixed, outcome: 'Risk one stress to roll?', lines: p.notes }),
+    }))
+  )
+    return
+  check(combat, before)
+  validateCall(combat, before, ref, game.user)
+  const plan = tacticPlan(before.f, before.r, m)
+  const { roll, dice, first } = await testRoll(s, plan.test, plan.mode, 'public')
+  const result = tacticResult(before.f, before.r, m, dice, first)
+  check(combat, before)
+  validateCall(combat, before, ref, game.user)
+  if (
+    !(await postRoll(
+      roll,
+      {
+        speaker: ChatMessage.getSpeaker({
+          actor: actorAt(combat, m.pc),
+          token: member(combat, m.pc),
+        }),
+        content: resultCard(result, true),
+        flags: {
+          [id]: {
+            tacticRoll: {
+              combat: combat.id,
+              ref,
+              edge: m.edge,
+              pay: m.pay,
+              summary: resultCard(result),
+            },
+          },
+        },
+      },
+      'public',
+    ))
+  )
+    throw Error('No roll posted.')
+}
+async function confirmTactic(combat, before, result) {
+  const routed = result.fight.opening?.endsWith(' routed')
+  const title = routed ? 'Confirm retreat and review the objective' : 'Apply player roll?'
+  const content =
+    resultCard(result) +
+    (routed
+      ? '<p>Routed soldiers go to Reserve. Fleeing enemies may be pursued. Only the encounter’s victory conditions determine success.</p>'
+      : '')
+  if (
+    !(await Dialog().confirm({
+      window: { title },
+      content,
+      yes: { label: routed ? 'Confirm rout' : 'Apply result' },
+    }))
+  )
+    return false
+  check(combat, before)
+  return true
+}
+async function reviewTactic(message) {
+  const ask = message.getFlag(id, 'tacticRoll')
+  const combat = game.combats.get(ask.combat)
+  if (!game.user.isGM || !combat || message.blind || message.whisper.length)
+    throw Error('Expired player roll.')
+  const before = read(combat)
+  const call = validateCall(combat, before, ask.ref, message.author)
+  const firstReply = submitted(call)
+  if (firstReply && firstReply !== message) throw Error('Use the first roll for this request.')
+  const m = { ...call.order, edge: ask.edge === true, pay: ask.pay === true }
+  const plan = tacticPlan(before.f, before.r, m)
+  const { dice, first } = reviewedDice(message, plan.mode)
+  const result = tacticResult(before.f, before.r, m, dice, first)
+  const content = resultCard(result)
+  if (ask.summary !== content) throw Error('The proposed roll changed.')
+  if (!(await confirmTactic(combat, before, result))) return
+  validateCall(combat, before, ask.ref, message.author)
+  await commit(combat, before, result)
+  await message.update({ content, ['flags.' + id + '.-=tacticRoll']: null })
+}
 
 async function command(combat, before, cmd, who) {
+  if (cmd === 'rollTactic') return rollTactic(combat, who)
   if (!game.user.isGM) throw Error('Only the GM can change the round.')
+  if (cmd === 'cancelTactic') {
+    if (currentCall(combat)?.ref !== who) throw Error('Request changed.')
+    return combat.update({ [callKey]: '' })
+  }
   const { f, r } = before
   let fight = structuredClone(f)
   clearRestraints(fight, r)
@@ -739,8 +919,13 @@ async function command(combat, before, cmd, who) {
   }
   if (cmd === 'tactic') {
     const p = tacticPlan(f, r, who)
+    if (currentCall(combat)) throw Error('Review or cancel the pending request first.')
+    if (who.player) return requestTactic(combat, before, who, p)
     const { roll, dice, first } = await testRoll(r.pc[who.pc], p.test, p.mode, 'public')
     const result = tacticResult(f, r, who, dice, first)
+    result.lines.push('GM roll · solo or table ruling')
+    if (result.fight.opening?.endsWith(' routed') && !(await confirmTactic(combat, before, result)))
+      return
     if (!(await postRoll(roll, { content: resultCard(result) }, 'public')))
       throw Error('Chat failed.')
     return commit(combat, before, result)
@@ -778,6 +963,7 @@ async function command(combat, before, cmd, who) {
       changes[k].injuryHistory ??= []
       changes[k].dailyUses ??= []
       changes[k].woundCount ??= 0
+      changes[k].actionOwed ??= false
       changes[k].prepared = (changes[k].prepared ?? []).map((p) => ({
         id: p.id,
         details: p.details ?? '',
@@ -822,7 +1008,8 @@ async function command(combat, before, cmd, who) {
       revision: f.revision + 1,
     }
     for (const u of fight.units) {
-      u.skip = !!r.pc[u.id] && changes[u.id].damage === 1
+      u.fieldWound = !!changes[u.id].actionOwed && [2, 3].includes(changes[u.id].damage)
+      u.skip = u.fieldWound || (!!r.pc[u.id] && changes[u.id].damage === 1)
       u.seenWounds = changes[u.id].woundCount ?? 0
       const old = unit(f, u.id)
       if (old.token) u.token = old.token
@@ -839,13 +1026,23 @@ async function command(combat, before, cmd, who) {
       last: 'Last action undone. Ignore its chat card.',
     }
     changes = data.old
-    remember = false
+    return commit(combat, before, { fight, changes, restore: data.receipt }, false)
   } else if (['Victory', 'Defeat', 'Abandoned', 'reopen'].includes(cmd)) {
     fight.objective = { ...brief(f), result: cmd === 'reopen' ? '' : cmd }
     fight.last = fight.objective.name + ' · ' + (fight.objective.result || 'Reopened')
   } else if (cmd === 'award' || cmd === 'deduct') {
     fight.hits = Math.min(999, Math.max(0, f.hits + (cmd === 'award' ? 1 : -1)))
     fight.last = 'GM · ' + fight.hits + ' successes'
+  } else if (cmd === 'owed' || cmd === 'served') {
+    const u = unit(fight, who)
+    const s = r.pc[who]
+    if (!u.fieldWound || !s?.actionOwed || u.seenWounds !== s.woundCount)
+      throw Error('Review the current wound.')
+    u.fieldWound = false
+    u.skip = cmd === 'owed'
+    if (!u.skip) changes[who] = { actionOwed: false }
+    fight.last =
+      r.names[who] + (u.skip ? ' · lose the next action' : ' · action already lost in the field')
   } else if (cmd === 'finish') {
     const t = turn(f, r)
     if (!t.canFinish) throw Error('Resolve the remaining attacks first.')
@@ -929,6 +1126,7 @@ export async function cancelInCombat(actor, id) {
   })
 }
 async function play(combat, before, m) {
+  if (m.adjust) checkRuling(m.adjust)
   const plan = validateMove(before, m)
   const a = actorAt(combat, m.pc)
   if (!a.isOwner) throw Error('Choose a soldier you control.')
@@ -966,6 +1164,7 @@ async function play(combat, before, m) {
         proposal: {
           combat: combat.id,
           revision: before.f.revision,
+          approach: result.approach,
           m,
           rescue,
           summary: resultCard(result),
@@ -995,7 +1194,9 @@ async function approve(message) {
     !actorAt(combat, m.pc)?.testUserPermission(message.author, 'OWNER')
   )
     throw Error('Expired action or wrong soldier.')
+  if (m.adjust) checkRuling(m.adjust, false)
   const plan = validateMove(before, m)
+  if (plan.test && plan.test.skill !== 'luck') checkApproach(ask.approach)
   if (!plan.defending && !plan.grappling && turn(before.f, before.r).reacting)
     throw Error('GM resolves enemy movement and reloads.')
   const rolls = message.rolls
@@ -1048,6 +1249,25 @@ class SkirmishPanel extends reactWindow(foundry.applications.api.ApplicationV2) 
         ids.map((k) => [k, member(combat, k).texture.src || actorAt(combat, k).img]),
       ),
       undo: !!combat.getFlag(id, 'undo'),
+      delegates: Object.fromEntries(
+        ids.map((k) => [
+          k,
+          (game.users?.contents ?? [])
+            .filter((user) => !user.isGM && actorAt(combat, k).testUserPermission?.(user, 'OWNER'))
+            .map(({ id, name }) => ({ id, name })),
+        ]),
+      ),
+      call: (() => {
+        const c = currentCall(combat)
+        if (!c || (!game.user.isGM && game.user.id !== c.player)) return
+        return {
+          ref: c.ref,
+          name: before.r.names[c.order.pc],
+          kind: c.order.kind,
+          player: game.users.get(c.player)?.name,
+          rolled: !!submitted(c),
+        }
+      })(),
       error,
       open: (k, spells = false) => {
         const a = actorAt(combat, k)
@@ -1200,6 +1420,20 @@ Hooks.on('renderCombatTracker', (app, html) => {
   header.append(wrap)
 })
 Hooks.on('renderChatMessageHTML', (message, html) => {
+  const request = message.getFlag(id, 'tacticRequest')
+  if (request) {
+    const combat = game.combats.get(request.combat)
+    const call = currentCall(combat)
+    if (call && call.ref === request.ref && call.player === game.user.id && !submitted(call))
+      button(html, 'Roll ' + call.order.kind, () => rollTactic(combat, call.ref))
+    return
+  }
+  if (game.user.isGM && message.getFlag(id, 'tacticRoll')) {
+    const wrap = document.createElement('div')
+    button(wrap, 'Review ambush or pursuit', () => reviewTactic(message))
+    html.append(wrap)
+    return
+  }
   if (game.user.isGM && message.getFlag(id, 'casting')) {
     const wrap = document.createElement('div')
     button(wrap, 'Review spell', () => reviewSpell(message))
@@ -1217,6 +1451,15 @@ Hooks.on('preUpdateCombat', (combat, change, options) => {
   if (state(combat) && ('round' in change || 'turn' in change) && !options.companyRound) {
     ui.notifications.info('Use Open skirmish to resolve actions in any order.')
     return false
+  }
+})
+Hooks.on('createChatMessage', (message) => {
+  if (board && message.getFlag(id, 'tacticRoll')?.combat === board.combat?.id) refresh()
+})
+Hooks.on('blackCompanyApproach', () => {
+  refresh()
+  for (const x of sceneActors()) {
+    for (const app of Object.values(x.apps ?? {})) if (app.rendered) app.render()
   }
 })
 Hooks.on('updateCombat', (c) => {
@@ -1336,26 +1579,29 @@ function verifyField(field, a, user) {
 async function saveSpell(field, a, result, user) {
   verifyField(field, a, user)
   if (field.combat) return commit(field.doc, field, result)
-  const rollback = []
-  try {
-    for (const [k, p] of Object.entries(result.changes)) {
-      const x = field.get(k)
-      const s = field.r.pc[k] ?? field.r.npc[k]
-      if (!same(s, x.system.toObject())) throw Error('Participant changed during casting.')
-      const data = Object.fromEntries(Object.entries(p).map(([key, v]) => ['system.' + key, v]))
-      const old = Object.fromEntries(
-        Object.keys(p).map((key) => ['system.' + key, foundry.utils.getProperty(s, key)]),
-      )
-      if (Object.keys(p).length) {
-        if (!(await x.update(data, { companyAction: true })))
-          throw Error('Unable to update ' + x.name)
-        rollback.unshift([x, old])
+  return withApproach(result.approach, async () => {
+    const rollback = []
+    try {
+      for (const [k, p] of Object.entries(result.changes)) {
+        const x = field.get(k)
+        const s = field.r.pc[k] ?? field.r.npc[k]
+        const { approach, ...original } = s
+        if (!same(original, x.system.toObject())) throw Error('Participant changed during casting.')
+        const data = Object.fromEntries(Object.entries(p).map(([key, v]) => ['system.' + key, v]))
+        const old = Object.fromEntries(
+          Object.keys(p).map((key) => ['system.' + key, foundry.utils.getProperty(s, key)]),
+        )
+        if (Object.keys(p).length) {
+          if (!(await x.update(data, { companyAction: true })))
+            throw Error('Unable to update ' + x.name)
+          rollback.unshift([x, old])
+        }
       }
+    } catch (e) {
+      for (const [x, old] of rollback) await x.update(old, { companyAction: true })
+      throw e
     }
-  } catch (e) {
-    for (const [x, old] of rollback) await x.update(old, { companyAction: true })
-    throw e
-  }
+  })
 }
 export function arcane(sheet) {
   const a = sheet.actor,
@@ -1384,6 +1630,7 @@ export function arcane(sheet) {
           if (!ok) return
         }
         const field = magicField(a)
+        checkApproach(view.r.pc[view.self]?.approach, field.r.pc[field.self]?.approach ?? null)
         if (
           ['trigger', 'item', 'improve', 'permanent'].includes(m.action) &&
           !same(field.r.pc[field.self]?.anchors, view.r.pc[view.self]?.anchors)
@@ -1432,7 +1679,9 @@ export function arcane(sheet) {
         verifyField(field, a, game.user)
         const ask =
           !game.user.isGM &&
-          (field.combat || Object.keys(result.changes).some((k) => k !== field.self))
+          (result.approach ||
+            field.combat ||
+            Object.keys(result.changes).some((k) => k !== field.self))
         const data = {
           speaker: ChatMessage.getSpeaker({ actor: a, token: a.token }),
           content: resultCard(result, ask),
@@ -1445,6 +1694,7 @@ export function arcane(sheet) {
                 self: field.self,
                 combat: field.doc?.id ?? '',
                 revision: field.f.revision,
+                approach: result.approach,
                 m,
                 rescue,
                 retried,
@@ -1505,6 +1755,7 @@ async function reviewSpell(message) {
     false,
     async () => ask.retried === true,
   )
+  checkApproach(ask.approach, result.approach ?? null)
   const content = resultCard(result)
   if (i !== message.rolls.length || content !== ask.summary)
     throw Error('The spell result changed.')

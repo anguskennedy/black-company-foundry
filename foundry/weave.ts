@@ -379,6 +379,8 @@ export async function weave(
     throw Error('Requires an active sorcerer.')
   if (s && m.action === 'cast' && s.guilt)
     throw Error('Resolve the pending guilt test before another casting.')
+  if (m.choices.ruling !== undefined && !gm) throw Error('Only the GM can override a roll.')
+  let approach: Live['approach']
   const changes: Changes = {},
     lines: string[] = []
   const finish = (outcome: string) => {
@@ -392,6 +394,7 @@ export async function weave(
         settle(r, changes),
       ),
       settled: true,
+      approach,
     }
   }
   const update = (p: Patch & Partial<Enemy>) => patch(changes, k, p)
@@ -420,7 +423,12 @@ export async function weave(
     cost = '',
   ) => {
     const x = { ...r.pc[who], ...changes[who] }
-    const net = extra + Number(x.battleEdge) - snags(x, skill, combat).length
+    const carry = approach ? 0 : (x.approach?.carry ?? 0)
+    if (carry) {
+      approach = x.approach
+      lines.push('Previous approach · ' + (carry > 0 ? 'Edge' : 'Snag') + ' · ' + r.names[who])
+    }
+    const net = extra + carry + Number(x.battleEdge) - snags(x, skill, combat).length
     const mode: Mode =
       net < 0
         ? 'snag'
@@ -442,6 +450,7 @@ export async function weave(
       },
       mode,
       dice,
+      net,
     )
     patch(changes, who, v.changes)
     lines.push(
@@ -858,6 +867,7 @@ export async function weave(
           : ('cast' as const),
     }
     const roll = magicTest(s, req)
+    if (roll.test) approach = s.approach
     let dice = roll.test ? await draw(['normal', 'pay'].includes(roll.mode) ? 1 : 2) : []
     let first: number[] | undefined
     if (roll.test && canRetry(s, roll.test, roll.mode, dice, c.exertion) && (await retry(dice))) {
@@ -903,7 +913,7 @@ export async function weave(
           ...s.anchors,
           {
             id: m.id,
-            choices: c,
+            choices: { ...c, mode: 'auto', ruling: undefined },
             condition: c.trigger!,
             days: seconds(p.effects.anchor) / 86400,
             permanent: false,
@@ -921,7 +931,14 @@ export async function weave(
         update({
           blends: [
             ...s.blends,
-            { id: m.id, choices: c, condition: '', days: 0, permanent: false, later: 0 },
+            {
+              id: m.id,
+              choices: { ...c, mode: 'auto', ruling: undefined },
+              condition: '',
+              days: 0,
+              permanent: false,
+              later: 0,
+            },
           ],
         })
         if (changes[k].focus?.id) update({ focus: { id: '', details: '' }, resilientFocus: false })

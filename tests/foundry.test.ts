@@ -137,6 +137,7 @@ test('armour, piercing, escalating injury, treatment and dying checks', () => {
     infection: true,
     treated: false,
     woundCount: 1,
+    actionOwed: true,
   })
   Object.assign(s, incoming(s, 3, false).changes)
   expect(s.damage).toBe(2)

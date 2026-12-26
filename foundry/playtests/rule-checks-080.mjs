@@ -8,7 +8,7 @@ const load = async (name) => (await runnerImport(path(name + '.ts'), { configFil
 const { example } = await load('tests/fixtures')
 const { shared } = await load('src/files')
 const { newSoldier, diceCount, sheetPlan, actions, snags, testBlock } = await load('foundry/play')
-const { newBook, initialAttempt, objective, approach, planAttempt, attempt, hazards } =
+const { approachFor, newBook, initialAttempt, objective, approach, planAttempt, attempt, hazards } =
   await load('foundry/field')
 const { initialField, fieldResult, fieldPlan } = await load('foundry/campaign')
 const { resolve, preview, move, start, unit, advance, options } = await load('foundry/skirmish')
@@ -399,7 +399,7 @@ async function allowed(fn, denial) {
     'G2',
     'Best approach automatically reaches the next Lore test on another sheet',
     1,
-    sheetPlan(b, lore).net,
+    sheetPlan({ ...b, approach: approachFor(result.book) }, lore).net,
   )
 }
 {
@@ -409,11 +409,12 @@ async function allowed(fn, denial) {
   check('C', 'Fall inflicts Wounded', 2, b.damage)
   // Start a new combat immediately. Only the GM knows whether the action is still owed.
   const fight = start(r)
-  console.log(
-    'OBS G3',
+  check(
+    'G3',
     'First combat options after a field wound include a recovery skip',
+    true,
     options(fight, r, 'b', 'x').some((o) => o.key === 'skip'),
   )
 }
 console.log({ total, differences, findings: [...findings] })
-if (findings.has('C')) process.exitCode = 1
+if (differences) process.exitCode = 1

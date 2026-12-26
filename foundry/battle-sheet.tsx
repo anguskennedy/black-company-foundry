@@ -386,6 +386,10 @@ export type Command =
   | 'ranks'
   | 'losses'
   | 'tactic'
+  | 'rollTactic'
+  | 'cancelTactic'
+  | 'owed'
+  | 'served'
   | 'release'
   | 'ruling'
   | 'Victory'
@@ -393,6 +397,8 @@ export type Command =
   | 'Abandoned'
   | 'reopen'
 type BoardProps = {
+  delegates?: Record<string, { id: string; name: string }[]>
+  call?: { ref: string; name: string; player: string; kind: string; rolled: boolean }
   name: string
   f: Fight
   r: Roster
@@ -407,6 +413,8 @@ type BoardProps = {
 }
 export function BattleSheet({
   name,
+  delegates,
+  call,
   f,
   r,
   images,
@@ -670,11 +678,50 @@ export function BattleSheet({
           save={(m) => act('ranks', m)}
           finish={() => act('losses')}
         />
+        {f.units
+          .filter(
+            (u) => u.fieldWound && r.pc[u.id]?.actionOwed && u.seenWounds === r.pc[u.id].woundCount,
+          )
+          .map((u) => (
+            <div className="bc-line" key={u.id}>
+              <b>{r.names[u.id]} · Field wound</b> Lose the next action unless already served.
+              {gm && (
+                <>
+                  <button type="button" disabled={busy} onClick={() => act('owed', u.id)}>
+                    Still owed
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => act('served', u.id)}>
+                    Already lost
+                  </button>
+                </>
+              )}
+            </div>
+          ))}
+        {call && (
+          <div className="bc-line">
+            <b>
+              {call.name} · {call.kind}
+            </b>{' '}
+            {call.rolled ? 'Awaiting GM review in chat' : 'Requested from ' + call.player}
+            {gm ? (
+              <button type="button" disabled={busy} onClick={() => act('cancelTactic', call.ref)}>
+                Cancel request
+              </button>
+            ) : (
+              !call.rolled && (
+                <button type="button" disabled={busy} onClick={() => act('rollTactic', call.ref)}>
+                  Roll {call.kind}
+                </button>
+              )
+            )}
+          </div>
+        )}
         <TacticsPanel
+          delegates={delegates}
           f={f}
           r={r}
           gm={gm}
-          busy={busy}
+          busy={busy || !!call}
           submit={(o) => act('tactic', o)}
           release={(k) => act('release', k)}
         />
@@ -977,7 +1024,7 @@ export function BattleSheet({
                     </select>
                   </label>
                 )}
-                {p.test && !p.magic && (
+                {gm && p.test && !p.magic && (
                   <label>
                     {p.defending ? 'Defender situation' : 'Situation'}
                     <select value={m.adjust} onChange={(e) => update({ adjust: +e.target.value })}>
@@ -994,7 +1041,7 @@ export function BattleSheet({
                   </label>
                 )}
                 {p.test &&
-                  !p.magic &&
+                  !p.magic?.choices.exertion &&
                   !p.aid &&
                   !p.fixed &&
                   p.net < 0 &&
@@ -1009,7 +1056,7 @@ export function BattleSheet({
                     </label>
                   )}
                 {p.test &&
-                  !p.magic &&
+                  !p.magic?.choices.exertion &&
                   !p.aid &&
                   !p.fixed &&
                   p.net > 0 &&

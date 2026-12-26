@@ -249,6 +249,19 @@ test('first aid costs an action and stress, marks Treated, can save a dying comp
   expect(() => resolve(f, r, m, [21])).toThrow('untreated')
 })
 
+test('G2 · a defence uses the squad Snag, taking a hit without a roll leaves it pending', () => {
+  const r = party(),
+    f = start(r)
+  f.pending = 'rusk'
+  const ticket = { carry: -1, revision: 9 }
+  r.pc.flint.approach = ticket
+  const take = resolve(f, r, { ...bolt, action: 'take', arm: 1 })
+  expect(take.approach).toBeUndefined()
+  const dodge = resolve(f, r, { ...bolt, action: 'defend', arm: 1 }, [42, 80])
+  expect(dodge.approach).toEqual(ticket)
+  expect(dodge.lines.join()).toContain('Previous approach')
+})
+
 test('a separate attack costs only the foe an action, unrelated NPC moves preserve concentration', () => {
   const r = party(),
     f = start(r)
@@ -473,13 +486,15 @@ test('H6 · a sheet hit consumes just the next action, including across a round 
       s.damage = 0
       unit(f, 'stitch').spent = spent
       Object.assign(s, incoming(s, level, true).changes)
-      expect(options(start(r), r, 'stitch', 'wick').map((o) => o.key)).toContain('weapon-sword')
+      expect(options(start(r), r, 'stitch', 'wick').map((o) => o.key)).toEqual(['skip'])
       if (spent) next()
       expect(choices()).toEqual(['skip'])
       f = apply(r, resolve(f, r, { ...sword, action: 'skip' }))
       next()
       expect(choices()).toContain('weapon-sword')
       expect(s.damage).toBe(level)
+      expect(s.actionOwed).toBe(false)
+      expect(options(start(r), r, 'stitch', 'wick').map((o) => o.key)).toContain('weapon-sword')
     }
 })
 

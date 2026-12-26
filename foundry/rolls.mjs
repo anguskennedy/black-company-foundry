@@ -34,3 +34,15 @@ export function postRoll(roll, data, messageMode) {
     ? roll.toMessage(data, { messageMode })
     : foundry.documents.ChatMessage.create(data, { messageMode })
 }
+
+// Review the dice already posted by the player. The current rules supply the mode.
+export function reviewedDice(message, mode) {
+  const rolls = message.rolls
+  const n = diceCount(mode)
+  if (
+    ![1, 2].includes(rolls.length) ||
+    rolls.some((r) => r.formula !== n + 'd100' || values(r).length !== n)
+  )
+    throw Error('Roll no longer matches the test.')
+  return { dice: values(rolls.at(-1)), first: rolls.length === 2 ? values(rolls[0]) : undefined }
+}

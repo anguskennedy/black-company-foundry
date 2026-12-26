@@ -10,10 +10,11 @@ type Props = {
   r: Roster
   gm: boolean
   busy: boolean
+  delegates?: Record<string, { id: string; name: string }[]>
   submit: (m: Tactic) => void
   release: (id: string) => void
 }
-export function TacticsPanel({ f, r, gm, busy, submit, release }: Props) {
+export function TacticsPanel({ f, r, gm, busy, submit, release, delegates }: Props) {
   const { groups, fleeing, runners } = tactics(f, r)
   const [pick, set] = useState<Tactic>({
     kind: 'stealth',
@@ -37,6 +38,14 @@ export function TacticsPanel({ f, r, gm, busy, submit, release }: Props) {
   const pc = rollers.find((k) => k === pick.pc) ?? rollers[0]
   const runner = !!(pc && chase && trait(r.pc[pc], 'Runner'))
   const m: Tactic = { ...pick, kind, pc, foe, runner: runner && pick.runner }
+  const owners = delegates?.[pc] ?? []
+  const [assignment, assign] = useState<{ pc: string; id: string }>()
+  const player =
+    assignment &&
+    assignment.pc === pc &&
+    (!assignment.id || owners.some((o) => o.id === assignment.id))
+      ? assignment.id
+      : (owners[0]?.id ?? '')
   const update = (p: Partial<Tactic>) => set({ ...m, ...p })
   const held = f.units.filter((u) => captor(f, r, u.id))
   let plan, problem
@@ -119,6 +128,17 @@ export function TacticsPanel({ f, r, gm, busy, submit, release }: Props) {
               </select>
             </label>
             <label>
+              Who rolls
+              <select value={player} onChange={(e) => assign({ pc, id: e.target.value })}>
+                {owners.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+                <option value="">GM · solo or table ruling</option>
+              </select>
+            </label>
+            <label>
               Circumstances
               <select value={m.adjust} onChange={(e) => update({ adjust: Number(e.target.value) })}>
                 {[-2, -1, 0, 1, 2].map((n) => (
@@ -133,8 +153,8 @@ export function TacticsPanel({ f, r, gm, busy, submit, release }: Props) {
             {chase
               ? 'One attempt per fleeing enemy. Success brings the target back into combat.'
               : kind === 'stealth'
-                ? 'Success gives your side the opening round.'
-                : 'Failure gives the enemy the opening round.'}
+                ? 'Success gives your side the opening. A critical success routs the enemy. On failure they are alerted, or ambush you on a critical failure.'
+                : 'Success prevents the ambush, or turns it against the enemy on a critical success. Failure gives them the opening, or routs your side on a critical failure.'}
           </small>
           <div className="bc-line">
             {runner && (
@@ -147,22 +167,32 @@ export function TacticsPanel({ f, r, gm, busy, submit, release }: Props) {
                 Runner · risk 1 stress for Strength
               </label>
             )}
-            {plan && plan.net > 0 && plan.net < 3 && !plan.fixed && r.pc[pc].stress < 4 && (
-              <label className="bc-check">
-                <input
-                  type="checkbox"
-                  checked={m.edge}
-                  onChange={() => update({ edge: !m.edge })}
-                />
-                Risk 1 stress for Edge
-              </label>
-            )}
-            {plan && plan.net < 0 && plan.net > -3 && !plan.fixed && r.pc[pc].stress < 2 && (
-              <label className="bc-check">
-                <input type="checkbox" checked={m.pay} onChange={() => update({ pay: !m.pay })} />
-                Take 1 stress to cancel Snag
-              </label>
-            )}
+            {!player &&
+              plan &&
+              plan.net > 0 &&
+              plan.net < 3 &&
+              !plan.fixed &&
+              r.pc[pc].stress < 4 && (
+                <label className="bc-check">
+                  <input
+                    type="checkbox"
+                    checked={m.edge}
+                    onChange={() => update({ edge: !m.edge })}
+                  />
+                  Risk 1 stress for Edge
+                </label>
+              )}
+            {!player &&
+              plan &&
+              plan.net < 0 &&
+              plan.net > -3 &&
+              !plan.fixed &&
+              r.pc[pc].stress < 2 && (
+                <label className="bc-check">
+                  <input type="checkbox" checked={m.pay} onChange={() => update({ pay: !m.pay })} />
+                  Take 1 stress to cancel Snag
+                </label>
+              )}
           </div>
           {plan && (
             <>
@@ -171,9 +201,13 @@ export function TacticsPanel({ f, r, gm, busy, submit, release }: Props) {
                 type="button"
                 className="bc-primary"
                 disabled={busy}
-                onClick={() => submit(m)}
+                onClick={() => {
+                  submit({ ...m, player })
+                  update({ adjust: 0 })
+                }}
               >
-                Roll {plan.test.skill} · {plan.test.rating}% · {modes[plan.mode]}
+                {player ? 'Request' : 'Roll'} {plan.test.skill} · {plan.test.rating}% ·{' '}
+                {player ? 'Player chooses stress' : modes[plan.mode]}
               </button>
             </>
           )}

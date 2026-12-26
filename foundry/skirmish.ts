@@ -41,6 +41,7 @@ import {
   basic,
   interrupt,
   magicTest,
+  plan as spellPlan,
   resolveMagic,
   type Patch,
   type Request,
@@ -86,6 +87,7 @@ export type Unit = {
   spent: boolean
   skip: boolean
   seenWounds?: number
+  fieldWound?: boolean
   careful: boolean
   reload: number
   loads?: Record<string, number>
@@ -99,7 +101,7 @@ export type Unit = {
 export type Fight = {
   ranks?: Ranks | null
   attacks?: { hit: number; miss: number }
-  opening?: '' | 'checked' | 'company' | 'opposition'
+  opening?: '' | 'checked' | 'company' | 'opposition' | 'company routed' | 'opposition routed'
   war?: War | null
   site?: Site | null
   objective?: Objective
@@ -116,6 +118,7 @@ export type Fight = {
   units: Unit[]
   last: string
 }
+const owesFieldAction = (s?: Live) => !!s?.actionOwed && (s.damage === 2 || s.damage === 3)
 export function start(r: Roster, goal = 4): Fight {
   return {
     ranks: null,
@@ -135,7 +138,8 @@ export function start(r: Roster, goal = 4): Fight {
     units: [...Object.keys(r.pc), ...Object.keys(r.npc)].map((id) => ({
       id,
       spent: false,
-      skip: r.pc[id]?.damage === 1,
+      skip: r.pc[id]?.damage === 1 || owesFieldAction(r.pc[id]),
+      fieldWound: owesFieldAction(r.pc[id]),
       seenWounds: r.pc[id]?.woundCount ?? 0,
       careful: false,
       reload: 0,
@@ -554,6 +558,8 @@ export function preview(f: Fight, r: Roster, m: Move) {
   const plus: string[] = [...factors.plus],
     minus = test ? [...snags(s, test.skill, true), ...factors.minus] : []
   if (test && s.battleEdge) plus.push('Company victory')
+  if (test && test.skill !== 'luck' && s.approach)
+    (s.approach.carry > 0 ? plus : minus).push('Previous approach')
   if (action === 'resist-stun' && s.magnitude) plus.push('Magnitude')
   if (action === 'sprint') {
     const limit = movementLimit(s, 'sprint')
@@ -724,7 +730,7 @@ export function preview(f: Fight, r: Roster, m: Move) {
     if (plus.length) reasons.push('Edge · ' + plus.join(', '))
     if (minus.length) reasons.push('Snag · ' + minus.join(', '))
   }
-  const net = plus.length - minus.length
+  let net = plus.length - minus.length
   let mode: Mode =
     net < 0
       ? m.pay && canRoll(s, 'pay', net) && !aid && !fixed
@@ -770,6 +776,14 @@ export function preview(f: Fight, r: Roster, m: Move) {
     if (m.distance > spell.range)
       errors.push('Beyond spell range. Move closer or extend the Blast.')
     try {
+      const control = spellPlan(s, id, magic.choices)
+      if (control.test) {
+        net = control.net
+        if (control.advantages.length) reasons.push('Edge · ' + control.advantages.join(', '))
+        if (control.causes.length) reasons.push('Snag · ' + control.causes.join(', '))
+        if (m.pay && control.options.includes('pay')) magic.choices.mode = 'pay'
+        else if (!m.edge && control.options.includes('normal')) magic.choices.mode = 'normal'
+      }
       ;({ test, mode } = magicTest(s, magic))
     } catch (e) {
       errors.push((e as Error).message)
@@ -900,6 +914,7 @@ export function preview(f: Fight, r: Roster, m: Move) {
 
 type Updates = Record<string, Patch & Partial<Enemy>>
 export type Result = {
+  approach?: Live['approach']
   fight: Fight
   changes: Updates
   title: string
@@ -987,7 +1002,10 @@ export function spellWound(
     changes[k] = { ...patch, ...interrupt(target, h.changes, h.next >= 4) }
     if (combat && h.next < 4) {
       skip(f, k)
-      unit(f, k).seenWounds = h.changes.woundCount ?? target.woundCount
+      const u = unit(f, k)
+      u.seenWounds = h.changes.woundCount ?? target.woundCount
+      u.fieldWound = false
+      if (h.changes.actionOwed && !u.skip) changes[k].actionOwed = false
     }
     if (h.next === 3 || h.next === 4) lines.push('Resolve the hit location on Wounds.')
   }
@@ -1120,7 +1138,10 @@ export function resolve(
       lines.push('Damage ends concentration.')
     } else Object.assign(patch, harm.changes)
     if (harm.changes.woundCount !== undefined) u.seenWounds = harm.changes.woundCount
-    if (harm.next > 0 && harm.next < 4) u.skip = true
+    if (harm.next > 0 && harm.next < 4) {
+      u.skip = true
+      u.fieldWound = false
+    }
     if (harm.next >= 3 && harm.next <= 4 && harm.changes.damage && roll) {
       const where = location(dice[roll.kept])
       patch.injuries = Array.from(new Set([...activeInjuries(s), where]))
@@ -1238,6 +1259,8 @@ export function resolve(
     if (action === 'panic') changes[pc] = { ...patch, panic: false }
     if (action === 'skip') {
       u.skip = false
+      u.fieldWound = false
+      if (s.actionOwed) changes[pc] = { ...patch, actionOwed: false }
       u.seenWounds = s.woundCount ?? 0
       if (s.damage === 1) changes[pc] = { ...patch, damage: 0 }
     }
@@ -1357,6 +1380,7 @@ export function resolve(
       const patient = firstAid(a, roll)
       if (patient.damage === 0) {
         unit(fight, m.patient).skip = false
+        unit(fight, m.patient).fieldWound = false
         unit(fight, m.patient).seenWounds = a.woundCount ?? 0
       }
       if (patient.scarPending)
@@ -1385,7 +1409,15 @@ export function resolve(
   fight.revision++
   fight.last =
     title + (dice.length ? ' · ' + dice.join(' / ') : '') + (p.test || magic ? ' · ' + outcome : '')
-  return { fight, changes, title, outcome, lines, offer: !!magic?.offer }
+  return {
+    fight,
+    changes,
+    title,
+    outcome,
+    lines,
+    offer: !!magic?.offer,
+    approach: p.test && p.test.skill !== 'luck' ? s.approach : undefined,
+  }
 }
 
 export function advance(f: Fight, r: Roster): Result {
@@ -1416,6 +1448,8 @@ export function advance(f: Fight, r: Roster): Result {
     if (r.pc[u.id]?.unconscious && !u.spent) {
       u.skip = false
       u.seenWounds = r.pc[u.id].woundCount ?? 0
+      u.fieldWound = false
+      if (r.pc[u.id].actionOwed) changes[u.id] = { ...changes[u.id], actionOwed: false }
     }
     u.spent = !!n && u.skip
     if (n) {
@@ -1531,7 +1565,10 @@ export function referee(f: Fight, r: Roster, m: Ruling): Result {
         h = incoming(s, clamp(hit), m.piercing, m.odd ? 1 : 2, m.bypass)
       if (h.after) {
         changes[target] = interrupt(s, h.changes, h.next >= 4)
-        if (h.next < 4) victim.skip = true
+        if (h.next < 4) {
+          victim.skip = true
+          victim.fieldWound = false
+        }
         victim.seenWounds = h.changes.woundCount ?? s.woundCount
       }
     }

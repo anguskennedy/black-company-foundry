@@ -389,3 +389,21 @@ test('Wounded ordinary opponents may flee instead of falling', () => {
   expect(changes.x).toMatchObject({ retreated: true, damage: 2 })
   expect(lines.join()).toContain('retreats wounded')
 })
+
+test('G2 · the approach is shared across skill tests and separate from personal Luck', () => {
+  const { a, b, m, book, party } = setup()
+  const won = attempt(approach(book, 'stealth', 'best'), party, m, [24])
+  b.approach = { carry: won.book.carry, revision: won.book.revision }
+  const lore = actions(b).checks.find((t) => t.skill === 'lore')!
+  const luck = actions(b).checks.find((t) => t.skill === 'luck')!
+  expect(sheetPlan(b, lore).net).toBe(1)
+  expect(sheetPlan(b, luck).net).toBe(0)
+  b.battleEdge = true
+  expect(sheetPlan(b, lore).net).toBe(2)
+  expect(sheetPlan(b, luck).net).toBe(1)
+  a.damage = 2
+  expect(fieldPlan(party, 'b', { ...initialField, kind: 'aid', target: 'a' }).net).toBe(2)
+  b.approach.carry = -1
+  expect(sheetPlan(b, lore).net).toBe(0)
+  expect(fieldPlan(party, 'b', { ...initialField, kind: 'aid', target: 'a' }).net).toBe(0)
+})

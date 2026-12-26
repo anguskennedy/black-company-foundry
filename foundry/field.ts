@@ -30,9 +30,12 @@ export type RecordBook = {
   revision: number
   duty: string[]
   objective: Mission | null
+  carryRevision?: number
   carry: number
   history: string[]
 }
+export const approachFor = (book: RecordBook) =>
+  book.carry ? { carry: book.carry, revision: book.carryRevision ?? book.revision } : undefined
 export const newBook = (): RecordBook => ({
   revision: 0,
   duty: [],
@@ -292,13 +295,6 @@ export function planAttempt(book: RecordBook, party: Party, m: Attempt) {
   const options = circumstances(s, plan.test).filter((x) => !automatic.includes(x.name))
   const title = danger?.name ?? o!.name
   const notes = plan.notes
-  if (m.adjust)
-    notes.push(
-      'Situation · ' +
-        Math.abs(m.adjust) +
-        (m.adjust > 0 ? ' Edge' : ' Snag') +
-        (Math.abs(m.adjust) > 1 ? 's' : ''),
-    )
   if (danger?.outcomes.some((x) => x.hit) && s.worn)
     notes.push(m.armour ? 'Apply worn armour by agreement.' : 'Ignore worn armour.')
   if (how !== 'ordinary')
@@ -356,11 +352,16 @@ export function attempt(
     ...notes,
     ...roll.hints,
   ]
-  if (carry) lines.push(carry > 0 ? 'Edge on the next field test.' : 'Snag on the next field test.')
+  if (carry) lines.push(carry > 0 ? 'Edge on the next skill test.' : 'Snag on the next skill test.')
   if (patch.injuries)
     lines.push('Hit location · ' + location(die) + (patch.unconscious ? ' · Unconscious' : ''))
   if (patch.stress !== undefined) lines.push('Stress · ' + stresses[patch.stress])
   if (patch['skills.' + m.skill + '.advancement'])
     lines.push('Mark ' + cap(m.skill) + ' for advancement.')
-  return { book: record(book, summary, { objective: next, carry }), patch, summary, lines }
+  return {
+    book: record(book, summary, { objective: next, carry, carryRevision: book.revision + 1 }),
+    patch,
+    summary,
+    lines,
+  }
 }

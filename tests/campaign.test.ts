@@ -374,3 +374,37 @@ test('A11 · Weakened counts only elapsed days with the flaw and blocks both way
   apply(a, addFlaw(a, 'Weakened'))
   expect(a.weakenedDays).toBe(0)
 })
+
+test.each([
+  [0, 1, 2],
+  [1, 2, 2],
+  [2, 3, 3],
+  [3, 4, 4],
+])('T1 · Lore replaces recovery once at starting damage %i', (damage, ordinary, critical) => {
+  const { a, b, roll, party } = setup()
+  a.skills.lore.rating = 60
+  b.conditions.Sick = true
+  b.damage = damage
+  b.restReady = true
+  for (const [n, expected] of [
+    [83, ordinary],
+    [99, critical],
+  ]) {
+    const result = roll('medicine', [n])
+    expect(result.b).toMatchObject({ damage: expected, restReady: false })
+    expect(result.b['conditions.Sick']).toBeUndefined()
+    expect(result.a['skills.lore.advancement']).toBe(true)
+    expect(result.b.stress ?? 0).toBe(expected >= 3 ? 1 : 0)
+    // Critical failure stress for the healer remains a GM call about increased danger.
+    if (n === 99)
+      expect(
+        fieldResult(party, 'a', { ...initialField, kind: 'medicine', target: 'b' }, [
+          n,
+        ]).notes.join(),
+      ).toContain('danger increased')
+    if (expected === 2 || expected === 3)
+      expect(result.b).toMatchObject({ infection: true, actionOwed: true })
+  }
+  for (const n of [31, 11])
+    expect(roll('medicine', [n]).b).toMatchObject({ 'conditions.Sick': false, restReady: false })
+})

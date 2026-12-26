@@ -1,3 +1,4 @@
+import { RollRuling } from './roll-ruling'
 import {
   CarePanel,
   FieldPanel,
@@ -39,7 +40,7 @@ import {
   activeInjuries,
   dyingComplete,
   blocked,
-  canRoll,
+  rollOptions,
   conditions,
   damage,
   diceCount,
@@ -219,9 +220,11 @@ export function CompanySheet({
   const change = (field: string, value: number | boolean | string | string[]) =>
     save({ [field]: value })
   const [context, setContext] = useState<string[]>([])
+  const [ruling, setRuling] = useState<number>()
   const [confirmedReach, confirmReach] = useState(0)
   const [feat, setFeat] = useState('')
   const choose = (t: Test) => {
+    setRuling(undefined)
     confirmReach(0)
     setContext([])
     setFeat('')
@@ -233,6 +236,7 @@ export function CompanySheet({
   const situations = circumstances(s, base)
   const reach = forceRange(s, base.weapon?.ammunition?.id)
   const selection = {
+    ruling: campaign?.gm ? ruling : undefined,
     forceInRange: reach > 0 && confirmedReach === reach,
     combat: combat || !!base.weapon || base.id === 'dodge',
     feat: options.includes(feat) ? feat : '',
@@ -246,9 +250,8 @@ export function CompanySheet({
     net,
     fixed,
   } = sheetPlan(s, base, selection)
-  const allowed = (m: Mode) =>
-    canRoll(s, m, net) && !(fixed && (m === 'pay' || (m === 'edge' && fixed !== 'Specialist')))
-  const mode = manual && allowed(manual) ? manual : auto
+  const legal = rollOptions(s, net, fixed)
+  const mode = manual && legal.includes(manual) ? manual : auto
   const toggle = (field: string, label: string, on: boolean, lock = false) => (
     <label key={field} className="bc-check">
       <input
@@ -905,19 +908,14 @@ export function CompanySheet({
               </small>
             </div>
             <div className="bc-modes">
-              {(['normal', 'edge', 'snag'] as Mode[]).map((m) => (
+              {legal.map((m) => (
                 <button
-                  key={m}
                   type="button"
-                  aria-pressed={
-                    m === mode ||
-                    (mode === 'free' && m === 'edge') ||
-                    (mode === 'pay' && m === 'snag')
-                  }
-                  disabled={!!fixed && m === 'edge' && !allowed(m)}
-                  onClick={() => setManual(m === 'edge' && !allowed(m) ? 'free' : m)}
+                  key={m}
+                  aria-pressed={m === mode}
+                  onClick={() => setManual(m)}
                 >
-                  {m === 'edge' && !allowed(m) ? modes.free : modes[m]}
+                  {modes[m]}
                 </button>
               ))}
             </div>
@@ -928,6 +926,7 @@ export function CompanySheet({
               onClick={() =>
                 perform(async () => {
                   await roll(chosen.id, mode, selection)
+                  setRuling(undefined)
                   confirmReach(0)
                   setManual(null)
                 })
@@ -945,26 +944,14 @@ export function CompanySheet({
             )}
             {plus.length > 0 && <b>Edge from {plus.join(', ')}</b>}
             {causes.length > 0 && <b>Snag from {causes.join(', ')}</b>}
-            {(mode === 'edge' || mode === 'free') && (
-              <label className="bc-check">
-                <input
-                  type="checkbox"
-                  checked={mode === 'free'}
-                  disabled={!allowed('edge')}
-                  onChange={() => setManual(mode === 'free' ? 'edge' : 'free')}
-                />
-                3+ Edges
-              </label>
-            )}
-            {(mode === 'snag' || mode === 'pay') && allowed('pay') && (
-              <label className="bc-check">
-                <input
-                  type="checkbox"
-                  checked={mode === 'pay'}
-                  onChange={() => setManual(mode === 'pay' ? 'snag' : 'pay')}
-                />
-                Buy off Snag
-              </label>
+            {campaign?.gm && (
+              <RollRuling
+                value={ruling}
+                change={(n) => {
+                  setRuling(n)
+                  setManual(null)
+                }}
+              />
             )}
             <small>{reason ?? advice[mode]}</small>
             {active.includes('Head') && ['lore', 'alertness'].includes(chosen.skill) && (

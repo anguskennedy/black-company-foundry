@@ -438,6 +438,7 @@ function FieldTest({
             <label>
               Situation
               <select
+                disabled={!gm}
                 value={move.adjust}
                 onChange={(e) => edit({ adjust: Number(e.target.value) })}
               >
@@ -529,7 +530,13 @@ function FieldTest({
                     </div>
                   ))}
               </div>
-              <button className="bc-primary" onClick={() => act({ kind: 'roll', move })}>
+              <button
+                className="bc-primary"
+                onClick={() => {
+                  act({ kind: 'roll', move })
+                  edit({ adjust: 0 })
+                }}
+              >
                 {gm ? 'Roll and apply' : 'Roll for GM review'}
               </button>
             </>
@@ -740,9 +747,9 @@ export function SquadSheet(props: Props) {
         <div className="bc-flow bc-campaign" inert={busy}>
           {props.book.carry !== 0 && (
             <div className="bc-line bc-proposal">
-              <strong>{props.book.carry === 1 ? 'Edge' : 'Snag'} · Next field test</strong>
+              <strong>{props.book.carry === 1 ? 'Edge' : 'Snag'} · Next skill test</strong>
               {props.gm && (
-                <button onClick={() => act({ kind: 'used' })}>Used on another test</button>
+                <button onClick={() => act({ kind: 'used' })}>Used outside Foundry</button>
               )}
             </div>
           )}

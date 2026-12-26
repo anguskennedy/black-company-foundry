@@ -300,6 +300,7 @@ export function FieldPanel({ p, kind }: { p: PanelProps; kind: 'group' | 'trauma
           <label>
             Situation
             <select
+              disabled={!p.gm}
               value={m.adjust}
               onChange={(e) => update({ adjust: +e.target.value, pay: false })}
             >
@@ -359,7 +360,10 @@ export function FieldPanel({ p, kind }: { p: PanelProps; kind: 'group' | 'trauma
                   type="button"
                   disabled={!ready}
                   className="bc-primary"
-                  onClick={() => run({ type: 'field', roller: id, move: m })}
+                  onClick={() => {
+                    run({ type: 'field', roller: id, move: m })
+                    update({ adjust: 0 })
+                  }}
                 >
                   <Dices /> Roll · {modes[a.mode]}
                 </button>

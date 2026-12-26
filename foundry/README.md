@@ -1,8 +1,42 @@
 # The Black Company for Foundry
 
-Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 0.8.2
+Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 0.9.0
 
-The [0.8.0 rulebook audit](RULEBOOK-AUDIT-080.md) tracks the fixes, remaining table decisions and GM workarounds.
+The [0.8.0 rulebook audit](RULEBOOK-AUDIT-080.md) tracks the fixes and remaining GM workarounds.
+
+## Changes in 0.9.0
+
+Existing soldiers, encounters and squad records can stay in place. A wound from a previous build counts as an old injury unless a combat already tracks a lost action.
+
+### Medicines and roll choices
+
+After **Rest 3 days**, the healer can use **Medicines** to roll Lore in place of the Sick soldier’s Strength. Success clears ordinary sickness. Failure leaves the patient Sick and advances damage one step. Critical failure deals a single Wounded hit using normal damage progression. For an unhurt patient that means Stunned on a failure or Wounded on a critical failure. The patient gets one attempt per rest. Magical Affliction has its own rules.
+
+The soldier sheet and Power controls show the sources of Edges and Snags. Cancel them in pairs before choosing a roll. Existing stress limits, mandatory costs and feat exceptions still apply.
+
+| Net circumstances | Available roll |
+| --- | --- |
+| 3 or more Snags | Keep the worse of two results. |
+| 1 or 2 Snags | Keep the worse, or take one stress to roll once if allowed. |
+| Even | Roll once. |
+| 1 or 2 Edges | Roll once, or risk one stress for the better result if allowed. |
+| 3 or more Edges | Keep the better result for free. |
+
+The GM can set **GM ruling** before rolling on a soldier’s sheet or spellbook. Chat records the ruling for that test. An automatic spell still requires no control roll.
+
+### From a field objective to combat
+
+1. **Carry an approach forward.** A successful best approach grants an Edge. A failed worst approach gives a Snag. The next soldier to make a skill test uses it, even on another sheet, for care, in a group, on defence or on a rolled Power test. A personal Company victory Edge can apply as well. Luck, advancement, damage and automatic spells leave the squad modifier alone.
+2. **Review the roll.** With a modifier pending, have the player roll publicly. The GM reviews the posted dice in chat. The first applied test uses the modifier even if the player declined an optional Edge. A competing request becomes stale. Previewing, closing a review, private manual rolls and failed saves leave it in place. Combat **Undo** restores the modifier and keeps later notes. It stops if another field roll has superseded the record. Use **Used outside Foundry** to reconcile a test resolved at the table.
+3. **Check field wounds.** If a soldier enters combat or joins as a reinforcement with an outstanding action loss, the board defaults to **Still owed**. Choose **Already lost** if the soldier paid it in the field. Taking the recovery action clears the debt. Reloading or starting another fight with the same wound does not charge it again.
+4. **Call for an ambush or pursuit.** On the board, choose the roller and an owner under **Who rolls**. A higher-rated substitute must accept the stress risk. The player rolls from chat or the board. The GM uses **Review ambush or pursuit** to apply those dice. Closing the review keeps the roll available. Use **Cancel request** to withdraw a call if the circumstances changed. For solo play select **GM · solo or table ruling**.
+
+| Group test | Critical success | Success | Failure | Critical failure |
+| --- | --- | --- | --- | --- |
+| Stealth | Enemy routs | Your side ambushes | Enemy alerted, ordinary combat | Enemy ambushes |
+| Alertness | Your side ambushes | Ordinary combat | Enemy ambushes | Your side routs |
+
+The GM confirms a rout before actions begin. Check the names, any pursuit and the objective in the review. Routed soldiers move to Reserve and fleeing NPCs can be pursued. If the job is to retrieve orders, routing the guards still leaves the orders to collect.
 
 ## Changes in 0.8.2
 
@@ -35,7 +69,7 @@ Open **Actors → Squad and field play**. Each world has one shared roster, one 
 ### Objectives and hazards
 
 - **Objective.** The GM enters a task and its required successes. One is brief, two to four extended and five or more prolonged. Choose a roller, skill and any participants. A substitute with a higher rating than the lowest participant risks stress. Each successful attempt adds one success. The GM can correct progress, complete the objective at the target or abandon it.
-- **Approaches.** Set a best or worst skill for its next use on this objective. Either outcome yields intelligence. A successful best approach passes an Edge. The worst approach has a Snag and failure passes a Snag. The next objective or hazard test consumes the modifier, even across objectives. For a test on another sheet or the combat board, apply it there manually, then choose **Used on another test** in the squad window.
+- **Approaches.** Set a best or worst skill for its next use on this objective. Either outcome yields intelligence. A successful best approach passes an Edge. The worst approach has a Snag and failure passes a Snag. The [next soldier skill test](#from-a-field-objective-to-combat) uses it across the squad.
 - **Annals.** The shared history contains names, handovers, field results, session decisions and shared notes. All players can read it. Keep the truth of risky information under **Intelligence**. Those notes use the current GM’s own user setting and stay out of squad entries and chat. Save notes before leaving the tab.
 - **Hazards.** Choose the exposed soldier and review all four outcomes. Resolve each soldier separately outside active combat. Tests include forced marches, unfamiliar patrols, falls, fire, disease, poisons, deprivation, freezing, drowning, crowd crush, foraging, shelter and angry mobs. Freezing permits Lore or Strength. Automatic modifiers include Stifling and Ailing on a march, Landwise when foraging and Can’t Swim in water. Confirm other circumstances before rolling.
 - **Table rulings.** Worn armour is ignored for hazard damage by default. Tick **Apply armour with GM approval** where it should help. Magical protection and escalating injuries still apply. The kept die locates a new Maimed or Dying wound. Use Agility to jump, climb or swim and Strength to lift, hold your breath or survive drowning in a storm. Injuries, load, armour and restraints restrict movement. The GM judges the consequences of failed movement, how to distribute food and whether critical results change danger. Use **Trauma** on the soldier sheet and **Ambush** on the combat board.
@@ -60,7 +94,7 @@ Open the combat board for any encounter. Existing soldiers keep their issued kit
 ### Ambush and pursuit
 
 - **Ambush.** The GM chooses group Stealth to spring an ambush or group Alertness to detect one. The board includes eligible soldiers on the roller’s side and shows the lowest rating. A better roller risks one stress. Hunter adds a Snag. The roll goes to public chat, and the GM can undo it.
-- **Opening round.** Successful Stealth gives the roller’s side the ambush. Failed Alertness gives it to the enemy. Only ambushers act. Soldier attacks gain an Edge and +1 damage. Misses draw no reply. Each surprised soldier makes one Agility defence with a Snag, without a shield or Riposte. A hit adds one damage step. When there are fewer NPC tokens than soldiers, the GM can reuse an attacker’s weapon profile to resolve the remaining defences. Start the next round to return to ordinary combat.
+- **Opening round.** Follow the [ambush table](#from-a-field-objective-to-combat) for both ordinary and critical results. During an ambush only ambushers act. Soldier attacks gain an Edge and +1 damage. Misses draw no reply. Each surprised soldier makes one Agility defence with a Snag, without a shield or Riposte. A hit adds one damage step. When there are fewer NPC tokens than soldiers, the GM can reuse an attacker’s weapon profile to resolve the remaining defences. Start the next round to return to ordinary combat.
 - **Restrain.** In fighting range, use a free hand and test Strength. If an NPC initiates the hold, the soldier tests Strength to resist. A captive can thrash free on their turn. A restrained target grants an Edge to attackers, suffers a Snag on defence and loses shield benefits. The captor can release them and the GM can end the hold on the board.
 - **Escape.** Choose the pursuer and spend an action to test Agility. Success moves the soldier to Reserve. The token stays on the map. When an NPC retreats, the GM can use **Pursuit** to try to catch them, including just after a rout. Success brings them back to the fight. Hunter adds a Snag to both tests. Runner can risk a stress to use Strength.
 - **Sprint.** The board checks armour, injury and overencumbrance. Move the token on the map. The GM confirms the route and distance.
@@ -272,8 +306,8 @@ Flint starts with Power 60%, ten spells, one ingredient for each spell and mail 
 ## Play Stitch
 
 1. Select **Sword** and **Roll d100**. Stitch uses Melee 70%. Read the result and follow-up in Chat Messages. An ordinary hit is Maimed before armour. A critical hit uses Slain directly. A missed melee attack can consume an enemy's remaining action for an automatic counterattack. **Dodge** is for a separate attack.
-2. **Edge** keeps the better outcome and risks one stress. Mark **3+ Edges** only when eligible. **Snag** keeps the worse outcome. **Buy off Snag** takes one stress when permitted. The sheet suggests Snags from armour, conditions and stress. Choose the net circumstances after cancellations with the GM. Equal outcome grades keep the first die.
-3. Public tests automatically record stress costs, eligible advancement marks and dying results. For private, self and blind tests, the recipient handles changes manually so updates to a shared sheet do not disclose a roll. The GM judges danger on criticals and tracks Momentum and enemy actions.
+2. **Edge** keeps the better outcome and risks one stress. **3+ Edges** keeps the better result for free. **Snag** keeps the worse outcome. **Take stress** buys off a Snag when permitted. The [roll controls](#medicines-and-roll-choices) show legal choices after cancellation. Equal outcome grades keep the first die.
+3. Public tests, after any required GM review, record stress costs, eligible advancement marks and dying results. For private, self and blind tests, the recipient handles changes manually so updates to a shared sheet do not disclose a roll. The GM judges danger on criticals and tracks Momentum and enemy actions.
 4. Under **Wounds**, enter a hit before armour, including agreed modifiers. Choose **Piercing** for reduced protection or **Ignore armour** to bypass it. Review the result, then **Apply hit**. With mail worn, Maimed becomes Wounded. A second equal hit escalates to Maimed. The sheet updates Infection, Treated and stress where applicable. Choose locations and resolve trauma or lasting flaws with the GM.
 5. **Stay alive** tests Luck when Dying. Critical results count twice. At three successes or failures confirm the outcome under Wounds. The header + and − controls skip ordinary hit consequences. Increasing damage still interrupts concentration and clears prepared spells at Dying or Slain.
 6. **Kit** controls armour and a carried shield. **Record** holds the soldier's public history, shared field notes and editable skill ratings. Changes to text and ratings save on leaving a field. Use **Session** to review and apply advancement. Keep true names and private notes in the Annals.
@@ -290,6 +324,7 @@ Run from the project root with the existing npm dependencies and the macOS zip u
 npm run build:foundry
 npm run test:foundry
 npm test
+node foundry/playtests/rule-checks-080.mjs
 ```
 
 The Foundry test command rebuilds, runs the play tests and uses the installed core's common data classes to check the manifest, both soldiers and enemies. Adapter tests simulate private, blind and public rolls, ownership, player approval, concurrent edits, defeated markers, undo and replay with stubbed client and transport. It assumes the standard Mac app location. Set `FOUNDRY_APP` to the directory containing `common/server.mjs` and `package.json` to override it. No licence file or world database is read by these tests.

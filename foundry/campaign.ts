@@ -209,6 +209,7 @@ export function fieldPlan(
   const plus = factors.plus,
     minus = [...snags(s, skill, combat), ...factors.minus]
   if (s.battleEdge) plus.push('Company victory')
+  if (s.approach) (s.approach.carry > 0 ? plus : minus).push('Previous approach')
   if (m.kind === 'rest' && enchant(s, 'vitality')) plus.push('Vitality')
   if (m.kind === 'rest' && s.magnitude) plus.push('Magnitude')
   if (extra < 0) minus.push('Fearful')
@@ -230,6 +231,13 @@ export function fieldPlan(
           : 'normal'
   const reason = testBlock(s, test, mode, net)
   if (reason) throw Error(reason)
+  if (m.adjust)
+    notes.push(
+      'GM · ' +
+        Math.abs(m.adjust) +
+        (m.adjust > 0 ? ' Edge' : ' Snag') +
+        (Math.abs(m.adjust) > 1 ? 's' : ''),
+    )
   if (fixed) notes.push(fixed + ' · risk 1 stress')
   if (plus.length) notes.push('Edge · ' + plus.join(', '))
   if (minus.length) notes.push('Snag · ' + minus.join(', '))
@@ -316,7 +324,7 @@ export function fieldResult(party: Party, id: string, m: Field, dice: number[], 
   if (m.kind === 'recover' || m.kind === 'medicine') {
     p.restReady = false
     if (ok) p['conditions.Sick'] = false
-    else Object.assign(p, sicknessDamage(current(), m.kind === 'medicine'))
+    else Object.assign(p, sicknessDamage(current(), m.kind === 'medicine' && critical))
   }
   for (const k of Object.keys(changes)) {
     absorb(party[k].s, changes[k])
