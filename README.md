@@ -42,4 +42,4 @@ The system lives in `foundry/`. Shared rules, soldier validation and schema code
 
 ## Rights and credits
 
-The proposed [MIT licence](LICENSE) covers original code only. [Game content and artwork](NOTICE.md) remain pending review. Keep the repository and both packages private. The build includes an index of bundled dependencies in `THIRD-PARTY.md` and their full licences in `licences/`.
+The project's original code is licensed under [MIT](LICENSE). Permission to distribute the [RPG material and artwork](NOTICE.md) remains pending, including content embedded in source and compiled files. Keep the repository and both packages private. The build includes an index of bundled dependencies in `THIRD-PARTY.md` and their full licences in `licences/`.

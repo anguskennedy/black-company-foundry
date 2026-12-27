@@ -4,7 +4,7 @@ The Black Company for Foundry VTT is an unofficial, independent system for use w
 
 ## What the code licence covers
 
-Angus Kennedy's original implementation is covered by the MIT text in `LICENSE` in the source tree and `LICENSE.txt` in the installed package. Keep the scope, copyright and permission notices with copies of the code.
+Angus Kennedy's original code is licensed under the MIT License. See `LICENSE` in the source tree or `LICENSE.txt` in the installed package. Keep the scope, copyright and permission notices with copies of the code.
 
 ## What remains separate
 
@@ -13,4 +13,4 @@ Angus Kennedy's original implementation is covered by the MIT text in `LICENSE` 
 - Bundled libraries, icons from Lucide and font files retain their own terms. The installed package includes an index in `THIRD-PARTY.md` and the upstream notices in `licences/`.
 - Foundry Virtual Tabletop is separate software. Its [software licence and package development terms](https://foundryvtt.com/article/license/) apply. No Foundry application, licence key or world is included.
 
-Keep this candidate private until the relevant distribution permissions have been confirmed. This notice supplies attribution, not permission from a third party.
+**Permission to distribute the RPG material and artwork remains pending.** Keep the repository and both packages private until those permissions are confirmed.

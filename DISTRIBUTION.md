@@ -2,11 +2,11 @@
 
 **Private candidate. Hold publication.** The build runs locally. It does not contact GitHub, create a tag, upload files or change repository visibility. A passing test does not clear the rights below.
 
-## Permissions to settle before sharing
+## Licensing and outstanding permissions
 
 | Material | Current position | What to record |
 | --- | --- | --- |
-| Original implementation | [MIT](LICENSE) prepared for Angus Kennedy's own code only | Confirm the grant and copyright line before making the code public. Keep the [scope notice](NOTICE.md) with it. |
+| Original implementation | [MIT](LICENSE) confirmed for original code only | Retain the copyright and permission notices and the [scope notice](NOTICE.md) with the code. |
 | Game and setting | Pending | Obtain written terms for the name, branding, playtest material, text, tables, characters and examples used in this implementation, or remove uncleared material. Check the permitted channels, modification rights and required credits. |
 | Art and visual assets | Pending | Record creator, source and reuse terms for the setup cover, ford map, ink texture, mark, grain and six NPC SVGs. Replace any assets without permission. |
 | Third-party code and fonts | Separate upstream licences | Keep the bundled index and seven complete notices, including both Lucide and Feather terms. Recheck on dependency changes. |
