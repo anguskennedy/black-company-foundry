@@ -1,6 +1,6 @@
-// Used only by npm run test:foundry:live. The game server gets a fresh data
-// directory, a single disposable world, and no network-facing listener.
-import { spawn } from 'node:child_process'
+// The installer and multiplayer tests use fresh data directories. Only
+// the multiplayer test needs a disposable world. Both bind to loopback.
+import { execFileSync, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdir, mkdtemp, readFile, writeFile, symlink, rm, access } from 'node:fs/promises'
@@ -10,9 +10,12 @@ import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 
+import { archive, source, staged } from '../distribution.mjs'
+import { verifyPackage } from '../verify-package.mjs'
+
 const json = async (path) => JSON.parse(await readFile(path, 'utf8'))
 
-export async function rehearsal(test) {
+export async function rehearsal(test, { setup = false } = {}) {
   const app = resolve(
     process.env.FOUNDRY_APP || '/Applications/Foundry Virtual Tabletop.app/Contents/Resources/app',
   )
@@ -23,8 +26,8 @@ export async function rehearsal(test) {
   const { release } = await json(join(app, 'package.json'))
   assert.equal(release.generation + '.' + release.build, '14.371')
   await access(license)
-  const built = resolve('output/foundry/black-company')
-  const { version } = await json(join(built, 'system.json'))
+  await verifyPackage()
+  const { version } = source
   const probe = createServer()
   probe.listen(0, '127.0.0.1')
   await once(probe, 'listening')
@@ -40,24 +43,33 @@ export async function rehearsal(test) {
     log = '',
     done
   try {
-    await Promise.all([config, worlds, systems].map((dir) => mkdir(dir, { recursive: true })))
+    const dirs = setup ? [config, systems] : [config, systems, worlds]
+    await Promise.all(dirs.map((dir) => mkdir(dir, { recursive: true })))
     await symlink(license, join(config, 'license.json'))
-    await symlink(built, join(systems, 'black-company'), 'dir')
     await writeFile(
       join(config, 'options.json'),
       JSON.stringify({ port, hostname: 'localhost', upnp: false, telemetry: false }),
     )
-    await writeFile(
-      join(worlds, 'world.json'),
-      JSON.stringify({
-        id: world,
-        title: 'Local rehearsal',
-        system: 'black-company',
-        coreVersion: '14.371',
-        systemVersion: version,
-        compatibility: { minimum: '14', verified: '14.371' },
-      }),
-    )
+    if (!setup) {
+      // Exercise the actual flat distribution ZIP in a clean system folder.
+      const installed = join(systems, source.id)
+      execFileSync('unzip', ['-q', join(staged, archive), '-d', installed])
+      assert.deepEqual(
+        await json(join(installed, 'system.json')),
+        await json(join(staged, 'system.json')),
+      )
+      await writeFile(
+        join(worlds, 'world.json'),
+        JSON.stringify({
+          id: world,
+          title: 'Local rehearsal',
+          system: 'black-company',
+          coreVersion: '14.371',
+          systemVersion: version,
+          compatibility: { minimum: '14', verified: '14.371' },
+        }),
+      )
+    }
     // Foundry uses hostname for invitation links. Restrict the actual socket
     // independently, in this short-lived server process only.
     const guard = new URL(
@@ -79,7 +91,7 @@ export async function rehearsal(test) {
         guard.href,
         join(app, 'main.mjs'),
         '--dataPath=' + root,
-        '--world=' + world,
+        ...(setup ? [] : ['--world=' + world]),
         '--noupnp',
         '--port=' + port,
       ],
@@ -93,13 +105,13 @@ export async function rehearsal(test) {
     for (let i = 0; !log.includes('Server started and listening'); i++) {
       if (child.exitCode !== null || i >= 450)
         throw Error(
-          'Temporary Foundry world did not start. Check core version, licence and EULA acceptance.',
+          'Temporary Foundry server did not start. Check core version, licence and EULA acceptance.',
         )
       await delay(100)
     }
     // Allow the core to initialise its invitation links after binding.
     await delay(12000)
-    await test({ url, world, version })
+    await test({ url, world, version, systems })
   } finally {
     if (child && child.exitCode === null && child.signalCode === null) {
       child.kill('SIGTERM')

@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
+import { staged, publishedManifest } from './distribution.mjs'
 const app =
   process.env.FOUNDRY_APP || '/Applications/Foundry Virtual Tabletop.app/Contents/Resources/app'
 const pkg = 'output/foundry/black-company'
@@ -15,7 +16,16 @@ globalThis.release = { ...release, version: release.generation + '.' + release.b
 globalThis.getDocumentClass = (name) => core.documents['Base' + name]
 const system = new core.packages.BaseSystem(await json(join(pkg, 'system.json')), { strict: true })
 assert.equal(system.availability, core.CONST.PACKAGE_AVAILABILITY_CODES.VERIFIED)
-assert.equal(system.version, '0.15.0')
+assert.equal(system.version, publishedManifest.version)
+const candidate = new core.packages.BaseSystem(await json(join(staged, 'system.json')), {
+  strict: true,
+})
+assert.equal(candidate.availability, core.CONST.PACKAGE_AVAILABILITY_CODES.VERIFIED)
+for (const key of [
+  'id', 'version', 'license', 'readme', 'changelog', 'url', 'bugs', 'manifest', 'download',
+]) {
+  assert.equal(candidate[key], publishedManifest[key], key)
+}
 const cover = system.media.find((entry) => entry.type === 'setup')
 const coverPath = cover?.thumbnail || cover?.url
 assert.equal(coverPath, `systems/${system.id}/company-cover.webp`)
@@ -2426,5 +2436,6 @@ for (const term of [
 console.log(
   'Foundry',
   globalThis.release.version,
-  'verified 0.15.0, closed spell replies, critical field benefits, round opening, continued Fire Talent, exemptions, paid Snags and Undo, group Dispel and undo, enchanted weapon transfer and undo, multi-owner spells and retries, anchor requests, support expiry, siege injuries, errancy, stun timing, conscious casualties, persistent sorcery, multi-player captures, siege days and positions, player awards, stores and money, shared approaches, field wounds, delegated rolls, actors, visibility, player approval, treatment, trauma, group tests, advancement, supplies, equipment, ambush, restraint, pursuit, battles, sieges, spell approval, preparation, undo, replay, squad handover, objectives, hazards, shared awards and wider losses.',
+  'verified',
+  system.version + ', both manifests, closed spell replies, critical field benefits, round opening, continued Fire Talent, exemptions, paid Snags and Undo, group Dispel and undo, enchanted weapon transfer and undo, multi-owner spells and retries, anchor requests, support expiry, siege injuries, errancy, stun timing, conscious casualties, persistent sorcery, multi-player captures, siege days and positions, player awards, stores and money, shared approaches, field wounds, delegated rolls, actors, visibility, player approval, treatment, trauma, group tests, advancement, supplies, equipment, ambush, restraint, pursuit, battles, sieges, spell approval, preparation, undo, replay, squad handover, objectives, hazards, shared awards and wider losses.',
 )

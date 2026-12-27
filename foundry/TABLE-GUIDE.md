@@ -1,6 +1,6 @@
 # First session in Foundry
 
-**The Black Company 0.15.0** · Playtest 3.1 · Foundry VTT 14 Stable 13, build 371
+**The Black Company 1.0.0** · Playtest 3.1 · Foundry VTT 14 Stable 13, build 371
 
 [Install the system](../README.md#install-for-development) · [Player reference](#player-reference) · [If play stalls](#if-play-stalls) · [Full reference](README.md)
 

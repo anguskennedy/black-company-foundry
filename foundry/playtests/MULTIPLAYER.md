@@ -2,14 +2,15 @@
 
 Run this from the repository root after `npm ci`. The portable suite uses `npm test`. The separate `npm run test:foundry` command checks the built system with installed core data classes and simulated clients. This rehearsal opens three separate Chromium sessions against a running Foundry 14.371 server.
 
-## Run the rehearsal
+## Run the checks
 
 1. Install Foundry VTT 14 Stable 13, build 371. Complete the normal activation and licence acceptance in Foundry. Close the application before testing.
 2. Use the default Mac installation, or set `FOUNDRY_APP` to the directory containing `main.mjs`, `common/server.mjs` and `package.json`. Set `FOUNDRY_LICENSE` to the local path of an existing activated `Config/license.json` if using a different user data location. Keep the licence file private.
 3. If needed, install Playwright's browser with `npx playwright install chromium`.
-4. Run `npm run test:foundry:live`. Look for **LIVE PASSED** and the version number. A missing dependency, timeout or failed assertion exits with an error.
+4. Run `npm run test:foundry:install` to try the installer. A new Foundry setup fetches a manifest and the actual ZIP from a server on loopback. The check reads back the system identity, version and installed files. Look for **INSTALL PASSED**. This check uses temporary download addresses, so it works before publication.
+5. Run `npm run test:foundry:live`. Look for **LIVE PASSED** and the version number. A missing dependency, timeout or failed assertion exits with an error.
 
-The command rebuilds the local package, starts an isolated server on a free loopback port and creates a temporary world with a random name. The test directory links to the built system and installed licence. The test checks the world identity before adding fixtures. It never joins a saved world. The server shuts down and its temporary directory is removed on completion or test failure. This local setup requires permission to create symbolic links. Never point it at a hosted game.
+Each command rebuilds the package, starts an isolated server on a free loopback port and links to the installed licence. The multiplayer rehearsal extracts the staged ZIP into a new system folder and creates a temporary world with a random name. The test checks the world identity before adding fixtures. It never joins a saved world. The server shuts down and its temporary directory is removed on completion or test failure. This local setup requires permission to create symbolic links. Never point it at a hosted game.
 
 ## What to watch for
 

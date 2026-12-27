@@ -1,6 +1,6 @@
 # The Black Company for Foundry
 
-Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 0.15.0
+Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 1.0.0 · private candidate
 
 **[Start your first session](TABLE-GUIDE.md)** · [Player reference](TABLE-GUIDE.md#player-reference) · [If play stalls](TABLE-GUIDE.md#if-play-stalls) · [Multiplayer checks](playtests/MULTIPLAYER.md)
 
@@ -13,6 +13,10 @@ Open **Actors → Table & guide** or use the Table button in a sheet or encounte
 | Cast a spell | [Shared sorcery](#shared-sorcery-in-060) · [Persistent sorcery](#persistent-sorcery) · [Counterspells](#changes-in-0132) |
 | After the fight | [Treatment](#care-and-recovery) · [Trauma](#trauma) · [Advancement](#advancement-and-milestones) |
 | Try a sample | [Stitch](#play-stitch) · [Flint](#play-flint) · [Optional encounter](#optional-sample) |
+
+## Changes in 1.0.0
+
+The private 1.0.0 candidate packages the same game code and data as 0.15.0. The rules are unchanged and existing worlds need no conversion. The manual ZIP includes [installation and recovery instructions](static/README.md), [licence information](../NOTICE.md) and third-party notices. The [distribution checklist](../DISTRIBUTION.md) covers the separate manifest installer and the permissions still needed before publication.
 
 ## Changes in 0.15.0
 
@@ -489,26 +493,27 @@ The system tracks ingredients, prepared spells and concentration in `system.spen
 
 ## Build and verify
 
-Run from the project root with the existing npm dependencies and the macOS zip utility.
+Run from the project root with the existing npm dependencies and Info-ZIP `zip` and `unzip`.
 
 ```sh
-npm run build:foundry
 npm run test:foundry
+npm run verify:foundry
 npm test
+node foundry/playtests/rule-checks-060.mjs
 node foundry/playtests/rule-checks-080.mjs
 node foundry/playtests/rule-checks-0120.mjs
 node foundry/playtests/rule-checks-0130.mjs
 ```
 
-The four comparison scripts report 220 matches in 0.15.0. The last reports 74 of 74, including the original 65 comparisons and nine checks for the agreed rulings and workflows.
+The four comparison scripts report 220 matches in 1.0.0. The last reports 74 of 74, including the original 65 comparisons and nine checks for the agreed rulings and workflows.
 
 The Foundry test command rebuilds, runs the play tests and uses the installed core's common data classes to check the manifest, both soldiers and enemies. Adapter tests simulate private, blind and public rolls, ownership, player approval, concurrent edits, defeated markers, undo and replay with stubbed client and transport. It assumes the standard Mac app location. Set `FOUNDRY_APP` to the directory containing `common/server.mjs` and `package.json` to override it. No licence file or world database is read by these tests.
 
-The build produces [black-company.zip](../output/foundry/black-company.zip) and its unpacked sibling folder. For a new installation, place the entire `black-company` folder under Foundry's `Data/systems/` and restart Foundry. On this Mac the system manifest is at `~/Library/Application Support/FoundryVTT/Data/systems/black-company/system.json`. Rebuilding the archive leaves the installed copy alone.
+The build produces `output/foundry/black-company.zip` and its unpacked sibling folder. For a new installation, place the entire `black-company` folder under Foundry's `Data/systems/` and restart Foundry. On this Mac the system manifest is at `~/Library/Application Support/FoundryVTT/Data/systems/black-company/system.json`. Rebuilding the archive leaves the installed copy alone.
 
 ## Live rehearsal
 
-In 0.15.0 a GM and two players passed the [three-client rehearsal](playtests/MULTIPLAYER.md) in a temporary Foundry 14.371 world. Stitch reconnected mid-response. The GM applied a spell, used Undo and closed a refusal. Two simultaneous field attempts survived a GM reconnect. The first applied once after a double-click and the other expired. A handover to a reserve and back restored the exact previous permissions. Run this check separately with `npm run test:foundry:live`.
+In 1.0.0 the staged ZIP passed the local **Install System** check. A GM and two players passed the [three-client rehearsal](playtests/MULTIPLAYER.md) in a temporary Foundry 14.371 world. Stitch reconnected mid-response. The GM applied a spell, used Undo and closed a refusal. Two simultaneous field attempts survived a GM reconnect. The first applied once after a double-click and the other expired. A handover to a reserve and back restored the exact previous permissions. Run this check separately with `npm run test:foundry:live`.
 
 For 0.14.0, a GM and two players used test copies of Flint and Stitch in a temporary Foundry 14.371 world. A prepared Fire Talent spared Flint on release. The sheet refused a weapon roll while a permanent anchor awaited review and directed the attack to the board afterwards. From his sheet Flint chose Ignite. Stitch’s player chose one stress before rolling Agility, and the GM applied the result. Undo restored treatment, stress and the original spell. After all three clients reloaded, Flint chose Extinguish with the same exemption and no further damage. The GM also used controlled critical rolls to record a narrative benefit and double progress on an ordinary field objective.
 

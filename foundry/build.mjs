@@ -1,13 +1,25 @@
 import { build, runnerImport } from 'vite'
-import { readFile, writeFile, copyFile, mkdir } from 'node:fs/promises'
+import { readFile, writeFile, copyFile, mkdir, mkdtemp, rename, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { execFileSync } from 'node:child_process'
+import assert from 'node:assert/strict'
+import {
+  assets,
+  checkFiles,
+  checkZip,
+  dependencies,
+  dependencyNotice,
+  files,
+  fonts,
+  libraries,
+  local as outDir,
+  makeZip,
+  noticePath,
+  output,
+} from './distribution.mjs'
 
-const outDir = resolve('output/foundry/black-company')
-// Build with an isolated public directory. Never ship the web app's private forms.
-await build({
+const result = await build({
   configFile: false,
-  publicDir: 'foundry/static',
+  publicDir: false,
   define: { 'process.env.NODE_ENV': '"production"' },
   build: {
     outDir,
@@ -16,6 +28,27 @@ await build({
     lib: { entry: 'foundry/main.mjs', formats: ['es'], fileName: () => 'company.mjs' },
   },
 })
+// A new runtime dependency needs an explicit notice before it can ship.
+const bundled = new Set()
+for (const { output } of [result].flat()) {
+  for (const chunk of output) {
+    if (chunk.type !== 'chunk') continue
+    for (const id of Object.keys(chunk.modules)) {
+      const pkg = id.split('/node_modules/').at(-1)
+      if (pkg !== id)
+        bundled.add(
+          pkg
+            .split('/')
+            .slice(0, pkg.startsWith('@') ? 2 : 1)
+            .join('/'),
+        )
+    }
+  }
+}
+assert.deepEqual(bundled, new Set(libraries), 'Review bundled library notices')
+for (const [dir, names] of Object.entries(assets)) {
+  for (const name of names) await copyFile(join(dir, name), join(outDir, name))
+}
 const {
   module: { shared },
 } = await runnerImport(resolve('src/files.ts'), { configFile: false })
@@ -27,24 +60,39 @@ for (const name of ['stitch', 'flint']) {
   sample.exportedAt = '2026-12-24T00:00:00.000Z'
   await writeFile(join(outDir, name + '.json'), JSON.stringify(sample, null, 2))
 }
-for (const art of ['ink.webp', 'grain.svg', 'mark.svg']) {
-  await copyFile('public/art/' + art, join(outDir, art))
-}
+await copyFile('LICENSE', join(outDir, 'LICENSE.txt'))
+await copyFile('NOTICE.md', join(outDir, 'NOTICE.md'))
 await mkdir(join(outDir, 'licences'), { recursive: true })
-for (const font of ['im-fell-english', 'ibm-plex-sans']) {
-  const dir = 'node_modules/@fontsource/' + font
-  const weight = font === 'ibm-plex-sans' ? 500 : 400
-  await copyFile(
-    join(dir, 'files', font + '-latin-' + weight + '-normal.woff2'),
-    join(outDir, font + '.woff2'),
-  )
-  await copyFile(join(dir, 'LICENSE'), join(outDir, 'licences', font + '.txt'))
+const index = [
+  '# Bundled software and fonts',
+  '',
+  'Lucide also includes the Feather MIT notice in its licence file.',
+  '',
+  '| Package | Version | Terms |',
+  '| --- | --- | --- |',
+]
+for (const name of dependencies) {
+  const dir = join('node_modules', name)
+  const { notice, row } = await dependencyNotice(name)
+  await writeFile(join(outDir, noticePath(name)), notice)
+  index.push(row)
+  if (name.startsWith('@fontsource/')) {
+    const font = name.split('/')[1]
+    await copyFile(
+      join(dir, 'files', font + '-latin-' + fonts[font] + '-normal.woff2'),
+      join(outDir, font + '.woff2'),
+    )
+  }
 }
-for (const name of ['react', 'react-dom', 'scheduler', 'zod', 'lucide-react']) {
-  const dir = 'node_modules/' + name
-  const licence = await readFile(join(dir, 'LICENSE')).catch(() => readFile(join(dir, 'LICENSE.txt')))
-  await writeFile(join(outDir, 'licences', name + '.txt'), licence)
+await writeFile(join(outDir, 'THIRD-PARTY.md'), index.join('\n') + '\n')
+await checkFiles(outDir, files)
+const temp = await mkdtemp(join(output, '.manual-'))
+try {
+  const zip = join(temp, 'black-company.zip')
+  await makeZip(output, 'black-company/', zip)
+  await checkZip(zip, outDir, 'black-company/', await readFile(join(outDir, 'system.json')))
+  await rename(zip, join(output, 'black-company.zip'))
+  console.log('Verified manual archive', join(output, 'black-company.zip'))
+} finally {
+  await rm(temp, { recursive: true, force: true })
 }
-const zip = resolve('output/foundry/black-company.zip')
-execFileSync('zip', ['-q', '-r', '-FS', zip, 'black-company'], { cwd: resolve(outDir, '..') })
-console.log('System archive', zip)
