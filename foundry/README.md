@@ -1,6 +1,6 @@
 # The Black Company for Foundry
 
-Playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · [System 1.1.0](TABLE-GUIDE.md#install-on-the-forge)
+Playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · [System 1.1.1](TABLE-GUIDE.md#install-on-the-forge)
 
 **[Start your first session](TABLE-GUIDE.md)** · [Player reference](TABLE-GUIDE.md#player-reference) · [If play stalls](TABLE-GUIDE.md#if-play-stalls) · [Multiplayer checks](playtests/MULTIPLAYER.md)
 

@@ -15,8 +15,17 @@ assert.equal(source.id, 'black-company')
 assert.match(source.version, /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/)
 export const staged = join(output, 'release', source.version)
 export const archive = source.id + '-' + source.version + '.zip'
+// The Bazaar reads Manifest+ artwork outside Foundry, before the system's
+// local "setup" image can be resolved. Pin its public URLs to this release.
+const artworkBase = repository.replace('github.com/', 'raw.githubusercontent.com/') +
+  '/v' + source.version + '/'
 export const publishedManifest = {
   ...source,
+  media: [
+    { type: 'cover', url: artworkBase + 'foundry/static/company-cover.webp', caption: source.title },
+    { type: 'icon', url: artworkBase + 'public/art/mark.svg', caption: source.title },
+    ...source.media,
+  ],
   url: repository,
   bugs: repository + '/issues',
   manifest: repository + '/releases/latest/download/system.json',

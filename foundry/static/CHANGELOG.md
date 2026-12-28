@@ -1,5 +1,10 @@
 # The Black Company for Foundry VTT
 
+## 1.1.1
+
+- Provides public cover and icon URLs for The Forge Bazaar. Foundry Setup still uses the bundled artwork offline.
+- No changes to game rules, soldiers, worlds or character creation.
+
 ## 1.1.0
 
 - Adds player enlistment inside Foundry. The GM can open or pause one recruit per player, allow a replacement or roll a reserve.

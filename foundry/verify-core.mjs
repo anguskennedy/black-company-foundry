@@ -29,6 +29,9 @@ for (const key of [
 const cover = system.media.find((entry) => entry.type === 'setup')
 const coverPath = cover?.thumbnail || cover?.url
 assert.equal(coverPath, `systems/${system.id}/company-cover.webp`)
+for (const { type, url } of publishedManifest.media) {
+  assert.equal(candidate.media.find((entry) => entry.type === type)?.url, url)
+}
 const artwork = await readFile(join(pkg, coverPath.slice(`systems/${system.id}/`.length)))
 assert.equal(artwork.toString('ascii', 8, 12), 'WEBP')
 const hooks = {}

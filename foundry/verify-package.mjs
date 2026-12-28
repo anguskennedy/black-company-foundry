@@ -29,6 +29,21 @@ export async function verifyPackage(dir = staged) {
   const manifest = await read(dir, 'system.json')
   assert.deepEqual(JSON.parse(manual), source)
   assert.deepEqual(JSON.parse(manifest), publishedManifest)
+  const artwork = JSON.parse(manifest).media
+  assert.deepEqual(artwork.filter((m) => m.type === 'setup'), source.media)
+  for (const [type, path] of [
+    ['cover', 'foundry/static/company-cover.webp'],
+    ['icon', 'public/art/mark.svg'],
+  ]) {
+    const entries = artwork.filter((m) => m.type === type)
+    assert.equal(entries.length, 1, 'Expected a single Bazaar ' + type)
+    assert.equal(
+      entries[0].url,
+      'https://raw.githubusercontent.com/anguskennedy/black-company-foundry/v' +
+        source.version + '/' + path,
+    )
+    await assertCopy(path.split('/').at(-1), path)
+  }
   for (const key of ['url', 'bugs', 'manifest', 'download']) assert(!Object.hasOwn(source, key))
   assert.deepEqual(source.compatibility, { minimum: '14.371', verified: '14.371', maximum: '14' })
   const refs = [
