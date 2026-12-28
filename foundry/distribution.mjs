@@ -1,5 +1,6 @@
 // These are the only inputs allowed into an install. Never walk the working
 // tree, the creator's public directory, or a previous archive to collect files.
+import { createRequire } from 'node:module'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -40,10 +41,42 @@ export const assets = {
   ],
   'public/art': ['ink.webp', 'grain.svg', 'mark.svg'],
 }
-export const libraries = ['lucide-react', 'react', 'react-dom', 'scheduler', 'zod']
+export const libraries = [
+  'lucide-react',
+  'react',
+  'react-dom',
+  'scheduler',
+  'zod',
+  '@radix-ui/utils',
+  '@radix-ui/react-dialog',
+  '@radix-ui/react-compose-refs',
+  '@radix-ui/react-context',
+  '@radix-ui/react-dismissable-layer',
+  '@radix-ui/react-focus-guards',
+  '@radix-ui/react-focus-scope',
+  '@radix-ui/react-id',
+  '@radix-ui/react-portal',
+  '@radix-ui/react-presence',
+  '@radix-ui/react-primitive',
+  '@radix-ui/react-slot',
+  '@radix-ui/react-use-callback-ref',
+  '@radix-ui/react-use-controllable-state',
+  '@radix-ui/react-use-effect-event',
+  '@radix-ui/react-use-layout-effect',
+  'get-nonce',
+  'react-remove-scroll',
+  'react-remove-scroll-bar',
+  'react-style-singleton',
+  'tslib',
+  'use-callback-ref',
+  'use-sidecar',
+]
 export const fonts = { 'im-fell-english': 400, 'ibm-plex-sans': 500 }
 export const dependencies = [
   ...libraries,
+  'tailwindcss',
+  '@fontsource/cinzel',
+  '@fontsource/eb-garamond',
   ...Object.keys(fonts).map((name) => '@fontsource/' + name),
 ]
 export const noticePath = (name) => 'licences/' + name.split('/').at(-1) + '.txt'
@@ -52,6 +85,8 @@ export const files = [
   ...dependencies.map(noticePath),
   ...Object.keys(fonts).map((name) => name + '.woff2'),
   'company.mjs',
+  'generator.mjs',
+  'generator.css',
   'flint.json',
   'stitch.json',
   'NOTICE.md',
@@ -60,16 +95,30 @@ export const files = [
 ].sort()
 
 export async function dependencyNotice(name) {
-  const dir = join('node_modules', name)
-  const { version, license, homepage } = JSON.parse(
+  // Radix's scrolling helpers use tslib 2, which can differ from the root version.
+  const dir =
+    name === 'tslib'
+      ? join(
+          createRequire(resolve('node_modules/react-remove-scroll/package.json')).resolve(
+            'tslib/package.json',
+          ),
+          '..',
+        )
+      : join('node_modules', name)
+  const { version, license, homepage, repository } = JSON.parse(
     await readFile(join(dir, 'package.json'), 'utf8'),
   )
   const notice = await readFile(join(dir, 'LICENSE')).catch((err) => {
     if (err.code !== 'ENOENT') throw err
     return readFile(join(dir, 'LICENSE.txt'))
   })
-  assert(notice.length && version && license && homepage, 'Incomplete licence metadata: ' + name)
-  const row = `| [${name}](${homepage}) | ${version} | [${license}](${noticePath(name)}) |`
+  const url =
+    homepage ||
+    (typeof repository === 'string' ? repository : repository?.url)
+      ?.replace(/^git\+/, '')
+      .replace(/\.git$/, '')
+  assert(notice.length && version && license && url, 'Incomplete licence metadata: ' + name)
+  const row = `| [${name}](${url}) | ${version} | [${license}](${noticePath(name)}) |`
   return { notice, row }
 }
 

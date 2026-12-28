@@ -1,5 +1,5 @@
 import { slug } from '../src/rules/tables'
-import { specials } from '../src/rules/gear'
+import { armour, loadout, specials, tools } from '../src/rules/gear'
 import type { Live, Test } from './play'
 import type { Soldier } from '../src/schema'
 
@@ -216,6 +216,52 @@ export const catalogue: Entry[] = [
     detail: 'Shared by weapons using this ammunition.',
   })),
 ]
+// Keep issue weights and IDs identical to the portable Soldier's starting kit.
+const kit = (tool = '', mail = '', special = '') =>
+  loadout('', tool, mail, special, false, false, false).items
+const supplies = [
+  ...kit(),
+  ...tools.map((name) => kit(name).at(-1)!),
+  ...armour.map((name) => kit('', name).at(-1)!),
+  ...['Mechanical tools', 'Surgeon’s tools'].map((name) => kit('', '', name).at(-1)!),
+]
+export const stockCatalogue: Entry[] = [
+  ...catalogue,
+  ...supplies
+    .filter((item) => !catalogue.some((entry) => entry.id === item.id))
+    .map((item) => ({
+      id: item.id,
+      name: item.name,
+      group: armour.includes(item.name) ? 'Armour' : 'Supplies',
+      lb: item.weightLb / item.quantity,
+      detail: [item.notes, armourNote(item.id)].filter(Boolean).join(' · '),
+    })),
+]
+
+const icons: Record<string, string> = {
+  Melee: 'sword',
+  Ranged: 'target',
+  Armour: 'shield',
+  Ammunition: 'barrel',
+  Supplies: 'item-bag',
+}
+export const equipmentItems = stockCatalogue.map(({ id, name, group, lb }) => ({
+  name,
+  group,
+  img: 'icons/svg/' + icons[group] + '.svg',
+  type: 'equipment',
+  system: { key: id, lb: lb ?? null, notes: '' },
+}))
+export function missingEquipment(existing: { name: string; system: { key?: string | null } }[]) {
+  return equipmentItems.filter(
+    ({ name, system }) =>
+      !existing.some(
+        (item) =>
+          item.system.key === system.key || item.name.trim().toLowerCase() === name.toLowerCase(),
+      ),
+  )
+}
+
 export function equipmentContexts(s: Live, t: Test) {
   const id = t.weapon?.id
   const list: { name: string; label: string; value: number }[] = []

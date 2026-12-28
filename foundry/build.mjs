@@ -1,3 +1,4 @@
+import tailwindcss from '@tailwindcss/vite'
 import { build, runnerImport } from 'vite'
 import { readFile, writeFile, copyFile, mkdir, mkdtemp, rename, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -28,9 +29,37 @@ const result = await build({
     lib: { entry: 'foundry/main.mjs', formats: ['es'], fileName: () => 'company.mjs' },
   },
 })
+// The wizard runs in its own document so Foundry, modules and the generator
+// keep their own styles, dialogs, focus, key bindings and scrolling.
+const wizard = await build({
+  configFile: false,
+  publicDir: 'public',
+  plugins: [tailwindcss()],
+  define: { 'process.env.NODE_ENV': '"production"' },
+  experimental: {
+    renderBuiltUrl(file, { type }) {
+      if (type === 'public') {
+        assert(['art/grain.svg', 'art/ink.webp'].includes(file))
+        return './' + file.slice(4)
+      }
+    },
+  },
+  build: {
+    outDir,
+    copyPublicDir: false,
+    emptyOutDir: false,
+    target: 'es2023',
+    lib: {
+      entry: 'foundry/generator.tsx',
+      formats: ['es'],
+      fileName: () => 'generator.mjs',
+      cssFileName: 'generator',
+    },
+  },
+})
 // A new runtime dependency needs an explicit notice before it can ship.
 const bundled = new Set()
-for (const { output } of [result].flat()) {
+for (const { output } of [result, wizard].flat()) {
   for (const chunk of output) {
     if (chunk.type !== 'chunk') continue
     for (const id of Object.keys(chunk.modules)) {
@@ -51,7 +80,7 @@ for (const [dir, names] of Object.entries(assets)) {
 }
 const {
   module: { shared },
-} = await runnerImport(resolve('src/files.ts'), { configFile: false })
+} = await runnerImport(resolve('src/enlistment.ts'), { configFile: false })
 const {
   module: { example },
 } = await runnerImport(resolve('tests/fixtures.ts'), { configFile: false })
@@ -76,7 +105,7 @@ for (const name of dependencies) {
   const { notice, row } = await dependencyNotice(name)
   await writeFile(join(outDir, noticePath(name)), notice)
   index.push(row)
-  if (name.startsWith('@fontsource/')) {
+  if (name.startsWith('@fontsource/') && Object.hasOwn(fonts, name.split('/')[1])) {
     const font = name.split('/')[1]
     await copyFile(
       join(dir, 'files', font + '-latin-' + fonts[font] + '-normal.woff2'),

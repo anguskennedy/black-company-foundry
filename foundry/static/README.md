@@ -2,6 +2,14 @@
 
 Unofficial system for Playtest 3.1. Use a licensed Foundry VTT 14 Stable 13, build 371. The rulebook and Foundry application are separate.
 
+## Install from a manifest
+
+In The Forge, open **Bazaar → Install from Manifest URL**. In Foundry Setup, open **Game Systems → Install System**. Paste this address to install the latest release and enable update checks.
+
+```text
+https://github.com/anguskennedy/black-company-foundry/releases/latest/download/system.json
+```
+
 ## Install by hand
 
 1. Shut down Foundry. Back up any existing system folder and affected worlds outside your active user data directory.
@@ -10,7 +18,21 @@ Unofficial system for Playtest 3.1. Use a licensed Foundry VTT 14 Stable 13, bui
 
 ## Start a table
 
-Create a test world with **The Black Company**. Open **Actors → Table & guide → Quick guide**. Import a soldier or try Stitch and Flint. Give each player ownership of the appropriate actor. **Table & guide → Requests** collects rolls and decisions waiting for that account. Reconnect with the same account to finish a pending action.
+Create a world with **The Black Company** and add a Foundry account for each player.
+
+1. As GM, choose **Actors → Enlistment**. Select **Open enlistment** beside a player or **Open for all unassigned players** to start several recruits together. No general Actor creation permission is needed.
+2. Each player chooses **Actors → Enlist a soldier**. Use **Save & close** and **Resume enlistment** to pause between decisions.
+3. Review the soldier and choose **Join the Company**. Foundry opens the finished sheet and assigns the soldier to the player. If the player has a borrowed soldier, the GM completes the switch under **Squad → Player handover**.
+
+Drafts, true names and private notes stay in the browser. Return with the same player account, device, browser profile and Foundry address. Clearing site data loses this information. Open **Record → Private record** on a finished sheet to read it.
+
+As GM, use **Allow replacement** to keep the previous soldier and their history, or **Enlist a reserve** to create an unassigned soldier. You can also import a standalone soldier or try Stitch and Flint. Open **Actors → Table & guide** for the quick guide and requests awaiting your account.
+
+## Equipment
+
+Open **Items → Equipment catalogue** as GM to preview and create the missing standard equipment. These reusable templates are visible to players. Existing names and profiles are skipped. Use **Create Item** for loose gear and set its permissions before sharing it.
+
+Drag a template from Items onto an enlisted Soldier sheet outside combat. Confirm quantity and unit weight in pounds. Enter a weight when none is supplied. The gear appears in **Kit**. Use **Stores** to move existing supplies between Soldiers.
 
 ## Update or roll back
 

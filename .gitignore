@@ -24,8 +24,8 @@ playwright-report/
 /exports/
 /Black-Company-Codex.md
 
-# The separate local character creator shares the rules and soldier format.
-# Only the Foundry system and its dependencies belong in this repository.
+# Foundry and the local app share the wizard, its styles and the rules.
+# Keep the standalone ledger, original PDF forms and private materials local.
 /CREATOR.md
 /RULEBOOK-AUDIT.md
 /VERIFICATION.md
@@ -34,8 +34,8 @@ playwright-report/
 /public/art/march.webp
 /scripts/forms.mjs
 /src/*.tsx
+!/src/ui.tsx
 /src/fields.json
 /src/pdf.ts
-/src/style.css
 /tests/pdf.test.ts
 /tests/stitch.spec.ts

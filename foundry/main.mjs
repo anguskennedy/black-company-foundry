@@ -1,5 +1,6 @@
 import { snapshot, checkApproach, withApproach, checkRuling } from './approach.mjs'
 import { registerTable, tableButton } from './table.mjs'
+import { registerItems, issueItem } from './item-sheet.mjs'
 import { registerSquad, squadButton } from './squad-actions.mjs'
 import { strengthLocked } from './service'
 import { absorb, floor, crumble, sick } from './arcana'
@@ -17,6 +18,7 @@ import {
   cancelInCombat,
 } from './encounter.mjs'
 import { interrupt, magicTest, resolveMagic, publicChoices } from './sorcery'
+import { recruitmentButton, recruitSheet, privateRecord, soldierData } from './recruitment.mjs'
 import { CompanySheet } from './sheet'
 import { skills } from '../src/rules/tables'
 import {
@@ -27,7 +29,6 @@ import {
   injuryRecovery,
   locations,
   modes,
-  newSoldier,
   readSoldier,
   resolveTest,
   testBlock,
@@ -168,18 +169,7 @@ async function enlist(sample, emptyActor, silent = false) {
         'Already enlisted. Opening the existing soldier with all play changes intact.',
       )
     } else {
-      const img = 'systems/black-company/' + (soldier.spells.length ? 'sorcerer.svg' : 'mark.svg')
-      const data = {
-        name: soldier.nickname,
-        type: 'soldier',
-        system: newSoldier(soldier),
-        img,
-        prototypeToken: {
-          actorLink: true,
-          name: soldier.nickname,
-          texture: { src: img },
-        },
-      }
+      const data = soldierData(soldier)
       if (emptyActor) {
         if (emptyActor.system.enlistment) throw Error('This soldier is already enlisted.')
         actor = await emptyActor.update(data)
@@ -233,6 +223,8 @@ class SoldierSheet extends reactWindow(foundry.applications.sheets.ActorSheetV2)
   async _renderHTML() {
     const s = this.actor.system
     if (!s.enlistment) {
+      const recruit = recruitSheet(this.actor)
+      if (recruit) return recruit
       return createElement(
         'div',
         { className: 'bc-paper bc-empty' },
@@ -265,6 +257,7 @@ class SoldierSheet extends reactWindow(foundry.applications.sheets.ActorSheetV2)
     return createElement(CompanySheet, {
       openSpells,
       name: this.actor.name,
+      privateRecord: privateRecord(this.actor),
       live: snapshot(this.actor),
       campaign: campaign(this),
       arcane: arcane(this),
@@ -276,6 +269,11 @@ class SoldierSheet extends reactWindow(foundry.applications.sheets.ActorSheetV2)
       magic: (request) => this.magic(request),
       error,
     })
+  }
+
+  async _onDropItem(event, item) {
+    if (item.type !== 'equipment') return super._onDropItem(event, item)
+    return issueItem(this, item)
   }
 
   async save(changes, hit) {
@@ -504,6 +502,7 @@ registerTable(skillRequest)
 Hooks.once('init', () => {
   registerEncounter()
   registerSquad()
+  registerItems()
   CONFIG.Actor.dataModels.soldier = SoldierData
   foundry.applications.apps.DocumentSheetConfig.registerSheet(Actor, id, SoldierSheet, {
     types: ['soldier'],
@@ -518,6 +517,7 @@ Hooks.on('renderActorDirectory', (_app, html) => {
   const row = document.createElement('div')
   row.className = 'bc-enlist'
   tableButton(row)
+  recruitmentButton(row)
   if (game.user.isGM)
     for (const [name, sample] of [
       ['Add Stitch', 'stitch'],
@@ -527,6 +527,7 @@ Hooks.on('renderActorDirectory', (_app, html) => {
       const button = document.createElement('button')
       button.type = 'button'
       button.textContent = name
+      if (sample) button.className = 'bc-sample'
       button.onclick = () => enlist(sample)
       row.append(button)
     }

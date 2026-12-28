@@ -13,4 +13,4 @@ Angus Kennedy's original code is licensed under the MIT License. See `LICENSE` i
 - Bundled libraries, icons from Lucide and font files retain their own terms. The installed package includes an index in `THIRD-PARTY.md` and the upstream notices in `licences/`.
 - Foundry Virtual Tabletop is separate software. Its [software licence and package development terms](https://foundryvtt.com/article/license/) apply. No Foundry application, licence key or world is included.
 
-**Permission to distribute the RPG material and artwork remains pending.** Keep the repository and both packages private until those permissions are confirmed.
+**Permission to distribute the RPG material and artwork remains pending.** The code licence grants no rights to redistribute that material.

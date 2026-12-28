@@ -15,10 +15,11 @@
   gap: 5px;
   margin: 4px 0 0;
 }
-.bc-enlist button:last-child {
-  grid-column: 1 / -1;
+.bc-enlist .bc-sample {
+  grid-column: auto;
 }
 .bc-enlist button {
+  grid-column: 1 / -1;
   flex: 1;
   white-space: nowrap;
 }
@@ -628,9 +629,6 @@
   }
 }
 
-.bc-enlist button:nth-child(4) {
-  grid-column: 1/-1;
-}
 .bc-skirmish button {
   width: 100%;
   margin-block: 5px;
@@ -907,9 +905,6 @@
 .bc-window .bc-traits button {
   display: block;
   margin-top: 6px;
-}
-.bc-enlist button:nth-child(n + 4) {
-  grid-column: 1/-1;
 }
 
 /* Campaign pages share the parchment and compact controls of the soldier sheet. */
@@ -1291,4 +1286,77 @@
 .bc-window .bc-book aside input[type='search'] {
   margin: 6px 0;
   width: 100%;
+}
+.bc-window .bc-paper.bc-item {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  padding: 16px 20px;
+}
+.bc-window .bc-item .bc-head {
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.bc-window .bc-item .bc-identity img {
+  background: #45352a;
+  border: 2px solid #ad8b58;
+  border-radius: 50%;
+  padding: 10px;
+}
+.bc-window .bc-paper.bc-item button[type='submit'] {
+  margin-top: auto;
+  color: #fff5e1;
+  background-color: var(--red);
+}
+.bc-window .bc-paper.bc-item button[type='submit']:hover {
+  background-color: #60251d;
+}
+.bc-window .bc-paper.bc-item label {
+  display: grid;
+  gap: 4px;
+}
+.bc-window .bc-paper.bc-item :is(input, textarea) {
+  width: 100%;
+}
+.bc-window .bc-paper.bc-item p {
+  margin: 4px 0 0;
+}
+
+/* Enlistment shares the web wizard's self-contained paper and ink styles. */
+.application.bc-generator {
+  min-width: min(375px, 95vw);
+  min-height: min(360px, 90vh);
+  max-width: 100vw;
+  max-height: 100vh;
+}
+.application.bc-generator .window-content {
+  padding: 0;
+  overflow: hidden;
+  background: #f1e7d0;
+}
+.application.bc-generator iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  flex: 1;
+  min-height: 0;
+  border: none;
+}
+.bc-enlist > .bc-recruit {
+  color: #fff3d4;
+  background: #812d21;
+}
+.bc-window .bc-muster .bc-scroll > p {
+  margin: 0 0 12px;
+  line-height: 1.45;
+}
+.bc-window .bc-muster [role='alert'] {
+  color: var(--red);
+}
+.bc-window .bc-muster .bc-scroll > small {
+  display: block;
+  color: var(--muted);
+  line-height: 1.45;
+  margin-bottom: 24px;
 }

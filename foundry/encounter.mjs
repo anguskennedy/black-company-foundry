@@ -222,11 +222,10 @@ function roster(entries) {
   }
   return r
 }
-// During a movement animation the document's prepared x/y follow the sprite.
-// Measure the centre at the saved position, including the actual token size.
+// Use the saved position for both replay and range, even during an animated move.
 function position(t) {
-  const { x, y } = t._source
-  return { _id: t.id, x, y }
+  const { x, y, level, elevation } = t._source
+  return { _id: t.id, x, y, level, elevation }
 }
 function read(combat) {
   const f = structuredClone(state(combat))
@@ -234,7 +233,8 @@ function read(combat) {
   const entries = f.units.map((u) => [u.id, member(combat, u.id)])
   const r = roster(entries)
   const centers = new Map(entries.map(([k, t]) => [k, t.getCenterPoint(t._source)]))
-  const label = String(combat.scene.grid.units ?? 'yd')
+  const grid = combat.scene.grid
+  const label = String(grid.units ?? 'yd')
     .trim()
     .toLowerCase()
   const yards = ['ft', 'feet', 'foot', 'ft.'].includes(label)
@@ -242,6 +242,9 @@ function read(combat) {
     : ['m', 'metres', 'meters', 'metre', 'meter'].includes(label)
       ? 1 / 0.9144
       : 1
+  // Foundry gives x/y in pixels and absolute elevation in scene units.
+  // Adding a level's base here would count its height twice.
+  const unitsPerPixel = grid.distance / grid.size
   const distances = {}
   for (const a of Object.keys(r.names))
     for (const b of Object.keys(r.names)) {
@@ -252,12 +255,12 @@ function read(combat) {
       const x = centers.get(a),
         y = centers.get(b)
       if (!x || !y) throw Error('Missing combat token. Restore it or end the encounter.')
-      distances[a + ':' + b] =
-        Math.round(
-          ((Math.hypot(x.x - y.x, x.y - y.y) * combat.scene.grid.distance * yards) /
-            combat.scene.grid.size) *
-            10,
-        ) / 10
+      const distance = Math.hypot(
+        (x.x - y.x) * unitsPerPixel,
+        (x.y - y.y) * unitsPerPixel,
+        (x.elevation ?? 0) - (y.elevation ?? 0),
+      )
+      distances[a + ':' + b] = Math.round(distance * yards * 10) / 10
     }
   return { f, r, distances }
 }
@@ -611,10 +614,13 @@ async function setup(enlist) {
   )
 }
 
-async function writeChanges(combat, changes) {
+async function writeChanges(combat, changes, before = {}) {
   const linked = [],
     local = []
   for (const [k, patch] of Object.entries(changes)) {
+    // Replay includes untouched opponents. An unchanged synthetic actor can return
+    // no document from update(), just like a cancelled write.
+    if (same(before[k], patch)) continue
     const a = actorAt(combat, k)
     const data = Object.fromEntries(
       Object.entries(patch).map(([key, val]) => ['system.' + key, val]),
@@ -682,7 +688,7 @@ async function commit(combat, before, result, remember = true, move) {
     async (receipt) => {
       let applied
       try {
-        await writeChanges(combat, changes)
+        await writeChanges(combat, changes, old)
         applied = capture(combat, changes)
         if (!same(applied, changes)) throw Error('Some actors could not update. Check the sheets.')
         const update = {
@@ -1289,7 +1295,15 @@ async function command(combat, before, cmd, who) {
       (fight[key] ? 'gained' : 'spent')
   } else throw Error('Unknown command.')
   await commit(combat, before, { fight, changes }, remember)
-  if (positions) await combat.scene.updateEmbeddedDocuments('Token', positions, { animate: false })
+  if (positions) {
+    // A reset must not walk through intervening stair regions on the way back.
+    // In 14.371 displacement tests use the lazy polygon tree even on unviewed floors.
+    for (const region of combat.scene.regions ?? []) void region.polygonTree
+    const movement = Object.fromEntries(
+      positions.map(({ _id, ...point }) => [_id, { waypoints: [{ ...point, action: 'displace' }] }]),
+    )
+    await combat.scene.updateEmbeddedDocuments('Token', positions, { animate: false, movement })
+  }
 }
 
 function resultCard(result, proposal = false) {

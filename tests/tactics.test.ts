@@ -12,7 +12,13 @@ import {
 } from '../foundry/play'
 import { strike, type Enemy, type Quality } from '../foundry/enemies'
 import { count, equipStock, quantity, loot } from '../foundry/service'
-import { catalogue, protection, weaponsFor } from '../foundry/equipment'
+import {
+  catalogue,
+  equipmentItems,
+  missingEquipment,
+  protection,
+  weaponsFor,
+} from '../foundry/equipment'
 import { techniques } from '../foundry/traits'
 import {
   start,
@@ -306,6 +312,32 @@ test('convert existing loot once, merge by weight and share the same spear acros
   Object.assign(a, quantity(a, 'spear', 0))
   expect(actions(a).attacks.some((t) => t.id.includes('spear'))).toBe(false)
 })
+test('directory templates are unique and skip existing names or renamed profiles', () => {
+  const keys = equipmentItems.map((i) => i.system.key)
+  expect(new Set(keys).size).toBe(keys.length)
+  expect(missingEquipment(equipmentItems)).toEqual([])
+  expect(
+    missingEquipment([
+      { name: '  SHIELD ', system: { key: null } },
+      { name: 'Battered steel', system: { key: 'voulge' } },
+    ]).map((i) => i.system.key),
+  ).toEqual(keys.filter((k) => k !== 'shield' && k !== 'voulge'))
+  expect(equipmentItems.find((i) => i.system.key === 'voulge')?.system.lb).toBeNull()
+})
+
+test('issued supplies merge into enlistment stock at their unit weight', () => {
+  const { a } = field()
+  const before = count(a, 'days-rations')
+  const original = structuredClone(a.enlistment.items)
+  const rations = equipmentItems.find((i) => i.system.key === 'days-rations')!
+  expect(rations.system.lb).toBe(2)
+  Object.assign(a, equipStock(a, rations.system.key, 2, rations.system.lb!))
+  expect(count(a, 'days-rations')).toBe(before + 2)
+  expect(a.stock.filter((i) => i.id === 'days-rations')).toHaveLength(1)
+  expect(a.enlistment.items).toEqual(original)
+  expect(() => equipStock(a, 'not-an-item', 1, 0)).toThrow()
+})
+
 test('the full weapon catalogue creates unique, usable sheet entries and enforces hands and Heavy', () => {
   const { a } = field()
   const ids = catalogue.filter((c) => ['Melee', 'Ranged'].includes(c.group)).map((c) => c.id)

@@ -1,5 +1,5 @@
 import { policy } from '../src/rules/rulings'
-import { catalogue, wornId, weaponKey } from './equipment'
+import { catalogue, stockCatalogue, wornId, weaponKey } from './equipment'
 export { weaponKey } from './equipment'
 import { floor, sick } from './arcana'
 import type { Live } from './play'
@@ -229,7 +229,7 @@ export function quantity(s: Live, id: string, n: number): Partial<Live> {
 }
 // Assign an existing loose stack without duplicating weight or supplies.
 export function equipStock(s: Live, id: string, n: number, lb: number, from = ''): Partial<Live> {
-  const entry = catalogue.find((x) => x.id === id)
+  const entry = stockCatalogue.find((x) => x.id === id)
   const items = inventory(s)
   const loose = items.find((x) => x.id === from && x.id.startsWith('loot-'))
   if (!entry || (from && !loose)) throw Error('Choose equipment from the list.')

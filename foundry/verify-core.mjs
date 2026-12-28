@@ -35,7 +35,7 @@ const hooks = {}
 let Sheet
 let panel
 let ordersPanel
-globalThis.CONFIG = { Actor: { dataModels: {} } }
+globalThis.CONFIG = { Actor: { dataModels: {} }, Item: { dataModels: {} } }
 const register = (name, cb) => {
   const prev = hooks[name]
   hooks[name] = prev
@@ -59,7 +59,7 @@ foundry.applications = {
       }
     },
   },
-  sheets: { ActorSheetV2: class {} },
+  sheets: { ActorSheetV2: class {}, ItemSheetV2: class {} },
   apps: {
     DocumentSheetConfig: {
       registerSheet(_actor, _id, sheet, options) {
@@ -120,6 +120,11 @@ globalThis.game = {
   settings: { register: (id, key, config) => squadSettings.set(key, config.default) },
 }
 hooks.init()
+const Equipment = CONFIG.Item.dataModels.equipment
+assert.ok(system.documentTypes.Item.equipment)
+assert.equal(new Equipment({}, { strict: true }).lb, null)
+assert.equal(new Equipment({key:'arrows',lb:0.1}, { strict: true }).lb, 0.1)
+assert.throws(() => new Equipment({key:'missing-item'}, { strict: true }))
 const Enemy = CONFIG.Actor.dataModels.npc
 const npc = new Enemy({}, { strict: true })
 assert.equal(npc.profile, 'watch')
@@ -335,9 +340,9 @@ const tokens = new core.utils.Collection(
       actorLink: true,
       name: k,
       texture: {},
-      _source: { x: [0, 420, 60][i], y: 0 },
+      _source: { x: [0, 420, 60][i], y: 0, elevation: 0, level: 'lower' },
       getCenterPoint(pos) {
-        return { x: pos.x + 30, y: pos.y + 30 }
+        return { x: pos.x + 30, y: pos.y + 30, elevation: pos.elevation }
       },
     },
   ]),
@@ -348,9 +353,12 @@ globalThis.canvas = {
     name: 'Cinder Ford',
     tokens,
     grid: { size: 60, distance: 1 },
-    updateEmbeddedDocuments(type, positions) {
+    updateEmbeddedDocuments(type, positions, options) {
       assert.equal(type, 'Token')
-      for (const { _id, x, y } of positions) Object.assign(tokens.get(_id)._source, { x, y })
+      for (const { _id, ...pos } of positions) {
+        assert.deepEqual(options.movement[_id].waypoints, [{ ...pos, action: 'displace' }])
+        Object.assign(tokens.get(_id)._source, pos)
+      }
     },
   },
 }
@@ -440,6 +448,39 @@ assert.equal(first.distances['medic:foe'], 6)
 // An animated frame may be anywhere on the way to the persisted location.
 tokens.get('hero').x = 179
 assert.equal((await board()).distances['hero:foe'], 7)
+// Token elevation is in scene units, even while the sprite is on a different floor.
+{
+  const grid = canvas.scene.grid
+  const attacker = tokens.get('hero')
+  const target = tokens.get('foe')
+  const original = { ...target._source }
+  canvas.scene.grid = { size: 100, distance: 5, units: 'ft' }
+  attacker._source.elevation = 40
+  Object.assign(target._source, { x: 0, elevation: 100, level: 'upper' })
+  target.elevation = 40
+  const above = await board()
+  assert.equal(above.distances['hero:foe'], 20)
+  assert.equal(above.distances['foe:hero'], 20)
+  assert.equal(above.distances['foe:foe'], 0)
+  await assert.rejects(above.run({ ...hit, distance: 20 }), /fighting range/)
+  Object.assign(target._source, { x: 100, y: -400 })
+  assert.equal((await board()).distances['hero:foe'], 21.1)
+  Object.assign(target._source, { x: 0, y: 0, elevation: 40 })
+  assert.equal((await board()).distances['hero:foe'], 0)
+  canvas.scene.grid = { size: 60, distance: 1, units: 'metres' }
+  attacker._source.elevation = -3
+  Object.assign(target._source, { x: 240, elevation: 0, level: 'lower' })
+  assert.equal((await board()).distances['hero:foe'], 5.5)
+  attacker._source.elevation = 0
+  delete target.elevation
+  Object.assign(target._source, original)
+  canvas.scene.grid = grid
+  const beforeClimb = await board()
+  target._source.elevation = 8
+  await assert.rejects(beforeClimb.run(hit), /fighting range/)
+  target._source.elevation = 0
+  assert.equal(message, undefined)
+}
 visibility = 'blind'
 await assert.rejects(first.run(hit), /Select Public/)
 assert.equal(message, undefined)
@@ -474,8 +515,11 @@ await assert.rejects((await board()).run('losses'), /once/)
 await (await board()).run('undo')
 assert.equal((await board()).f.ranks.wounded.foes, 0)
 await (await board()).run('ranks', { allies: 0, foes: 0 })
+Object.assign(tokens.get('hero')._source, { elevation: 20, level: 'upper' })
 await (await board()).run('restart')
 assert.equal(tokens.get('hero')._source.x, 0)
+assert.equal(tokens.get('hero')._source.elevation, 0)
+assert.equal(tokens.get('hero')._source.level, 'lower')
 assert.equal(foe.damage, 0)
 assert.equal((await board()).f.hits, 0)
 assert.equal((await board()).undo, false)
@@ -1775,8 +1819,8 @@ canvas.scene = {
           ...token.actor,
           system: local,
           update: async (patch) => {
-            local.updateSource(core.utils.expandObject(patch).system)
-            return true
+            const delta = local.updateSource(core.utils.expandObject(patch).system)
+            return Object.keys(delta).length ? local : undefined
           },
         }
         token.actorLink = false

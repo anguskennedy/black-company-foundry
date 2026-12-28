@@ -1,6 +1,15 @@
 # The Black Company for Foundry VTT
 
+## 1.1.0
+
+- Adds player enlistment inside Foundry. The GM can open or pause one recruit per player, allow a replacement or roll a reserve.
+- Keeps unfinished choices, true names and private notes in the player's browser. Joining the Company puts the finished soldier on the Foundry roster directly.
+- Existing soldiers, play history and Annals imports are unchanged.
+
 ## 1.0.0
+
+- Measures encounter range in three dimensions using token elevation. Replay also restores the starting level and elevation for new encounters.
+- Adds a GM preview for standard Items and lets owners drag equipment onto Soldier sheets to issue stock.
 
 - Packages the 0.15.0 rules and table tools for Foundry VTT 14.371. No rule changes or world conversion are required from 0.15.0.
 - Adds offline installation and recovery instructions, code and content notices, and a versioned dependency index.

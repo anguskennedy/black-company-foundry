@@ -1,17 +1,50 @@
 # First session in Foundry
 
-**The Black Company 1.0.0** · Playtest 3.1 · Foundry VTT 14 Stable 13, build 371
+**The Black Company 1.1.0** · Playtest 3.1 · Foundry VTT 14 Stable 13, build 371
 
-[Install the system](../README.md#install-for-development) · [Player reference](#player-reference) · [If play stalls](#if-play-stalls) · [Full reference](README.md)
+[Install on The Forge](#install-on-the-forge) · [Install locally](../README.md#install-for-development) · [Player reference](#player-reference) · [If play stalls](#if-play-stalls) · [Full reference](README.md)
 
 Open **Actors → Table & guide**. The same button appears in the title bar of the soldier sheet, squad window and encounter board. When someone needs you, its label changes to **Table · 1 request** or the current count. The button opens **At the table**. Choose **Requests** for pending actions or **Quick guide** for help with your role.
 
+## Install on The Forge
+
+The GM installs the system once. It includes the generator. Players join through the game invitation and need no local installation.
+
+### Install from a manifest and check for updates
+
+Copy this address for installation and future update checks.
+
+```text
+https://github.com/anguskennedy/black-company-foundry/releases/latest/download/system.json
+```
+
+1. Open [The Bazaar](https://forge-vtt.com/bazaar) and choose **Install from Manifest URL**. Paste the address above. Confirm **The Black Company** and the expected version. [Forge guide to custom installation](https://forums.forge-vtt.com/t/what-is-the-bazaar/4877)
+2. For later releases, open **Check for Updates** or **Update All** and check custom packages. Review the proposed version and select the system update when the table is ready. Back up your world before applying an update. [Forge custom package checks](https://forums.forge-vtt.com/t/server-update-changelog/3635?page=10)
+
+### Optional manual installation
+
+For a one-off install, use [My Foundry](https://forge-vtt.com/setup) → **Table Tools → Summon Import Wizard**. Turn off **Install found packages from the Bazaar**. Select the ZIP `output/foundry/black-company.zip`, click **Analyze** and confirm a single system with no worlds. Importing replaces any existing copy of that system on the account. This ZIP has no update URL. Use the manifest above for update checks. [Custom upload instructions](https://forums.forge-vtt.com/t/how-to-upload-a-modified-version-of-a-module-system/10510)
+
+### Start the game
+
+When nobody is playing, restart the affected server if prompted. For a new campaign, choose **Create a New Game → Blank new Game** in Game Manager or **Create World** in Foundry Setup. Select **The Black Company** and keep the game private. [World creation guide](https://forums.forge-vtt.com/t/how-to-create-a-foundry-vtt-world-on-the-forge/660)
+
+Check the game's Foundry version. This build was tested on **14.371**. Changing the account default can affect other campaigns. [Forge version settings](https://forums.forge-vtt.com/t/foundry-vtt-version-selection/16637)
+
+If [Automatic User Management](https://forums.forge-vtt.com/t/the-user-manager/11039) is on, have each player join once so their name appears in **Enlistment**. Skip manual account creation for those players. For a quick check, open a recruit for one player and have them make a choice, save, then resume at the same game address.
+
 ## Before the session
 
-1. **GM** · Create a world using The Black Company. Create a Foundry user for each player. In Actors, use **Import soldier** with an [Annals soldier export](../FORMAT.md) or add the optional samples Stitch and Flint. Importing the same soldier again opens the existing record and preserves play changes.
-2. **GM** · Open **Squad and field play → Squad**. Under **Player handover**, choose the player and soldier, then **Review handover**. Confirm the assignment and check any grant of Owner access. Assigned soldiers are on duty. Use **Call up** for an unassigned soldier on duty.
-3. **Players** · Sign in as separate users. Open **Table & guide** and select your soldier's name. Check that you can use **In play** and that chat is set to **Public** for shared rolls. The GM can grant Observer access for another soldier you need to see.
-4. **Everyone** · Agree who will run GM reviews. The active GM appears in the Table window. Some actions require that GM to be online. Keep the same accounts after a disconnect.
+1. **GM** · In your Black Company world, check that each player has a Foundry user. Open **Actors → Enlistment**. Choose **Open enlistment** beside a name or **Open for all unassigned players** for a group. Each player receives one blank recruit and needs only normal player permissions.
+2. **Players** · Sign in to that world. Choose **Actors → Enlist a soldier**. Review earlier choices in **Decisions**. Choose **Save & close** if you need a break. Return to **Resume enlistment** with the same account, Foundry address, device and browser profile.
+3. **Players** · Check your sheet, then choose **Join the Company**. Foundry assigns your new soldier, puts them on duty and opens the sheet. Use **Record → Private record** for your true name and private notes. These details and your draft stay in your browser. Anyone with access to that browser profile may be able to read them. Clearing site data removes them.
+4. **Everyone** · Open **Table & guide** and select your soldier's name. Check you can use **In play**. Choose **Public** in chat for shared rolls. Agree who will run reviews. Some actions require the active GM shown in Table to be online. Keep the same accounts after a disconnect.
+
+### Replacements and reserves
+
+Use **Pause** to suspend enlistment. **Reopen** lets the player continue. With **Allow replacement**, players keep their current soldier while they roll another. The first soldier stays in the world with their history. Use **Enlist a reserve** as GM to make an unassigned soldier.
+
+If a player borrowed their soldier through a handover, complete the switch in **Actors → Squad and field play → Squad → Player handover**. Choose the player and new soldier, then **Review handover**. Confirm the assignment and any change in ownership. Use this same process to assign a reserve, a sample or a soldier from **Import soldier**. Importing an [Annals soldier export](../FORMAT.md) again opens the existing record and preserves play changes.
 
 ## Try a field objective
 
@@ -21,7 +54,7 @@ The GM opens **Requests → Review field result**. Check the dice and the propos
 
 ## Run an encounter
 
-1. The GM places the soldiers and any NPCs on the active scene. Use the same linked soldier for ongoing play and separate tokens for distinct enemies. Check the scene's grid scale for range.
+1. The GM places the soldiers and any NPCs on the active scene. Use the same linked soldier for ongoing play and separate tokens for distinct enemies. Check the grid scale and token elevations. Range includes height, so 60 feet straight up measures 20 yards. The GM still checks cover, sight and access between levels.
 2. Choose **New encounter**, review the participants and sides, set an objective and choose **Start encounter**. A field objective and an encounter each have their own progress. [Encounter setup and resolutions](README.md#running-an-encounter)
 3. Use **Round** for opening checks, **Roster** to select combatants, **Action** for options and **Roll details** to review the roll and costs. These shortcuts move within the board and preserve the current selection. **Roll details** appears when there is an action to resolve.
 4. The GM clears any permanent triggers before attacks. A player selects a ready soldier they own and an opponent. Check range, weapon, ammunition and modifiers. A weapon on the sheet offers **Attack on encounter board** during combat.
@@ -37,6 +70,7 @@ The GM opens **Requests → Review field result**. Check the dice and the propos
 | Find a spell | **Spells → Grimoire** → search by name or a status such as Prepared, Active or Spent. Clearing the search shows all known spells. |
 | Change a spell | **Target** goes to the selected spell and its options. **Augment** goes to the capacities. **Summary** jumps to the cost and casting controls. Only the action button in that section submits the spell. |
 | Answer a request | **Table → Requests**. Check the soldier and choose the response or dice button. Do this once, either here or on the original chat card. |
+| Issue equipment | As GM, preview and add missing templates under **Items → Equipment catalogue**. Drag an item onto an owned Soldier outside combat. Confirm quantity and unit weight. |
 | Check equipment or supplies | **Kit** on the soldier, **Stores** in the squad. Check the recipient and quantity before confirming a transfer. |
 | Finish a session | Open **Session** in the squad for shared decisions and player choices. Use **Session** on a soldier for individual advancement. |
 

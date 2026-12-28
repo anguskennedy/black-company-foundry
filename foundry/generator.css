@@ -1,0 +1,55 @@
+.wizard.page {
+  width: min(1120px, 92%);
+  padding-bottom: 76px;
+}
+.wizard .toolbar {
+  margin: 0 0 20px;
+  padding-block: 8px;
+}
+.wizardBody {
+  gap: 5%;
+}
+.wizardBody > div {
+  min-width: 0;
+}
+.draftStatus {
+  font: 500 0.77rem var(--sans);
+  color: var(--dim);
+  text-align: center;
+}
+.saveWarning {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background: var(--red);
+  color: var(--paper);
+  font: 600 0.9rem var(--sans);
+  padding: 12px 4%;
+}
+.privateRecord {
+  padding: 32px 0;
+}
+.privateEntry {
+  white-space: pre-wrap;
+}
+.commission {
+  border-block: 1px solid var(--line);
+  margin: 24px 0;
+  padding: 16px 0;
+}
+@media (max-width: 580px) {
+  .draftStatus {
+    display: none;
+  }
+}
+@media (max-height: 740px) {
+  :root {
+    font-size: 17px;
+  }
+  .wizard .roller {
+    padding-block: 12px;
+  }
+  .wizard .progress {
+    margin-bottom: 18px;
+  }
+}

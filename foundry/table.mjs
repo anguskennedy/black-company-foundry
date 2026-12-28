@@ -11,6 +11,7 @@ import { concerned } from './campaign-actions.mjs'
 import { approachFor } from './field'
 import { spells } from '../src/rules/spells'
 import { requestKind } from './requests'
+import { recruitment } from './recruitment.mjs'
 import { TableView } from './table-view'
 
 const id = 'black-company'
@@ -193,6 +194,7 @@ class Table extends reactWindow(foundry.applications.api.ApplicationV2) {
     return createElement(TableView, {
       gm: game.user.isGM,
       rows: pending(),
+      enlist: recruitment(),
       error,
       soldier: soldier && { label: soldier.name, run: () => soldier.sheet.render({ force: true }) },
       squad: openSquad,
@@ -248,6 +250,7 @@ export function registerTable(skill) {
     'createCombat',
     'updateCombat',
     'deleteCombat',
+    'createActor',
     'updateActor',
     'deleteActor',
     'updateToken',
@@ -255,6 +258,7 @@ export function registerTable(skill) {
     'updateUser',
     'userConnected',
     'blackCompanyApproach',
+    'blackCompanyRecruitClosed',
     'createChatMessage',
     'updateChatMessage',
     'deleteChatMessage',

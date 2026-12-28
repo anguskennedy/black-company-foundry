@@ -1,6 +1,6 @@
 # The Black Company for Foundry
 
-Private playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · system 1.0.0 · private candidate
+Playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · [System 1.1.0](TABLE-GUIDE.md#install-on-the-forge)
 
 **[Start your first session](TABLE-GUIDE.md)** · [Player reference](TABLE-GUIDE.md#player-reference) · [If play stalls](TABLE-GUIDE.md#if-play-stalls) · [Multiplayer checks](playtests/MULTIPLAYER.md)
 
@@ -8,15 +8,26 @@ Open **Actors → Table & guide** or use the Table button in a sheet or encounte
 
 | At the table | Reference |
 | --- | --- |
+| Create a soldier | [Enlistment](#player-enlistment) · [Replacements and reserves](TABLE-GUIDE.md#replacements-and-reserves) |
 | Form the squad and set a task | [Handover](#running-a-squad) · [Objectives and hazards](#objectives-and-hazards) · [Stores and pay](#changes-in-0100) |
 | Resolve combat | [Encounter setup](#running-an-encounter) · [Combat options](#combat-options-and-equipment-in-070) · [Battles and sieges](#changes-in-0110) |
 | Cast a spell | [Shared sorcery](#shared-sorcery-in-060) · [Persistent sorcery](#persistent-sorcery) · [Counterspells](#changes-in-0132) |
 | After the fight | [Treatment](#care-and-recovery) · [Trauma](#trauma) · [Advancement](#advancement-and-milestones) |
 | Try a sample | [Stitch](#play-stitch) · [Flint](#play-flint) · [Optional encounter](#optional-sample) |
 
+## Player enlistment
+
+Version 1.1.0 includes the same character generator as the standalone Annals. Players only need access to the running Foundry world. The system includes the interface, fonts, illustrations and creation rules. No second server is required.
+
+1. **GM** · Use **Actors → Enlistment** to open one recruit per player. The group option skips players with an assignment or an existing recruit. Each player owns their own blank Soldier. You can leave the general permission to create Actors off.
+2. **Player** · Open **Actors → Enlist a soldier** or choose the same action in **Table & guide**. Each decision saves locally. Exit with **Save & close**, then choose **Resume enlistment** in the same browser.
+3. **Player** · Review your choices, then **Join the Company**. The recruit becomes the playable Soldier on the roster. Joining ends creation. A replacement leaves the earlier soldier's sheet intact. The GM completes any [borrowed soldier handover](TABLE-GUIDE.md#replacements-and-reserves).
+
+The same player account, world, Foundry address and browser profile on the same device are needed to recover a draft or open **Record → Private record**. Anyone using this profile may have access. Clearing site data loses local information. Only the public sheet goes into the world. The standalone ledger remains independent and its existing export and import options still work.
+
 ## Changes in 1.0.0
 
-The private 1.0.0 candidate packages the same game code and data as 0.15.0. The rules are unchanged and existing worlds need no conversion. The manual ZIP includes [installation and recovery instructions](static/README.md), [licence information](../NOTICE.md) and third-party notices. The [distribution checklist](../DISTRIBUTION.md) covers the separate manifest installer and the permissions still needed before publication.
+The private 1.0.0 candidate packages the same game code and data as 0.15.0. The rules are unchanged and existing worlds need no conversion. The manual ZIP includes [installation and recovery instructions](static/README.md), [licence information](../NOTICE.md) and third-party notices. The [distribution checklist](../DISTRIBUTION.md) covers the separate manifest installer and outstanding permissions.
 
 ## Changes in 0.15.0
 
@@ -147,7 +158,7 @@ Existing positions retain their progress. The old engine uses **Engine 1**. An o
 
 ## Changes in 0.10.0
 
-Open **Squad and field play** in the Actors directory. **Session** handles handovers and advancement. **Stores** handles transactions and money tests. Both work with imported soldiers. Existing 0.9.0 kit, coins, marks and pending reviews stay on the soldier.
+Open **Squad and field play** in the Actors directory. **Session** handles handovers and advancement. **Stores** handles transactions and money tests. Both work with enlisted and imported soldiers. Existing 0.9.0 kit, coins, marks and pending reviews stay on the soldier.
 
 ### Player choices and advancement · p. 6
 
@@ -236,7 +247,7 @@ Open **Actors → Squad and field play**. Each world has one shared roster, one 
 
 ### Running a squad
 
-1. Add or import soldiers as usual. **Squad** lists the enlisted world Actors you can observe. It shows rank, player, wounds, stress, conditions, worn armour, ready shield, carried weapons and load. Click a name for the full sheet. The GM can grant Observer access to let others see a reserve.
+1. Enlist or import soldiers. **Squad** lists the enlisted world Actors you can observe. It shows rank, player, wounds, stress, conditions, worn armour, ready shield, carried weapons and load. Click a name for the full sheet. The GM can grant Observer access to let others see a reserve.
 2. Assigned soldiers are on duty. The GM can **Call up** and **Stand down** unassigned soldiers. The duty list is separate from combat sides and scene tokens. Players roll **Squad Luck · 50%** when reserves act in support.
 3. To replace a wounded soldier, select the player, select an available soldier and choose **Review handover**. Confirm the change to the player’s Foundry character and any grant of Owner access. Later handovers restore permissions granted by this feature, preserving pre-existing access and other owners. **Return to reserve** releases the assignment. If you change characters through Foundry’s player settings, check permissions there too. The squad reconciles its previous grant at the next handover for that user.
 4. A handover uses the existing Actor with their own inventory, advancement and injuries. Tokens stay in place. Use **Edit encounter** separately to change combatants. A token with its own unlinked data is outside this roster.
@@ -305,7 +316,7 @@ The 115 automated tests and 28 rule checks passed. The packaged system was check
 - **Keenness.** One enchanted projectile is spent on the first shot, hit or miss. If it expires unfired, it crumbles then. Both spear grips use the same carried spear, so expiry removes it once and the round can advance.
 - **Blast and morale.** The quick buttons and Spells now agree on partial Resistance, dead fields and morale. Each fall affects surviving allies once and can trigger a chain of Fearful retreats.
 - **Targets.** Reserves cannot be spell targets or area centres. Active neutrals remain eligible. To hit a siege position with Blast, select **Structure** by name. The position has no token, so enter the measured distance in yards and select anyone caught in the radius. A cast aimed at a combatant leaves the structure intact.
-- **Replay.** An encounter now records the starting service traits, skill ratings, armour, shield and NPC Magnitude. Replay removes a flaw gained during play and keeps earlier flaws. In an older encounter the system saves missing values before the first action that changes them. It cannot reconstruct changes that went unrecorded before the upgrade.
+- **Replay.** New encounters record each token’s starting level and elevation along with its map position, service traits, skill ratings, armour, shield and NPC Magnitude. Older encounters can only restore the coordinates they recorded. Replay removes a flaw gained during play and keeps earlier flaws. In an older encounter the system saves missing values before the first action that changes them. It cannot reconstruct changes that went unrecorded before the upgrade.
 
 ## Major battles and sieges in 0.6.0
 
@@ -332,7 +343,7 @@ Open **Structures & siege** on any encounter, enter a name, choose the material 
 
 Use **Cast from Spells** on the board or the **Spells** tab on the actor. The combat shortcut opens the same planner. For a quick single-target Blast, the board still has its presets. **Choose the target before casting.** The sheet initially points at the caster.
 
-- **Range and area.** During combat the preview measures token centres in yards and lists all participants in the radius, including allies and neutrals. Move tokens before committing. Reserves are off the field. Outside combat enter the distance and tick the additional affected actors. The GM adjudicates line of sight, terrain, touch, intervening barriers, objects and changing positions after a cast. Use **Unseen target**, skin contact, masks and the taglock owner as appropriate.
+- **Range and area.** During combat the board measures the straight line between token centres in yards, including the difference in token elevation. A target 60 feet directly overhead is 20 yards away. Area previews use the same distance for all participants, including allies and neutrals. Move tokens before committing. Reserves are off the field. Outside combat enter the distance and tick the additional affected actors. The GM adjudicates line of sight, terrain, touch, intervening barriers, objects and changing positions after a cast. Use **Unseen target**, skin contact, masks and the taglock owner as appropriate.
 - **Casting and preparation.** A one-action cast or prepared release uses the acting combatant’s turn and applies the results together. Long castings require downtime. Preparations made in 0.6.0 store the actual spending choices. Release retargets the stored spell without another control roll or ingredient. Review older preparations by hand if their description contains custom spending. Named helpers need Initiate or Sorcerer, risk their own stress and contribute by group size and Magnitude. A failed public control roll may allow recovery or a Stubborn retry. The GM decides unintended consequences.
 - **Review and undo.** A player’s combat cast or spell changing another actor goes to **Review spell** in chat. The GM checks the proposed results. Foundry recalculates the action from the recorded dice, current roster and range. Combat **Undo** restores targets, focus, preparation, supplies and actions. For a private cast outside combat choose **Manual targets / private roll**. Shared effects require public chat. **Secret answer** on an active Necromancy ritual shows the Power roll and verdict only in the acting GM’s private window. The GM gives the foretelling at the table. Silence leaves the count unchanged. The last answer ends the ritual automatically.
 - **Active magic.** The board lists effects. Open the affected actor’s Spells tab or NPC sheet to inspect them. Fixed effects count down when the round advances. Outside combat advance elapsed time on the affected actor, or use Care to advance full days. Use **Your fixed spells** on the caster’s sheet to end a spell early or convert an eligible casting to concentration, including spells held on another sheet. Use **Maintain** to spend the action on the spell, including Pain. Injury, unconsciousness, ordinary combat actions and replacement casting break concentration. The GM ends Charm or Compulsion when danger threatens.
@@ -385,7 +396,7 @@ Ammunition and unrecovered thrown weapons now come out of the soldier's inventor
 
 ## Running an encounter
 
-1. **Place the participants.** Open any scene. Use **Actors → Import soldier** with an Annals export, or create an **NPC**. On the NPC sheet, choose a profile or expand **Custom weapons and qualities**. Enter the base hit and critical damage, piercing, range in yards and reload actions for each weapon. A ranged-only NPC can still counter unarmed in melee. Choose Guarded or Aggressive and at most one armour type. Nervous already includes Cautious and Vulnerable.
+1. **Place the participants.** Open any scene. Choose an enlisted soldier, use **Actors → Import soldier** with an Annals export, or create an **NPC**. On the NPC sheet, choose a profile or expand **Custom weapons and qualities**. Enter the base hit and critical damage, piercing, range in yards and reload actions for each weapon. A ranged-only NPC can still counter unarmed in melee. Choose Guarded or Aggressive and at most one armour type. Nervous already includes Cautious and Vulnerable.
 2. **Choose tokens.** As GM, use **Actors → New encounter** or **Combat Encounters → Skirmish on this scene**. If you selected tokens on the canvas, they start included. Review the list of visible soldiers and NPCs. Assign each to Company, Opposition, Neutral, Reserve or Exclude. Both active sides can include both actor types. Neutrals and reserves sit out. Excluded tokens stay off the board.
 3. **Check linked copies.** A linked token shares injuries and other sheet changes with its Actor. To use copies independently, the GM must confirm unlinking the listed tokens. Those sheets stay independent after combat. A different token of the same Actor can then be injured, healed or moved without changing its neighbour.
 4. **Set the objective.** Give it a name, choose a resolution below and optionally write conditions for success. Everyone can see these details. Choose **Start encounter**. You can run a task with a single active soldier and no opponents.
@@ -407,7 +418,7 @@ Counted targets range from 1 to 999. **Complete**, **Fail** and **Abandon** reco
 
 ## Feats and flaws in play
 
-- **Check the roll preview.** The sheet and board read the soldier's imported choices. One Eye adds a Shooting Snag, Nervous risks stress on Alertness, and Lucky adds a Luck Edge. Bad Sight applies automatically to shots beyond ten yards. Tick situational modifiers such as Haggler when the circumstances apply. The GM settles uncertain cases.
+- **Check the roll preview.** The sheet and board read the soldier's enlistment choices. One Eye adds a Shooting Snag, Nervous risks stress on Alertness, and Lucky adds a Luck Edge. Bad Sight applies automatically to shots beyond ten yards. Tick situational modifiers such as Haggler when the circumstances apply. The GM settles uncertain cases.
 - **Choose the right test.** Stitches adds **First aid · Craft** alongside Lore. The chosen skill receives any advancement mark. Phobia offers a Command test for the recorded fear. Specialist applies to the chosen skill when its narrow speciality fits. Look under **In play → Actions** for other trait tests.
 - **Use combat feats.** Select an eligible **Combat feat or weapon option** before rolling. Heavy Hitter and Scrapper change the skill. Dual Weapons, Catch This! and Vicious Fighter change damage. Rapid Reload, Nimble and Resilient affect later actions. Rapid Shot and Mayhem offer an optional follow-up after a qualifying hit. Riposte needs an agreed Melee or Strength defence. The board tracks once-per-round uses.
 - **Retry with Stubborn.** After an eligible failed public skill test, choose whether to take one additional stress and keep a second roll. The first cost and advancement mark still count. The attack resolves once. Luck cannot be retried. Handle private tests manually.
@@ -487,7 +498,7 @@ Flint starts with Power 60%, ten spells, one ingredient for each spell and mail 
 5. **Stay alive** tests Luck when Dying. Critical results count twice. At three successes or failures confirm the outcome under Wounds. The header + and − controls skip ordinary hit consequences. Increasing damage still interrupts concentration. Mark unconsciousness separately if the GM chooses it when a soldier is Dying.
 6. **Kit** controls armour and a carried shield. **Record** holds the soldier's public history, shared field notes and editable skill ratings. Changes to text and ratings save on leaving a field. Use **Session** to review and apply advancement. Keep true names and private notes in the Annals.
 
-The importer accepts only valid shared schema 1 records. A repeat import opens the existing Actor by soldier ID. It never refreshes a character from an older file. The original public snapshot lives at `system.enlistment`. Current skills, gear toggles and health are separate Actor fields. Back up the world for ongoing play. The Annals receives no changes.
+In-world enlistment and file import both validate the shared schema 1 record. A repeat import opens the existing Actor by soldier ID. It never refreshes a character from an older file. The original public snapshot lives at `system.enlistment`. Current skills, gear toggles and health are separate Actor fields. Back up the world for ongoing play. The Annals receives no changes.
 
 The system tracks ingredients, prepared spells and concentration in `system.spent`, `system.prepared` and `system.focus`. Existing soldiers without these fields start with empty spell records. The Combat stores round actions, ambush status, restraints, pursuit, Momentum, shot counts, reloads, throws, fumbles, the objective and replay data. The soldier holds current inventory, wallet, service history, skills, active traits and recovery state. Older actors use their imported quantities until the first inventory change.
 

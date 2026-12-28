@@ -59,6 +59,7 @@ import {
 
 type Props = {
   name: string
+  privateRecord?: () => void
   live: Live
   editable: boolean
   update: (
@@ -164,6 +165,7 @@ function EditField({
 
 export function CompanySheet({
   name,
+  privateRecord,
   live: s,
   editable,
   update,
@@ -807,6 +809,7 @@ export function CompanySheet({
         {page === 'Record' && (
           <div className="bc-flow">
             <section>
+              {privateRecord && <button type="button" onClick={privateRecord}>Private record</button>}
               <Heading note={'Age ' + r.age}>Service</Heading>
               <p>
                 {[

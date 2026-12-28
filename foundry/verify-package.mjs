@@ -41,6 +41,12 @@ export async function verifyPackage(dir = staged) {
     source.changelog,
   ]
   for (const file of refs) assert(files.includes(file), 'Missing manifest resource: ' + file)
+  const wizard = (await read(local, 'generator.mjs')).toString()
+  assert.doesNotMatch(wizard, /black-company\.backup|privateIdentity|Private-only reminder|\/Users\//)
+  const styles = (await read(local, 'generator.css')).toString()
+  for (const [, path] of styles.matchAll(/url\((?!data:)([^)]+)\)/g)) {
+    assert(path.startsWith('./') && files.includes(path.slice(2)), 'Missing wizard asset: ' + path)
+  }
   for (const [folder, names] of Object.entries(assets)) {
     for (const name of names) await assertCopy(name, join(folder, name))
   }

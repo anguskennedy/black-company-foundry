@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BookOpen, Shield, Users, User } from 'lucide-react'
+import { BookOpen, Feather, Shield, Users, User } from 'lucide-react'
 import { requestTitle, type PendingRow } from './requests'
 
 type Shortcut = { label: string; run: () => Promise<unknown> }
@@ -8,6 +8,7 @@ type Props = {
   rows: PendingRow[]
   error: (e: unknown) => void
   soldier?: Shortcut
+  enlist?: Shortcut
   squad: () => Promise<unknown>
   encounter?: Shortcut
   activeGM?: string
@@ -17,8 +18,8 @@ function guide(gm: boolean) {
     [
       gm ? 'Seat the players' : 'Find your soldier',
       gm
-        ? 'In Actors, import a soldier or add Stitch and Flint. In Squad and field play, assign each player a soldier and review the ownership change. A soldier on duty can join field tests.'
-        : 'Open your assigned soldier above or in Actors. Ask the GM for Owner access if you can only read the sheet. Open In play, choose a skill and check the roll options.',
+        ? 'Use Enlistment to open one recruit per player. They join directly from their own window. You can also import an existing soldier in Actors and assign it through Squad and field play.'
+        : 'Choose Enlist a soldier when the GM opens your recruit. Resume on the same browser and device. After joining, open your soldier above or in Actors. Use In play to choose a skill.',
     ],
     [
       'Start a field objective',
@@ -50,7 +51,7 @@ function guide(gm: boolean) {
     ],
   ]
 }
-export function TableView({ gm, rows, error, soldier, squad, encounter, activeGM }: Props) {
+export function TableView({ gm, rows, error, soldier, enlist, squad, encounter, activeGM }: Props) {
   const [help, showHelp] = useState(false)
   const [busy, setBusy] = useState(false)
   const ready = rows.filter((row) => !row.waiting)
@@ -111,6 +112,17 @@ export function TableView({ gm, rows, error, soldier, squad, encounter, activeGM
             {soldier.label}
           </button>
         )}
+        {enlist && (
+          <button
+            className="bc-primary"
+            type="button"
+            disabled={busy}
+            onClick={() => run(enlist.run)}
+          >
+            <Feather />
+            {enlist.label}
+          </button>
+        )}
         <button type="button" onClick={() => run(squad)}>
           <Users />
           Squad and field play
@@ -158,7 +170,9 @@ export function TableView({ gm, rows, error, soldier, squad, encounter, activeGM
                     ? 'Open the squad to set an objective or manage the roster.'
                     : soldier
                       ? 'Open your soldier above to choose a skill.'
-                      : 'Ask the GM to assign your soldier in the squad.'}
+                      : enlist
+                        ? 'Choose your recruit above to begin or resume enlistment.'
+                        : 'Ask the GM to open enlistment or assign you a soldier.'}
               </p>
             )}
             {waiting.length > 0 && (
