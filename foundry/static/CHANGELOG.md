@@ -1,5 +1,10 @@
 # The Black Company for Foundry VTT
 
+## 1.1.2
+
+- Hides the Stitch, Flint and Cinder Ford shortcuts by default. GMs can turn on **Enable demonstration content** under **Game Settings → The Black Company** for each world.
+- Turning the setting off preserves existing soldiers, scenes and encounters. Player enlistment and soldier imports remain available.
+
 ## 1.1.1
 
 - Provides public cover and icon URLs for The Forge Bazaar. Foundry Setup still uses the bundled artwork offline.

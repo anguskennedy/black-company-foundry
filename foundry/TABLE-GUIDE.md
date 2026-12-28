@@ -1,6 +1,6 @@
 # First session in Foundry
 
-**The Black Company 1.1.1** · Playtest 3.1 · Foundry VTT 14 Stable 13, build 371
+**The Black Company 1.1.2** · Playtest 3.1 · Foundry VTT 14 Stable 13, build 371
 
 [Install on The Forge](#install-on-the-forge) · [Install locally](../README.md#install-for-development) · [Player reference](#player-reference) · [If play stalls](#if-play-stalls) · [Full reference](README.md)
 
@@ -32,6 +32,8 @@ When nobody is playing, restart the affected server if prompted. For a new campa
 Check the game's Foundry version. This build was tested on **14.371**. Changing the account default can affect other campaigns. [Forge version settings](https://forums.forge-vtt.com/t/foundry-vtt-version-selection/16637)
 
 If [Automatic User Management](https://forums.forge-vtt.com/t/the-user-manager/11039) is on, have each player join once so their name appears in **Enlistment**. Skip manual account creation for those players. For a quick check, open a recruit for one player and have them make a choice, save, then resume at the same game address.
+
+Demonstration content is off by default. To try the [sample soldiers and encounter](README.md#optional-sample), the GM can select **Game Settings → The Black Company → Enable demonstration content** and save.
 
 ## Before the session
 

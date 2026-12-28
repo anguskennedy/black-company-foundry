@@ -134,9 +134,17 @@ const error = (e) =>
   ui.notifications.error(
     foundry.utils.escapeHTML(e.message || 'The action could not be completed.'),
   )
+const demonstrationsEnabled = () => game.user.isGM && game.settings.get(id, 'demonstrationContent')
+function soldierImports() {
+  const actions = []
+  if (demonstrationsEnabled()) actions.push(['Add Stitch', 'stitch'], ['Add Flint', 'flint'])
+  actions.push(['Import soldier', false])
+  return actions
+}
+
 let importing = false
 async function enlist(sample, emptyActor, silent = false) {
-  if (!game.user.isGM || importing) return
+  if (!game.user.isGM || importing || (sample && !demonstrationsEnabled())) return
   importing = true
   try {
     let raw
@@ -233,20 +241,12 @@ class SoldierSheet extends reactWindow(foundry.applications.sheets.ActorSheetV2)
           ? createElement(
               'div',
               null,
-              createElement(
-                'button',
-                { type: 'button', onClick: () => enlist('stitch', this.actor) },
-                'Add Stitch',
-              ),
-              createElement(
-                'button',
-                { type: 'button', onClick: () => enlist('flint', this.actor) },
-                'Add Flint',
-              ),
-              createElement(
-                'button',
-                { type: 'button', onClick: () => enlist(false, this.actor) },
-                'Import soldier',
+              soldierImports().map(([name, sample]) =>
+                createElement(
+                  'button',
+                  { key: name, type: 'button', onClick: () => enlist(sample, this.actor) },
+                  name,
+                ),
               ),
             )
           : 'Ask your GM to import the shared soldier from the Actors directory.',
@@ -500,6 +500,22 @@ function skillRequest(message, add) {
 registerTable(skillRequest)
 
 Hooks.once('init', () => {
+  game.settings.register(id, 'demonstrationContent', {
+    name: 'Enable demonstration content',
+    hint: 'Show GM shortcuts for Stitch, Flint and Cinder Ford. Turning this off keeps existing soldiers, scenes and encounters.',
+    scope: 'world',
+    config: true,
+    type: Boolean,
+    default: false,
+    onChange: () => {
+      if (!game.ready || !game.user.isGM) return
+      ui.actors?.render()
+      for (const app of foundry.applications.instances.values()) {
+        if (app instanceof SoldierSheet && app.rendered && !app.actor.system.enlistment)
+          app.render().catch(error)
+      }
+    },
+  })
   registerEncounter()
   registerSquad()
   registerItems()
@@ -519,11 +535,7 @@ Hooks.on('renderActorDirectory', (_app, html) => {
   tableButton(row)
   recruitmentButton(row)
   if (game.user.isGM)
-    for (const [name, sample] of [
-      ['Add Stitch', 'stitch'],
-      ['Add Flint', 'flint'],
-      ['Import soldier', false],
-    ]) {
+    for (const [name, sample] of soldierImports()) {
       const button = document.createElement('button')
       button.type = 'button'
       button.textContent = name
@@ -532,6 +544,6 @@ Hooks.on('renderActorDirectory', (_app, html) => {
       row.append(button)
     }
   squadButton(row)
-  directory(row, enlist)
+  directory(row, demonstrationsEnabled() ? enlist : null)
   if (row.childElementCount) header.append(row)
 })

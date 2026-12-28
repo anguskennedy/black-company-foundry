@@ -26,7 +26,11 @@ Create a world with **The Black Company** and add a Foundry account for each pla
 
 Drafts, true names and private notes stay in the browser. Return with the same player account, device, browser profile and Foundry address. Clearing site data loses this information. Open **Record → Private record** on a finished sheet to read it.
 
-As GM, use **Allow replacement** to keep the previous soldier and their history, or **Enlist a reserve** to create an unassigned soldier. You can also import a standalone soldier or try Stitch and Flint. Open **Actors → Table & guide** for the quick guide and requests awaiting your account.
+As GM, use **Allow replacement** to keep the previous soldier and their history, or **Enlist a reserve** to create an unassigned soldier. Use **Actors → Import soldier** for a standalone soldier. Open **Actors → Table & guide** for the quick guide and requests awaiting your account.
+
+## Optional demonstration
+
+The GM can turn on **Game Settings → The Black Company → Enable demonstration content** for this world. This adds shortcuts in **Actors** for Stitch, Flint and Cinder Ford. The setting starts off. Turning it off again hides the shortcuts and keeps anything you created.
 
 ## Equipment
 

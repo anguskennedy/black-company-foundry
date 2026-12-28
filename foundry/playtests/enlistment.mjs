@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { runnerImport } from 'vite'
 import { expect } from '@playwright/test'
-import { clients } from './clients.mjs'
+import { clients, clearGraphicsWarning } from './clients.mjs'
 import { rehearsal } from './local-world.mjs'
 
 const {
@@ -58,13 +58,6 @@ async function savedReview(page, nickname) {
   }, draft)
   await button(f, 'Save & close').click()
   await expect(page.locator('#company-generator')).toHaveCount(0)
-}
-async function clearGraphicsWarning(page) {
-  // Dismiss only the software rendering warning from headless Chromium.
-  const warning = page
-    .locator('#notifications .notification')
-    .filter({ hasText: /hardware acceleration/i })
-  if (await warning.count()) await warning.first().click()
 }
 
 await mkdir('tmp/foundry-enlistment', { recursive: true })

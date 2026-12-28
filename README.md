@@ -1,8 +1,8 @@
 # The Black Company for Foundry VTT
 
-**[Version 1.1.1](https://github.com/anguskennedy/black-company-foundry/releases/tag/v1.1.1)** for **Foundry 14 Stable 13, build 371**. This unofficial system uses The Black Company RPG Playtest 3.1.
+**[Version 1.1.2](https://github.com/anguskennedy/black-company-foundry/releases/tag/v1.1.2)** for **Foundry 14 Stable 13, build 371**. This unofficial system uses The Black Company RPG Playtest 3.1.
 
-Players can create their own soldiers inside Foundry. Use the system to manage a squad, resolve field objectives and hazards, run encounters, major battles and sieges, and track sorcery, injuries, stores, money and advancement across handovers. Stitch and Flint are optional sample soldiers. The system works with your own characters and scenes.
+Players can create their own soldiers inside Foundry. Use the system to manage a squad, resolve field objectives and hazards, run encounters, major battles and sieges, and track sorcery, injuries, stores, money and advancement across handovers. The [optional demonstration](foundry/README.md#optional-sample) is off by default.
 
 [First session](foundry/TABLE-GUIDE.md) · [Playing guide](foundry/README.md) · [Soldier import format](FORMAT.md) · [Rulebook audit](foundry/RULEBOOK-AUDIT-0130.md)
 
@@ -37,13 +37,14 @@ The local ZIP expands directly into `Data/systems/`. The [installation guide](fo
 
 ## Stage a candidate
 
-`npm run package:foundry` also prepares a versioned ZIP, a matching `system.json` and `SHA256SUMS` under `output/foundry/release/1.1.1/`. Run `npm run verify:foundry` to recheck the files without rebuilding. The generated files stay out of Git. Neither command publishes anything. See the [distribution checklist](DISTRIBUTION.md) before sharing any files.
+`npm run package:foundry` also prepares a versioned ZIP, a matching `system.json` and `SHA256SUMS` under `output/foundry/release/1.1.2/`. Run `npm run verify:foundry` to recheck the files without rebuilding. The generated files stay out of Git. Neither command publishes anything. See the [distribution checklist](DISTRIBUTION.md) before sharing any files.
 
 ## Verify changes
 
 - `npm test` runs the portable rules and system tests in a fresh checkout.
 - `npm run test:foundry` rebuilds the package and runs the Foundry tests plus an integration check against an installed copy of Foundry 14.371. Set `FOUNDRY_APP` to the application directory containing `common/server.mjs` and `package.json` if you use a different location from the default Mac install.
 - `npm run test:foundry:install` uses the **Install System** screen to install the staged ZIP from a temporary local address. It has the same prerequisites as the multiplayer check.
+- `npm run test:foundry:demonstration` checks the GM setting, player view, blank Soldier sheets and preservation of an existing sample encounter in a temporary world.
 - `npm run test:foundry:enlistment` runs in-world creation, reconnect, private records, replacements and a reserve with a GM and two players. It uses the same setup as the multiplayer check.
 - `npm run test:foundry:live` runs a [local multiplayer rehearsal](foundry/playtests/MULTIPLAYER.md) with one GM and two players. It requires an activated Foundry 14.371 installation and Playwright Chromium.
 - `node foundry/playtests/rule-checks-0120.mjs` compares selected outcomes with the playtest rules. The [0.12.0 audit](foundry/RULEBOOK-AUDIT-0120.md) records the ten fixes, two adopted rulings and five completed workflows.

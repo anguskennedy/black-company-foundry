@@ -1,6 +1,14 @@
 import { chromium } from '@playwright/test'
 import assert from 'node:assert/strict'
 
+export async function clearGraphicsWarning(page) {
+  // Dismiss only the software rendering warning from headless Chromium.
+  const warning = page
+    .locator('#notifications .notification')
+    .filter({ hasText: /hardware acceleration/i })
+  if (await warning.count()) await warning.first().click()
+}
+
 export async function clients({ url, world, version }) {
   const errors = []
   const browser = await chromium.launch({ headless: true, args: ['--enable-unsafe-swiftshader'] })

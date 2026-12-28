@@ -1574,17 +1574,15 @@ export function encounterLink() {
       }).catch(error),
   }
 }
-export function directory(row, enlist) {
+export function directory(row, enlistSamples) {
   const current = onScene()
   if (current) button(row, 'Open encounter', () => show(current))
   else if (game.user.isGM) button(row, 'New encounter', () => orders(globalThis.canvas?.scene))
+  if (!enlistSamples) return
   const fight = game.combats.find((c) => state(c) && c.scene?.getFlag(id, 'site') === key)
-  if (fight || game.user.isGM)
-    button(row, fight ? 'Open Cinder Ford' : 'Set up Cinder Ford', () => setupOrOpen(fight, enlist))
-}
-async function setupOrOpen(fight, enlist) {
-  if (fight) return show(fight)
-  return setup(enlist)
+  button(row, fight ? 'Open Cinder Ford' : 'Set up Cinder Ford', () =>
+    fight ? show(fight) : setup(enlistSamples),
+  )
 }
 
 export function registerEncounter() {

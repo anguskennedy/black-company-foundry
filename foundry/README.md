@@ -1,6 +1,6 @@
 # The Black Company for Foundry
 
-Playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · [System 1.1.1](TABLE-GUIDE.md#install-on-the-forge)
+Playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · [System 1.1.2](TABLE-GUIDE.md#install-on-the-forge)
 
 **[Start your first session](TABLE-GUIDE.md)** · [Player reference](TABLE-GUIDE.md#player-reference) · [If play stalls](TABLE-GUIDE.md#if-play-stalls) · [Multiplayer checks](playtests/MULTIPLAYER.md)
 
@@ -437,9 +437,11 @@ This release fixes the [ten cases from the 0.3.1 audit](RULEBOOK-AUDIT.md#ten-re
 
 ## Optional sample
 
-On this Mac, launch **Black Company Playtest** from Game Worlds, join as **Gamemaster** and choose **Actors → Open Cinder Ford**. The crossing is set up for round one. You can also open it from **Combat Encounters → Open skirmish**. Press Space as GM to unpause for player movement. The Gamemaster account was left at its default during rehearsal. Set a password in User Management before giving anyone access.
+Demonstration content is off by default in each world. As GM, open **Game Settings → The Black Company**, tick **Enable demonstration content** and save. This reveals the shortcuts without creating any soldiers or scenes.
 
-In a fresh world choose **The Black Company** as the game system and click **Actors → Set up Cinder Ford** as GM. This creates the map, actors, linked tokens and encounter. It reuses existing copies of the two sample soldiers, including any wounds or spent ingredients. You can also use **Add Flint**, **Add Stitch** or **Import soldier** for a player's **Export soldier JSON** file.
+Choose **Actors → Set up Cinder Ford** to create the map, soldiers, enemies, linked tokens and encounter. It reuses existing copies of the two sample soldiers, including any wounds or spent ingredients. To try just one soldier, use **Add Stitch** or **Add Flint** in Actors or on a blank Soldier sheet.
+
+Turning the setting off hides the shortcuts, including **Open Cinder Ford**. It keeps all existing characters and scenes. Use **Combat Encounters → Open skirmish** to continue a battle. **Enlistment** and **Import soldier** work with either setting.
 
 ## Play Cinder Ford
 
