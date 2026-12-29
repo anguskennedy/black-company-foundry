@@ -29,7 +29,9 @@ export function SheetDialog({
     const el = dialog.current!
     el.showModal()
     // A ready roll can be confirmed immediately. Otherwise focus the first field.
-    el.querySelector<HTMLElement>('.bc-primary:enabled')?.focus({ preventScroll: true })
+    el.querySelector<HTMLElement>('[data-dialog-focus], .bc-primary:enabled')?.focus({
+      preventScroll: true,
+    })
     return () => el.close()
   }, [])
 

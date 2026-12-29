@@ -1,5 +1,10 @@
 # The Black Company for Foundry VTT
 
+## 1.1.7
+
+- Open **Kit → Add equipment** and choose **Catalogue** or **Other gear and loot**. Both show the change in carried weight before you save.
+- Switch between the two options without losing what you typed. **Add to kit** saves only the visible item. **Cancel** or **Escape** discards both drafts.
+
 ## 1.1.6
 
 - The **Kit** tab now has an **Add equipment** button beside **Carried supplies**. The catalogue opens with nothing selected.

@@ -622,18 +622,25 @@ export function CarePanel(p: PanelProps) {
 }
 
 function EquipmentDialog({ p, cancel }: { p: PanelProps; cancel: () => void }) {
-  const [id, pick] = useState(''),
-    [count, qty] = useState(1),
-    [lb, weigh] = useState(''),
-    [source, assign] = useState('')
-  const selected = catalogue.find((x) => x.id === id)
+  const [custom, setCustom] = useState(false)
+  const [id, pick] = useState('')
+  const [stack, assign] = useState('')
+  const [name, setName] = useState('')
+  // Keep each draft independent while switching between the two ways to add gear.
+  const catalogueAmounts = useState({ count: 1, lb: '' })
+  const lootAmounts = useState({ count: 1, lb: '0' })
+  const [{ count, lb }, setAmounts] = custom ? lootAmounts : catalogueAmounts
+  const selected = custom ? undefined : catalogue.find((x) => x.id === id)
+  const source = custom ? '' : stack
   const loose = inventory(p.s).filter((x) => x.id.startsWith('loot-') && x.quantity > 0)
   const from = loose.find((x) => x.id === source)
   // Preview the same inventory change we will save, including merged stacks.
-  const change =
-    selected && (source || lb !== '')
-      ? preview(() => equipStock(p.s, id, count, +lb, source))
-      : undefined
+  const ready = custom ? name.trim() && lb !== '' : selected && (source || lb !== '')
+  const change = ready
+    ? preview(() =>
+        custom ? loot(p.s, name, count, +lb) : equipStock(p.s, id, count, +lb, source),
+      )
+    : undefined
   const patch = change?.value
   return (
     <SheetDialog
@@ -649,30 +656,52 @@ function EquipmentDialog({ p, cancel }: { p: PanelProps; cancel: () => void }) {
         p.save(patch)
       }}
     >
-      <label>
-        Equipment
-        <select
-          value={id}
-          onChange={(e) => {
-            pick(e.target.value)
-            weigh(catalogue.find((x) => x.id === e.target.value)?.lb?.toString() ?? '')
-            qty(1)
-          }}
-        >
-          <option value="">Choose equipment…</option>
-          {['Melee', 'Ranged', 'Ammunition', 'Armour'].map((group) => (
-            <optgroup key={group} label={group}>
-              {catalogue
-                .filter((x) => x.group === group)
-                .map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.name}
-                  </option>
-                ))}
-            </optgroup>
-          ))}
-        </select>
-      </label>
+      <div className="bc-modes" role="group" aria-label="Equipment type">
+        <button type="button" aria-pressed={!custom} onClick={() => setCustom(false)}>
+          Catalogue
+        </button>
+        <button type="button" aria-pressed={custom} onClick={() => setCustom(true)}>
+          Other gear and loot
+        </button>
+      </div>
+      {custom ? (
+        <label>
+          Item name
+          <input
+            autoFocus
+            type="text"
+            maxLength={60}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+      ) : (
+        <label>
+          Equipment
+          <select
+            data-dialog-focus
+            value={id}
+            onChange={(e) => {
+              const next = catalogue.find((x) => x.id === e.target.value)
+              pick(e.target.value)
+              setAmounts({ count: 1, lb: next?.lb?.toString() ?? '' })
+            }}
+          >
+            <option value="">Choose equipment…</option>
+            {['Melee', 'Ranged', 'Ammunition', 'Armour'].map((group) => (
+              <optgroup key={group} label={group}>
+                {catalogue
+                  .filter((x) => x.group === group)
+                  .map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name}
+                    </option>
+                  ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+      )}
       {selected && (
         <>
           <div className="bc-equipment-detail" aria-live="polite">
@@ -705,10 +734,14 @@ function EquipmentDialog({ p, cancel }: { p: PanelProps; cancel: () => void }) {
               </select>
             </label>
           )}
+        </>
+      )}
+      {(custom || selected) && (
+        <>
           {source ? (
             from && (
               <p>
-                Replace {from.name} with {selected.name}. Keep the same quantity and weight.
+                Replace {from.name} with {selected?.name}. Keep the same quantity and weight.
               </p>
             )
           ) : (
@@ -721,7 +754,7 @@ function EquipmentDialog({ p, cancel }: { p: PanelProps; cancel: () => void }) {
                     min="1"
                     max="99999"
                     value={count || ''}
-                    onChange={(e) => qty(+e.target.value)}
+                    onChange={(e) => setAmounts({ count: +e.target.value, lb })}
                   />
                 </label>
                 <label>
@@ -732,11 +765,11 @@ function EquipmentDialog({ p, cancel }: { p: PanelProps; cancel: () => void }) {
                     max="99999"
                     step="any"
                     value={lb}
-                    onChange={(e) => weigh(e.target.value)}
+                    onChange={(e) => setAmounts({ count, lb: e.target.value })}
                   />
                 </label>
               </div>
-              {selected.lb === undefined && (
+              {selected && selected.lb === undefined && (
                 <small>Agree the weight of one item with the GM.</small>
               )}
             </>
@@ -765,9 +798,6 @@ export function Supplies(p: PanelProps) {
   if (adding && disabled) setAdding(false)
   const [amount, set] = useState(1),
     [coin, unit] = useState(0)
-  const [name, item] = useState(''),
-    [n, qty] = useState(1),
-    [lb, weigh] = useState(0)
   const denominations = ['Copper', 'Silver', 'Gold']
   return (
     <div className="bc-flow bc-campaign">
@@ -904,48 +934,6 @@ export function Supplies(p: PanelProps) {
               </button>
             ),
           )}
-      </section>
-      <section>
-        <div className="bc-heading">
-          <h3>Other gear and loot</h3>
-          <small>Use Add equipment to convert loose gear later.</small>
-        </div>
-        <div className="bc-line">
-          <input
-            placeholder="Item name"
-            maxLength={60}
-            aria-label="Item name"
-            value={name}
-            onChange={(e) => item(e.target.value)}
-          />
-          <label>
-            Count
-            <input type="number" min="1" value={n || ''} onChange={(e) => qty(+e.target.value)} />
-          </label>
-          <label>
-            lb each
-            <input
-              type="number"
-              step="0.1"
-              min="0"
-              value={lb}
-              onChange={(e) => weigh(+e.target.value)}
-            />
-          </label>
-          <button
-            type="button"
-            disabled={disabled || !name.trim()}
-            onClick={() =>
-              apply(p, () => {
-                const change = loot(s, name, n, lb)
-                item('')
-                return change
-              })
-            }
-          >
-            Add item
-          </button>
-        </div>
       </section>
     </div>
   )

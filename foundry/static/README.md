@@ -46,7 +46,7 @@ The GM can turn on **Game Settings → The Black Company → Enable demonstratio
 
 ## Equipment
 
-On a soldier’s **Kit** tab, click **Add equipment** beside **Carried supplies**. Choose an item and check its quantity, unit weight and effect on carried weight. **Add to kit** saves it. **Cancel** or **Escape** closes the window without changing anything. To convert loose gear, choose it under **Source** and click **Convert stack**.
+On a soldier’s **Kit** tab, click **Add equipment** beside **Carried supplies**. Pick an item from **Catalogue** or choose **Other gear and loot** to enter a name. Check the quantity, unit weight and effect on carried weight. **Add to kit** saves it. **Cancel** or **Escape** closes the window without changing anything. To convert loose gear, select the new item in **Catalogue**, choose the loose gear under **Source** and click **Convert stack**.
 
 Open **Items → Equipment catalogue** as GM to preview and create the missing standard equipment. These reusable templates are visible to players. Existing names and profiles are skipped. Use **Create Item** for loose gear and set its permissions before sharing it.
 

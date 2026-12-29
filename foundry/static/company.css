@@ -459,15 +459,15 @@
 .bc-window .bc-paper .bc-dialog-body > * + * {
   margin-top: 11px;
 }
-.bc-window .bc-roll .bc-modes {
+.bc-window .bc-dialog .bc-modes {
   display: flex;
   gap: 5px;
 }
-.bc-window .bc-roll .bc-modes button {
+.bc-window .bc-dialog .bc-modes button {
   flex: 1;
   padding: 8px;
 }
-.bc-window .bc-roll .bc-modes button[aria-pressed='true'] {
+.bc-window .bc-dialog .bc-modes button[aria-pressed='true'] {
   background: #392b1f;
   color: #fff6e4;
   border-color: var(--ink);
@@ -1072,7 +1072,7 @@
   gap: 5px;
   min-width: 0;
 }
-.bc-window .bc-equipment label :is(select, input[type='number']) {
+.bc-window .bc-equipment label :is(select, input[type='text'], input[type='number']) {
   width: 100%;
   text-align: left;
   padding: 8px;
