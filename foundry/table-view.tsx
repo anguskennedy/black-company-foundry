@@ -9,6 +9,7 @@ type Props = {
   error: (e: unknown) => void
   soldier?: Shortcut
   enlist?: Shortcut
+  journal?: Shortcut
   squad: () => Promise<unknown>
   activeGM?: string
 }
@@ -50,7 +51,7 @@ function guide(gm: boolean) {
     ],
   ]
 }
-export function TableView({ gm, rows, error, soldier, enlist, squad, activeGM }: Props) {
+export function TableView({ gm, rows, error, soldier, enlist, journal, squad, activeGM }: Props) {
   const [help, showHelp] = useState(false)
   const [busy, setBusy] = useState(false)
   const ready = rows.filter((row) => !row.waiting)
@@ -139,6 +140,12 @@ export function TableView({ gm, rows, error, soldier, enlist, squad, activeGM }:
       <div key={String(help)} className="bc-scroll">
         {help ? (
           <div className="bc-table-guide">
+            {journal && (
+              <button type="button" disabled={busy} onClick={() => run(journal.run)}>
+                <BookOpen />
+                {journal.label}
+              </button>
+            )}
             {guide(gm).map(([title, text], i) => (
               <details key={title} open={i === 0 || undefined}>
                 <summary>{title}</summary>

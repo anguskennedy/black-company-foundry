@@ -1,6 +1,6 @@
 # First session in Foundry
 
-**The Black Company 1.1.3** · Playtest 3.1 · Foundry VTT 14 Stable 13, build 371
+**The Black Company 1.1.4** · Playtest 3.1 · Foundry VTT 14 Stable 13, build 371
 
 [Install on The Forge](#install-on-the-forge) · [Install locally](../README.md#install-for-development) · [Player reference](#player-reference) · [If play stalls](#if-play-stalls) · [Full reference](README.md)
 
@@ -34,6 +34,12 @@ Check the game's Foundry version. This build was tested on **14.371**. Changing 
 If [Automatic User Management](https://forums.forge-vtt.com/t/the-user-manager/11039) is on, have each player join once so their name appears in **Enlistment**. Skip manual account creation for those players. For a quick check, have one new player start their own soldier, make a choice, save, then resume at the same game address.
 
 Demonstration content is off by default. To try the [sample soldiers and encounter](README.md#optional-sample), the GM can select **Game Settings → The Black Company → Enable demonstration content** and save.
+
+## A Soldier’s Guide
+
+When the GM first opens a new or upgraded world, the system adds **Journal → A Soldier’s Guide**. Players have read-only access. They can also open it from **Table & guide → Quick guide**. The nine pages walk through enlistment and the soldier sheet, with examples for tests, combat, damage and sorcery. The journal works with demonstration content off and contains no adventure material.
+
+The system keeps an earlier imported guide with its existing access settings. If players cannot see it, right-click the entry and check **Configure Ownership → All Players → Observer**. The GM can edit, rename or move the journal. Removing it also removes the shortcut and the system will respect that choice on later logins.
 
 ## Before the session
 

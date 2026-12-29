@@ -1,5 +1,11 @@
 # The Black Company for Foundry VTT
 
+## 1.1.4
+
+- Adds **A Soldier’s Guide** to the Journal directory when the active GM first opens a world. Players can read all nine pages on enlistment and play, including worked examples of tests, damage and sorcery.
+- Adds a shortcut under **Table & guide → Quick guide** for anyone who can read the journal.
+- Recognises an earlier imported guide and keeps its contents and permissions. The GM can rename, edit, move or remove the guide without it resetting on the next login.
+
 ## 1.1.3
 
 - Each of the 63 equipment profiles has its own illustration in the catalogue preview, Items and item sheets. Existing templates with the old category symbols pick up the new artwork automatically. Custom artwork stays in place.

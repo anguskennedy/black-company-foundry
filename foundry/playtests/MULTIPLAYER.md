@@ -14,6 +14,7 @@ Run this from the repository root after `npm ci`. The portable suite uses `npm t
 8. Run `npm run test:foundry:combat`. The GM cancels setup, starts a fight and advances the round. Check that the tracker opens the same board for both accounts and resets after **End Combat**.
 9. Run `npm run test:foundry:equipment`. The GM previews the catalogue, cancels and then creates the items. The check loads all 63 illustrations and verifies the GM and player views, including earlier imports, renamed items and custom artwork.
 10. Run `npm run test:foundry:live`. Look for **LIVE PASSED** and the version number. A missing dependency, timeout or failed assertion exits with an error.
+11. Run `npm run test:foundry:journal`. Look for **GUIDE PASSED**. A standard player opens the automatically created journal in a fresh world. The rehearsal checks navigation, the Quick guide shortcut, access changes and a previous manual import.
 
 Each command rebuilds the package, starts an isolated server on a free loopback port and links to the installed licence. The multiplayer rehearsal extracts the staged ZIP into a new system folder and creates a temporary world with a random name. The test checks the world identity before adding fixtures. It never joins a saved world. The server shuts down and its temporary directory is removed on completion or test failure. This local setup requires permission to create symbolic links. Never point it at a hosted game.
 

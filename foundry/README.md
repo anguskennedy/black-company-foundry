@@ -1,6 +1,6 @@
 # The Black Company for Foundry
 
-Playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · [System 1.1.3](TABLE-GUIDE.md#install-on-the-forge)
+Playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · [System 1.1.4](TABLE-GUIDE.md#install-on-the-forge)
 
 **[Start your first session](TABLE-GUIDE.md)** · [Player reference](TABLE-GUIDE.md#player-reference) · [If play stalls](TABLE-GUIDE.md#if-play-stalls) · [Multiplayer checks](playtests/MULTIPLAYER.md)
 
@@ -16,6 +16,8 @@ Open **Actors → Table & guide** or use the Table button in a sheet or encounte
 | Try a sample | [Stitch](#play-stitch) · [Flint](#play-flint) · [Optional encounter](#optional-sample) |
 
 ## Player enlistment
+
+Players can follow **Journal → A Soldier’s Guide** while creating a soldier. The first GM login adds the [nine-page journal](TABLE-GUIDE.md#a-soldiers-guide) to the world. You can also open it from **Table & guide → Quick guide**.
 
 Version 1.1.0 includes the same character generator as the standalone Annals. Players only need access to the running Foundry world. The system includes the interface, fonts, illustrations and creation rules. No second server is required.
 

@@ -20,6 +20,8 @@ https://github.com/anguskennedy/black-company-foundry/releases/latest/download/s
 
 Create a world with **The Black Company** and add a Foundry account for each player.
 
+When the GM first connects, the system adds **Journal → A Soldier’s Guide**. Players can read it there or under **Table & guide → Quick guide**. It covers character creation and the soldier sheet. Any earlier copy keeps its contents and access settings. You can edit, rename or delete your world’s copy.
+
 1. Give each player a normal Player account. Players can start their own first soldier. The active GM’s client prepares each requested sheet automatically. You can also prepare sheets in advance under **Actors → Enlistment**.
 2. Choose **Actors → Enlist a soldier**. Use **Save & close** and **Resume enlistment** to pause between decisions. If no GM is online and your sheet has yet to be created, you can still roll and save. A GM needs to connect once to create the sheet before you join.
 3. Review the soldier and choose **Join the Company**. Foundry opens the finished sheet and assigns the soldier to the player. If the player has a borrowed soldier, the GM completes the switch under **Squad → Player handover**.

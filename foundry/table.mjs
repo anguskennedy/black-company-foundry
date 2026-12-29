@@ -6,6 +6,7 @@ import { approachFor } from './field'
 import { spells } from '../src/rules/spells'
 import { requestKind } from './requests'
 import { recruitment } from './recruitment.mjs'
+import { playerGuideShortcut, registerPlayerGuide } from './player-guide.mjs'
 import { TableView } from './table-view'
 
 const id = 'black-company'
@@ -188,6 +189,7 @@ class Table extends reactWindow(foundry.applications.api.ApplicationV2) {
     return createElement(TableView, {
       gm: game.user.isGM,
       rows: pending(),
+      journal: playerGuideShortcut(),
       enlist: recruitment(),
       error,
       soldier: soldier && { label: soldier.name, run: () => soldier.sheet.render({ force: true }) },
@@ -231,6 +233,7 @@ function refresh() {
 }
 export function registerTable(skill) {
   skillRequest = skill
+  registerPlayerGuide(refresh)
   Hooks.on('renderChatMessageHTML', chatControls)
   Hooks.on('blackCompanyHeader', (header) => {
     if (header.closest('#company-table') || header.querySelector('.bc-table-open')) return
