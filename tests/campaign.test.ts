@@ -318,9 +318,16 @@ test('all campaign controls render for 0.4.0 actors and do not expose private da
     'Session 1',
     'Stealth',
     'Carried supplies',
+    'Add equipment',
   ])
     expect(html).toContain(label)
   expect(html).not.toMatch(/Kenna|Private-only|NaN/)
+  const kit = renderToStaticMarkup(createElement(Supplies, p))
+  expect(kit).not.toMatch(/Club|Weapons and armour|Choose equipment|<dialog/)
+  expect(kit).toContain('aria-haspopup="dialog"')
+  expect(renderToStaticMarkup(createElement(Supplies, { ...p, disabled: true }))).toMatch(
+    /<button[^>]+aria-haspopup="dialog"[^>]*disabled/,
+  )
 })
 
 test('A1 · closing either Dying track locks aid and surgery until confirmation', () => {

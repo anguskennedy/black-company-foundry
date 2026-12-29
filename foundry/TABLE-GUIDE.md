@@ -1,6 +1,6 @@
 # First session in Foundry
 
-**The Black Company 1.1.5** · Playtest 3.1 · Foundry VTT 14 Stable 13, build 371
+**The Black Company 1.1.6** · Playtest 3.1 · Foundry VTT 14 Stable 13, build 371
 
 [Install on The Forge](#install-on-the-forge) · [Install locally](../README.md#install-for-development) · [Player reference](#player-reference) · [If play stalls](#if-play-stalls) · [Full reference](README.md)
 
@@ -81,7 +81,7 @@ The GM opens **Requests → Review field result**. Check the dice and the propos
 | Change a spell | **Target** goes to the selected spell and its options. **Augment** goes to the capacities. **Summary** jumps to the cost and casting controls. Only the action button in that section submits the spell. |
 | Answer a request | **Table → Requests**. Check the soldier and choose the response or dice button. Do this once, either here or on the original chat card. |
 | Issue equipment | As GM, preview and add missing templates under **Items → Equipment catalogue**. Drag an item onto an owned Soldier outside combat. Confirm quantity and unit weight. |
-| Check equipment or supplies | **Kit** on the soldier, **Stores** in the squad. Check the recipient and quantity before confirming a transfer. |
+| Check equipment or supplies | Use **Kit → Add equipment** for new gear and **Stores** in the squad for transfers. Check the recipient and quantity before confirming a transfer. |
 | Finish a session | Open **Session** in the squad for shared decisions and player choices. Use **Session** on a soldier for individual advancement. |
 
 ### When a spell needs another player

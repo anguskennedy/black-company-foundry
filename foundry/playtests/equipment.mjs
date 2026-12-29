@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { runnerImport } from 'vite'
 import { expect } from '@playwright/test'
 import { clients, clearGraphicsWarning } from './clients.mjs'
 import { rehearsal } from './local-world.mjs'
@@ -33,6 +35,105 @@ const checkItem = async (page, img, name) => {
   await sheet.locator('.bc-identity img').evaluate((i) => i.decode())
   await sheet.screenshot({ path: dir + name + '.png' })
   await sheet.locator('[data-action="close"]').first().click()
+}
+
+async function checkKit(gm, player) {
+  const load = async (path) => (await runnerImport(resolve(path), { configFile: false })).module
+  const { example } = await load('tests/fixtures.ts')
+  const { shared } = await load('src/enlistment.ts')
+  const { newSoldier } = await load('foundry/play.ts')
+  const { weight } = await load('foundry/service.ts')
+  const soldier = newSoldier(shared(example(false, { nickname: 'Pike' })))
+  await gm.evaluate(async (system) => {
+    const owner = game.users.getName('Scout')
+    const actor = await foundry.documents.Actor.create(
+      { name: 'Pike', type: 'soldier', system, ownership: { [owner.id]: 3 } },
+      { renderSheet: false },
+    )
+    await owner.update({ character: actor.id })
+  }, soldier)
+  await player.locator('#sidebar-tabs [data-tab="actors"]').first().click()
+  await player
+    .locator('.entry-name')
+    .filter({ hasText: /^Pike$/ })
+    .first()
+    .click()
+  const sheet = player.locator('.bc-window:has(.bc-tracks)')
+  const button = (root, name) => root.getByRole('button', { name, exact: true })
+  const open = button(sheet, 'Add equipment')
+  const dialog = player.getByRole('dialog', { name: 'Add equipment', exact: true })
+  const choose = dialog.getByRole('combobox', { name: 'Equipment', exact: true })
+  const add = button(dialog, 'Add to kit')
+  const lb = dialog.getByLabel('Unit weight (lb)')
+  const stock = () => gm.evaluate(() => game.actors.getName('Pike').system.stock)
+  await button(sheet, 'Kit').click()
+  await expect(open).toBeEnabled()
+  await expect(sheet).not.toContainText('Club')
+  await expect(sheet).not.toContainText('Weapons and armour')
+  const original = await stock()
+  await sheet.screenshot({ path: dir + 'kit.png' })
+  await open.click()
+  await expect(choose).toBeFocused()
+  await expect(choose).toHaveValue('')
+  await expect(add).toBeDisabled()
+  await dialog.screenshot({ path: dir + 'kit-empty.png' })
+  await choose.selectOption('club')
+  await expect(lb).toHaveValue('')
+  await expect(add).toBeDisabled()
+  await lb.fill('2')
+  await expect(add).toBeEnabled()
+  await player.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(open).toBeFocused()
+  await open.click()
+  await expect(choose).toHaveValue('')
+  await choose.selectOption('arrows')
+  await expect(lb).toHaveValue('0.1')
+  await button(dialog, 'Cancel').click()
+  assert.deepEqual(await stock(), original)
+  await open.click()
+  await choose.selectOption('battleaxe')
+  await expect(lb).toHaveValue('3')
+  await dialog.getByLabel('Quantity').fill('1.5')
+  await expect(add).toBeDisabled()
+  await dialog.getByLabel('Quantity').fill('2')
+  const after = +(weight(soldier) + 6).toFixed(2)
+  await expect(dialog).toContainText(weight(soldier) + ' lb → ' + after + ' lb')
+  await dialog.locator('img').evaluate((img) => img.decode())
+  await dialog.screenshot({ path: dir + 'kit-add.png' })
+  await add.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(sheet.getByLabel('Quantity of Battleaxe')).toHaveValue('2')
+  await expect(sheet).toContainText(after + ' lb including coins')
+  await expect
+    .poll(async () => (await stock()).find((x) => x.id === 'battleaxe'))
+    .toMatchObject({ quantity: 2, lb: 3 })
+  assert.equal(
+    (await stock()).some((x) => x.id === 'club' || x.id === 'arrows'),
+    false,
+  )
+  console.log('Empty catalogue, cancellation, agreed weights and player additions passed')
+
+  await sheet.getByLabel('Item name').fill('Salvaged axes')
+  await sheet.getByLabel('Count', { exact: true }).fill('2')
+  await sheet.getByLabel('lb each').fill('2')
+  await button(sheet, 'Add item').click()
+  await expect(sheet.getByLabel('Quantity of Salvaged axes')).toHaveValue('2')
+  const carried = await sheet.locator('.bc-kit-heading small').textContent()
+  await open.click()
+  await choose.selectOption('battleaxe')
+  await dialog
+    .getByRole('combobox', { name: 'Source' })
+    .selectOption({ label: 'Salvaged axes × 2' })
+  await expect(lb).toHaveCount(0)
+  await button(dialog, 'Convert stack').click()
+  await expect(sheet.getByLabel('Quantity of Battleaxe')).toHaveValue('4')
+  await expect(sheet.getByLabel('Quantity of Salvaged axes')).toHaveCount(0)
+  await expect(sheet.locator('.bc-kit-heading small')).toHaveText(carried)
+  await expect
+    .poll(async () => (await stock()).find((x) => x.id === 'battleaxe'))
+    .toMatchObject({ quantity: 4, lb: 2.5 })
+  console.log('Loose gear conversion and merged stack weight passed')
 }
 
 await mkdir(dir, { recursive: true })
@@ -94,6 +195,7 @@ await rehearsal(async (world) => {
     )
     await catalogue(gm).click()
     await expect(gm.getByText('All standard equipment is already listed.')).toBeVisible()
+    await checkKit(gm, player)
     assert.deepEqual(errors, [])
     console.log(
       'EQUIPMENT PASSED · GM and player, renamed and custom items, no rewrite · ' + world.version,

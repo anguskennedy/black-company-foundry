@@ -399,7 +399,7 @@
 .bc-window .bc-target b {
   font: 21px var(--serif);
 }
-.bc-window .bc-paper .bc-roll {
+.bc-window .bc-paper .bc-dialog {
   position: fixed;
   inset: 0;
   margin: auto;
@@ -417,46 +417,46 @@
     #f4ead5;
   box-shadow: 0 10px 36px #160f0bb0, inset 0 0 0 5px #ede0c8, inset 0 0 0 6px var(--rule);
 }
-.bc-window .bc-roll::backdrop {
+.bc-window .bc-dialog::backdrop {
   background: #1b130c73;
 }
-.bc-window .bc-roll-page {
+.bc-window .bc-dialog-page {
   display: flex;
   flex-direction: column;
   max-height: calc(100dvh - 24px);
   padding: 8px 22px;
 }
-.bc-window .bc-roll :is(header, footer, .bc-roll-mod, .bc-roll-damage, .bc-roll-damage > div, details label) {
+.bc-window .bc-dialog :is(header, footer, .bc-roll-mod, .bc-roll-damage, .bc-roll-damage > div, details label) {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 6px 12px;
 }
-.bc-window .bc-roll header {
+.bc-window .bc-dialog header {
   border-bottom: 3px double var(--rule);
   padding: 14px 0 9px;
 }
-.bc-window .bc-roll header > div {
+.bc-window .bc-dialog header > div {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.bc-window .bc-roll header h2 {
+.bc-window .bc-dialog header h2 {
   font-size: 33px;
   margin-bottom: 0;
 }
-.bc-window .bc-roll header strong {
+.bc-window .bc-dialog header strong {
   font: 32px var(--serif);
   color: var(--red);
 }
-.bc-window .bc-roll-body {
+.bc-window .bc-dialog-body {
   min-height: 0;
   overflow: auto;
   scrollbar-width: thin;
   padding: 14px 0;
 }
-.bc-window .bc-paper .bc-roll-body > * + * {
+.bc-window .bc-paper .bc-dialog-body > * + * {
   margin-top: 11px;
 }
 .bc-window .bc-roll .bc-modes {
@@ -484,25 +484,25 @@
 .bc-window .bc-roll .bc-roll-damage b {
   color: var(--ink);
 }
-.bc-window .bc-roll-body .bc-check {
+.bc-window .bc-dialog-body .bc-check {
   gap: 9px;
   cursor: pointer;
 }
-.bc-window .bc-roll-body .bc-check b,
-.bc-window .bc-roll-body summary {
+.bc-window .bc-dialog-body .bc-check b,
+.bc-window .bc-dialog-body summary {
   color: var(--red);
 }
-.bc-window .bc-roll-body .bc-check small {
+.bc-window .bc-dialog-body .bc-check small {
   margin-top: 1px;
 }
 .bc-window .bc-roll-detail {
   color: var(--muted);
 }
-.bc-window .bc-roll-body .bc-roll-mod:not(:first-child) {
+.bc-window .bc-dialog-body .bc-roll-mod:not(:first-child) {
   border-top: 1px solid var(--rule);
   padding-top: 12px;
 }
-.bc-window .bc-paper .bc-roll-body > small {
+.bc-window .bc-paper .bc-dialog-body > small {
   margin-top: 5px;
 }
 .bc-window .bc-roll .bc-roll-mod b {
@@ -519,16 +519,16 @@
 .bc-window .bc-roll details select {
   max-width: 100%;
 }
-.bc-window .bc-roll footer {
+.bc-window .bc-dialog footer {
   padding: 13px 0 14px;
   border-top: 3px double var(--rule);
   justify-content: flex-end;
 }
-.bc-window .bc-roll footer button {
+.bc-window .bc-dialog footer button {
   padding: 9px 16px;
   min-height: 42px;
 }
-.bc-window .bc-roll footer .bc-primary {
+.bc-window .bc-dialog footer .bc-primary {
   min-width: 138px;
 }
 .bc-window .bc-paper .bc-primary {
@@ -1055,6 +1055,48 @@
 .bc-window .bc-campaign {
   min-width: 0;
 }
+.bc-window .bc-kit-heading {
+  flex-wrap: wrap;
+  gap: 5px 12px;
+}
+.bc-window .bc-kit-heading small {
+  margin-right: auto;
+}
+.bc-window .bc-kit-heading button {
+  color: var(--red);
+  border-color: #882c2066;
+  padding: 6px 10px;
+}
+.bc-window .bc-equipment label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.bc-window .bc-equipment label :is(select, input[type='number']) {
+  width: 100%;
+  text-align: left;
+  padding: 8px;
+}
+.bc-window .bc-equipment-fields {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr;
+  gap: 12px;
+}
+.bc-window .bc-equipment-detail,
+.bc-window .bc-equipment-weight {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bc-window .bc-equipment-detail small {
+  margin-top: 3px;
+}
+.bc-window .bc-equipment-weight {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  border-top: 1px solid var(--rule);
+  padding-top: 10px;
+}
 .bc-window .bc-campaign section > :is(p, .bc-line, .bc-proposal, button, small) {
   margin-top: 9px;
 }
@@ -1447,6 +1489,7 @@
   margin: 0;
 }
 .bc-catalogue-preview img,
+.bc-window .bc-equipment-detail img,
 .bc-window .bc-item .bc-identity img {
   flex: none;
   background: #261e19;

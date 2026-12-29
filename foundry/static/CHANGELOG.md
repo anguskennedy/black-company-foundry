@@ -1,5 +1,11 @@
 # The Black Company for Foundry VTT
 
+## 1.1.6
+
+- The **Kit** tab now has an **Add equipment** button beside **Carried supplies**. The catalogue opens with nothing selected.
+- Preview the item, quantity and change in carried weight before choosing **Add to kit**. **Cancel** or **Escape** leaves your inventory unchanged.
+- You can still convert loose gear under **Source** and keep its quantity and weight.
+
 ## 1.1.5
 
 - Click a weapon, skill, Luck or action on the soldier sheet to preview the roll. Roll once to confirm, or dismiss the pop-up with Cancel or Escape. During combat, a weapon opens the encounter board.

@@ -1,6 +1,6 @@
 # The Black Company for Foundry
 
-Playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · [System 1.1.5](TABLE-GUIDE.md#install-on-the-forge)
+Playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · [System 1.1.6](TABLE-GUIDE.md#install-on-the-forge)
 
 **[Start your first session](TABLE-GUIDE.md)** · [Player reference](TABLE-GUIDE.md#player-reference) · [If play stalls](TABLE-GUIDE.md#if-play-stalls) · [Multiplayer checks](playtests/MULTIPLAYER.md)
 
@@ -295,7 +295,7 @@ Open the combat board for any encounter. Existing soldiers keep their issued kit
 
 ### Equipping a soldier
 
-1. In **Kit → Weapons and armour**, pick a weapon, ammunition, shield or armour. Enter an agreed unit weight when the book provides none. **Add equipment** puts it in the inventory. To turn older loose loot into usable kit, select its stack under **Source** and choose **Convert stack**. The quantity and total weight carry over.
+1. In **Kit**, choose **Add equipment** beside **Carried supplies**. Pick a weapon, ammunition, shield or armour. Check the quantity and unit weight, entering an agreed weight where needed. Review the new carried weight and choose **Add to kit**. Use **Cancel** or **Escape** to leave the inventory unchanged. To turn older loose loot into usable kit, select its stack under **Source** and choose **Convert stack**. The quantity and total weight carry over.
 2. Select **Worn armour** or **Unarmoured** and ready or stow the shield. Light armour protects only on an odd roll. The board uses the kept die. For a manual hit, indicate parity under **Wounds**. **Piercing** uses the armour’s reduced rating. **Ignore armour** bypasses even full plate. Custom NPC profiles have separate armour ratings from page 32, including heavy armour, plate and heavy plate.
 3. Select the weapon on **In play** or choose the attack on the combat board. Alternate grips use the same physical item. Heavy weapons use the lower rating. Choose **Heft** to risk one stress for extra damage. Precise applies to called shots. Confirm Reach, Impact and Awkward when the situation warrants them. Use Hooked against a mounted target to pull them down and cap damage at Stunned. The table decides who is mounted and which formations qualify.
 4. Add ammunition separately. Weapons of the same ammunition type draw from one supply. On the board, a crossbow takes one reload action and an arbalest takes three. Rapid Reload can reduce either by one. Each weapon type keeps its own countdown. Standalone sheet rolls spend ammunition, while the board handles combat timing, targets, reloads and recovery.

@@ -1,6 +1,7 @@
-import { catalogue } from './equipment'
+import { catalogue, equipmentItems } from './equipment'
+import { SheetDialog } from './sheet-dialog'
 import { useState } from 'react'
-import { Dices } from 'lucide-react'
+import { Dices, Plus } from 'lucide-react'
 import { skills, cap, type Skill } from '../src/rules/tables'
 import { spells } from '../src/rules/spells'
 import {
@@ -620,109 +621,148 @@ export function CarePanel(p: PanelProps) {
   )
 }
 
-function Equipment(p: PanelProps) {
-  const [id, pick] = useState(catalogue[0].id),
+function EquipmentDialog({ p, cancel }: { p: PanelProps; cancel: () => void }) {
+  const [id, pick] = useState(''),
     [count, qty] = useState(1),
-    [lb, weigh] = useState<string>(catalogue[0].lb?.toString() ?? ''),
+    [lb, weigh] = useState(''),
     [source, assign] = useState('')
-  const selected = catalogue.find((x) => x.id === id)!
+  const selected = catalogue.find((x) => x.id === id)
   const loose = inventory(p.s).filter((x) => x.id.startsWith('loot-') && x.quantity > 0)
   const from = loose.find((x) => x.id === source)
+  // Preview the same inventory change we will save, including merged stacks.
+  const change =
+    selected && (source || lb !== '')
+      ? preview(() => equipStock(p.s, id, count, +lb, source))
+      : undefined
+  const patch = change?.value
   return (
-    <section>
-      <div className="bc-heading">
-        <h3>Weapons and armour</h3>
-        <small>pp. 17–18 · shared stock</small>
-      </div>
-      <div className="bc-line">
-        {!!loose.length && (
-          <label>
-            Source{' '}
-            <select value={from?.id ?? ''} onChange={(e) => assign(e.target.value)}>
-              <option value="">New equipment</option>
-              {loose.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name} × {x.quantity}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <label>
-          Equipment{' '}
-          <select
-            value={id}
-            onChange={(e) => {
-              pick(e.target.value)
-              weigh(catalogue.find((x) => x.id === e.target.value)?.lb?.toString() ?? '')
-              qty(1)
-            }}
-          >
-            {['Melee', 'Ranged', 'Ammunition', 'Armour'].map((group) => (
-              <optgroup key={group} label={group}>
-                {catalogue
-                  .filter((x) => x.group === group)
-                  .map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.name}
-                    </option>
-                  ))}
-              </optgroup>
-            ))}
-          </select>
-        </label>
-        {!from && (
-          <>
-            <label>
-              Quantity{' '}
-              <input
-                type="number"
-                min="1"
-                max="99999"
-                value={count || ''}
-                onChange={(e) => qty(+e.target.value)}
-              />
-            </label>
-            <label>
-              Unit lb{' '}
-              <input
-                type="number"
-                min="0"
-                step="0.1"
-                placeholder="GM weight"
-                value={lb}
-                onChange={(e) => weigh(e.target.value)}
-              />
-            </label>
-          </>
-        )}
-        <button
-          type="button"
-          disabled={p.disabled || (!from && (!count || !lb))}
-          onClick={() =>
-            apply(p, () => {
-              const update = equipStock(p.s, id, count, +lb, from?.id)
-              assign('')
-              return update
-            })
-          }
+    <SheetDialog
+      className="bc-equipment"
+      kicker={(p.party[p.self]?.name ?? p.s.enlistment.nickname) + ' · Kit'}
+      title="Add equipment"
+      cancel={cancel}
+      disabled={p.disabled || !patch || (!!source && !from)}
+      action={source ? 'Convert stack' : 'Add to kit'}
+      confirm={() => {
+        if (!patch) return
+        cancel()
+        p.save(patch)
+      }}
+    >
+      <label>
+        Equipment
+        <select
+          value={id}
+          onChange={(e) => {
+            pick(e.target.value)
+            weigh(catalogue.find((x) => x.id === e.target.value)?.lb?.toString() ?? '')
+            qty(1)
+          }}
         >
-          {from ? 'Convert stack' : 'Add equipment'}
-        </button>
-      </div>
-      <small>
-        {selected.detail}
-        {from
-          ? ' · Replaces the loose stack and keeps its weight.'
-          : selected.lb === undefined
-            ? ' · Enter an agreed weight.'
-            : ''}
-      </small>
-    </section>
+          <option value="">Choose equipment…</option>
+          {['Melee', 'Ranged', 'Ammunition', 'Armour'].map((group) => (
+            <optgroup key={group} label={group}>
+              {catalogue
+                .filter((x) => x.group === group)
+                .map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      {selected && (
+        <>
+          <div className="bc-equipment-detail" aria-live="polite">
+            <img
+              src={equipmentItems.find((item) => item.system.key === id)?.img}
+              alt=""
+              width="44"
+              height="44"
+            />
+            <div>
+              <b>{selected.name}</b>
+              <small>{selected.detail}</small>
+            </div>
+          </div>
+          {(loose.length > 0 || source) && (
+            <label>
+              Source
+              <select value={source} onChange={(e) => assign(e.target.value)}>
+                <option value="">New equipment</option>
+                {source && !from && (
+                  <option value={source} disabled>
+                    Stack unavailable
+                  </option>
+                )}
+                {loose.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name} × {x.quantity}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {source ? (
+            from && (
+              <p>
+                Replace {from.name} with {selected.name}. Keep the same quantity and weight.
+              </p>
+            )
+          ) : (
+            <>
+              <div className="bc-equipment-fields">
+                <label>
+                  Quantity
+                  <input
+                    type="number"
+                    min="1"
+                    max="99999"
+                    value={count || ''}
+                    onChange={(e) => qty(+e.target.value)}
+                  />
+                </label>
+                <label>
+                  Unit weight (lb)
+                  <input
+                    type="number"
+                    min="0"
+                    max="99999"
+                    step="any"
+                    value={lb}
+                    onChange={(e) => weigh(e.target.value)}
+                  />
+                </label>
+              </div>
+              {selected.lb === undefined && (
+                <small>Agree the weight of one item with the GM.</small>
+              )}
+            </>
+          )}
+          {change?.issue && (
+            <div className="bc-warning" role="alert">
+              {change.issue}
+            </div>
+          )}
+          {patch && !source && (
+            <div className="bc-equipment-weight" aria-live="polite">
+              Carried weight
+              <b>
+                {weight(p.s)} lb → {weight({ ...p.s, ...patch })} lb
+              </b>
+            </div>
+          )}
+        </>
+      )}
+    </SheetDialog>
   )
 }
 export function Supplies(p: PanelProps) {
   const { s, disabled, save } = p
+  const [adding, setAdding] = useState(false)
+  if (adding && disabled) setAdding(false)
   const [amount, set] = useState(1),
     [coin, unit] = useState(0)
   const [name, item] = useState(''),
@@ -744,7 +784,6 @@ export function Supplies(p: PanelProps) {
           </div>
         ))}
       </section>
-      <Equipment {...p} />
       <section>
         <div className="bc-heading">
           <h3>Pay and expenses</h3>
@@ -787,10 +826,19 @@ export function Supplies(p: PanelProps) {
         </div>
       </section>
       <section>
-        <div className="bc-heading">
+        <div className="bc-heading bc-kit-heading">
           <h3>Carried supplies</h3>
           <small>{weight(s)} lb including coins</small>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            disabled={disabled}
+            onClick={() => setAdding(true)}
+          >
+            <Plus aria-hidden="true" /> Add equipment
+          </button>
         </div>
+        {adding && !disabled && <EquipmentDialog p={p} cancel={() => setAdding(false)} />}
         <div className="bc-grid">
           {inventory(s).map((i) => {
             const reserved = keen(s, i.id) ? 1 : 0
@@ -860,7 +908,7 @@ export function Supplies(p: PanelProps) {
       <section>
         <div className="bc-heading">
           <h3>Other gear and loot</h3>
-          <small>Use an exact equipment name or convert a loose stack above.</small>
+          <small>Use Add equipment to convert loose gear later.</small>
         </div>
         <div className="bc-line">
           <input

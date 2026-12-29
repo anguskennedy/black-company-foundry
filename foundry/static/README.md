@@ -46,6 +46,8 @@ The GM can turn on **Game Settings → The Black Company → Enable demonstratio
 
 ## Equipment
 
+On a soldier’s **Kit** tab, click **Add equipment** beside **Carried supplies**. Choose an item and check its quantity, unit weight and effect on carried weight. **Add to kit** saves it. **Cancel** or **Escape** closes the window without changing anything. To convert loose gear, choose it under **Source** and click **Convert stack**.
+
 Open **Items → Equipment catalogue** as GM to preview and create the missing standard equipment. These reusable templates are visible to players. Existing names and profiles are skipped. Use **Create Item** for loose gear and set its permissions before sharing it.
 
 The illustrations come from Foundry’s built-in icon library. Existing catalogue items display the new artwork automatically if they still use their original category symbol. You can keep your own images and item names.
