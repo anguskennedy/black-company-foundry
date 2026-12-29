@@ -1,5 +1,12 @@
 # The Black Company for Foundry VTT
 
+## 1.1.5
+
+- Click a weapon, skill, Luck or action on the soldier sheet to preview the roll. Roll once to confirm, or dismiss the pop-up with Cancel or Escape. During combat, a weapon opens the encounter board.
+- Each weapon appears once. Choose a grip, a throw or a mounted attack when available. The damage preview shows what Heft changes and explains its stress risk.
+- Roll modes appear only when there is a choice. GMs can expand **GM override** to replace the calculated modifier for one roll.
+- Updates the roll instructions in A Soldier’s Guide and keeps custom content and access settings.
+
 ## 1.1.4
 
 - Adds **A Soldier’s Guide** to the Journal directory when the active GM first opens a world. Players can read all nine pages on enlistment and play, including worked examples of tests, damage and sorcery.

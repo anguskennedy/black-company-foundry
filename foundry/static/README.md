@@ -32,6 +32,10 @@ As GM, use **Allow replacement** to keep the previous soldier and their history,
 
 Open **Actors → Table & guide** for the quick guide and requests awaiting your account.
 
+## Roll from a soldier sheet
+
+Click a skill or weapon under **In play**. Check the roll and any grip, technique or stress choices. Only the GM sees **GM override**. Choose **Roll d100** or **Roll 2d100** to roll, or press **Escape** to cancel. In combat, clicking a weapon takes you to the encounter board.
+
 ## Run an encounter
 
 Place the participants on the scene. As GM, choose **Combat Encounters → New encounter**. Check the sides and objective, then choose **Start encounter**. Players and GMs can return to the board through **Open encounter** in the same tab. **End Combat** returns the GM to **New encounter**.

@@ -1,7 +1,15 @@
-export function RollRuling({ value, change }: { value?: number; change: (n?: number) => void }) {
+export function RollRuling({
+  value,
+  change,
+  label = 'GM ruling',
+}: {
+  value?: number
+  change: (n?: number) => void
+  label?: string
+}) {
   return (
     <label>
-      GM ruling
+      {label}
       <select
         value={value ?? ''}
         onChange={(e) => change(e.target.value === '' ? undefined : Number(e.target.value))}

@@ -1,6 +1,6 @@
 # The Black Company for Foundry
 
-Playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · [System 1.1.4](TABLE-GUIDE.md#install-on-the-forge)
+Playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · [System 1.1.5](TABLE-GUIDE.md#install-on-the-forge)
 
 **[Start your first session](TABLE-GUIDE.md)** · [Player reference](TABLE-GUIDE.md#player-reference) · [If play stalls](TABLE-GUIDE.md#if-play-stalls) · [Multiplayer checks](playtests/MULTIPLAYER.md)
 
@@ -56,7 +56,7 @@ Restart Foundry after installing. Existing actors need no conversion. This compl
 1. **Training** · pp. 6, 9, 23, 25, 36. Under **Milestones**, Sorcerer normally requires a Priest, Shaman or Sorcerer background. The GM still decides on Initiate. Illiterate soldiers and those with a current Maimed head injury can study with a tutor or experiment. Grimoire and Both require reading. The GM can explicitly record an exception for a particular award or study attempt.
 2. **Responding to a spell** · pp. 4, 7, 48. When eligible, the responding soldier’s owner can take one stress to roll once or keep the worse of two rolls. Choose before rolling. The GM sees the choice during review. Mandatory costs, stress limits and three or more net Snags still apply.
 3. **Direct Fire Talent** · pp. 38, 48. While concentrating, open **Spells** or **NPC sorcery**. Spend one action to shape flames and smoke, ignite, extinguish or reduce a major or all-consuming fire by one step. Describe the source and select the centre. The GM checks the area. Only Ignite calls for fresh damage responses. The original range, radius, severity limit and exemptions carry over. The caster pays no second casting cost. Use **Maintain** to spend the action without directing new harm. The GM judges natural spread. For fire already active before this upgrade, resolve further effects with the GM until a new casting records the capacities.
-4. **Weapon attacks** · pp. 14, 57. During an active encounter, choose **Attack on encounter board** from the sheet. Resolve permanent triggers at round opening before attacking. Required responses and GM corrections remain available. Outside combat, roll weapons on the sheet as usual.
+4. **Weapon attacks** · pp. 14, 57. During an active encounter, click a weapon on the sheet to open the encounter board. Resolve permanent triggers at round opening before attacking. Required responses and GM corrections remain available. Outside combat, roll weapons on the sheet as usual.
 5. **Area exemptions** · pp. 38–39. Allies are included by default. Agree a total allocation with the GM under **Exemption points**, then tick the people or siege position to spare. There is no automatic price per person. List other objects for the GM to handle. Check **Affected** and **Exempt** before confirming. Preparations and anchors keep the original selection on release or activation. Combat **Undo** restores the previous state.
 
 ## Changes in 0.13.2
@@ -202,6 +202,8 @@ Existing soldiers, encounters and squad records can stay in place. A wound from 
 
 After **Rest 3 days**, the healer can use **Medicines** to roll Lore in place of the Sick soldier’s Strength. Success clears ordinary sickness. Failure leaves the patient Sick and advances damage one step. Critical failure deals a single Wounded hit using normal damage progression. For an unhurt patient that means Stunned on a failure or Wounded on a critical failure. The patient gets one attempt per rest. Magical Affliction has its own rules.
 
+On **In play**, click a skill, Luck, weapon or action to review its roll. For weapons choose a grip or throw when available. The preview includes Heft before armour. Choose **Roll d100** or **Roll 2d100** to submit, or dismiss with **Cancel** or **Escape**.
+
 The soldier sheet and Power controls show the sources of Edges and Snags. Cancel them in pairs before choosing a roll. Existing stress limits, mandatory costs and feat exceptions still apply.
 
 | Net circumstances | Available roll |
@@ -212,7 +214,7 @@ The soldier sheet and Power controls show the sources of Edges and Snags. Cancel
 | 1 or 2 Edges | Roll once, or risk one stress for the better result if allowed. |
 | 3 or more Edges | Keep the better result for free. |
 
-The GM can set **GM ruling** before rolling on a soldier’s sheet or spellbook. Chat records the ruling for that test. An automatic spell still requires no control roll.
+In the roll pop-up a GM can open **GM override** to replace the net modifier for this roll. The spellbook has a separate **GM ruling** control. Chat records the ruling for that test. An automatic spell still requires no control roll.
 
 ### From a field objective to combat
 
@@ -497,7 +499,7 @@ Flint starts with Power 60%, ten spells, one ingredient for each spell and mail 
 
 ## Play Stitch
 
-1. Outside combat, select **Sword** and **Roll d100**. In combat use **Attack on encounter board**. Stitch uses Melee 70%. Read the result and follow-up in Chat Messages. An ordinary hit is Maimed before armour. A critical hit uses Slain directly. A missed melee attack can consume an enemy's remaining action for an automatic counterattack. **Dodge** is for a separate attack.
+1. Outside combat, select **Sword** and **Roll d100**. In combat, clicking the sword opens the encounter board. Stitch uses Melee 70%. Read the result and follow-up in Chat Messages. An ordinary hit is Maimed before armour. A critical hit uses Slain directly. A missed melee attack can consume an enemy's remaining action for an automatic counterattack. **Dodge** is for a separate attack.
 2. **Edge** keeps the better outcome and risks one stress. **3+ Edges** keeps the better result for free. **Snag** keeps the worse outcome. **Take stress** buys off a Snag when permitted. The [roll controls](#medicines-and-roll-choices) show legal choices after cancellation. Equal outcome grades keep the first die.
 3. Public tests, after any required GM review, record stress costs, eligible advancement marks and dying results. For private, self and blind tests, the recipient handles changes manually so updates to a shared sheet do not disclose a roll. The GM judges danger on criticals and tracks Momentum and enemy actions.
 4. Under **Wounds**, enter a hit before armour, including agreed modifiers. Choose **Piercing** for reduced protection or **Ignore armour** to bypass it. Review the result, then **Apply hit**. With mail worn, Maimed becomes Wounded. A second equal hit escalates to Maimed. The sheet updates Infection, Treated and stress where applicable. Choose locations and resolve trauma or lasting flaws with the GM.

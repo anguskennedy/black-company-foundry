@@ -153,7 +153,12 @@ export function actions(s: Live) {
       weapon: w,
       ...profile,
       ranged: w.skill === 'shooting',
-      detail: [w.range === cap(profile.skill) ? '' : w.range, w.notes].filter(Boolean).join(' · '),
+      // The original enlistment note describes both grips of the same axe.
+      // An attack always uses just one of those grips, including on older sheets.
+      detail:
+        w.id === 'battleaxe'
+          ? 'One hand'
+          : [w.range === cap(profile.skill) ? '' : w.range, w.notes].filter(Boolean).join(' · '),
     })
     if (quality(w.id, 'Thrown'))
       attacks.push({
@@ -414,6 +419,13 @@ export function canRetry(s: Live, t: Test, mode: Mode, dice: number[], extraRisk
   const hits = dice.map((n) => grade(n, t.rating) >= 2)
   return s.stress + cost < 2 && !(mode === 'snag' ? hits.every(Boolean) : hits.some(Boolean))
 }
+// Preview exactly the severity the sheet will post to chat before target armour.
+export function sheetDamage(s: Live, t: Test, critical = false) {
+  const w = t.weapon
+  if (!w) return
+  const base = damage.indexOf(critical ? w.critical : w.damage)
+  return damage[Math.min(5, base + keen(s, w.ammunition?.id ?? w.id) + (t.extraDamage ?? 0))]
+}
 export function resolveTest(
   s: Live,
   t: Test,
@@ -452,14 +464,8 @@ export function resolveTest(
   if (t.weapon) {
     if (ok)
       hints.push(
-        damage[
-          Math.min(
-            5,
-            damage.indexOf(critical ? t.weapon.critical : t.weapon.damage) +
-              keen(s, t.weapon.ammunition?.id ?? t.weapon.id) +
-              (t.extraDamage ?? 0),
-          )
-        ] + ' before armour. Gain Momentum. The target loses its unused action.',
+        sheetDamage(s, t, critical) +
+          ' before armour. Gain Momentum. The target loses its unused action.',
       )
     else if (t.ranged)
       hints.push(

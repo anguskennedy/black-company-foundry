@@ -14,6 +14,7 @@
     "test:foundry:combat": "npm run package:foundry && node foundry/playtests/combat-tracker.mjs",
     "test:foundry:equipment": "npm run package:foundry && node foundry/playtests/equipment.mjs",
     "journal:foundry": "node foundry/export-guide.mjs",
+    "test:foundry:rolls": "npm run package:foundry && node foundry/playtests/roll-dialog.mjs",
     "test:foundry:journal": "npm run package:foundry && npm run journal:foundry && node foundry/playtests/player-guide.mjs",
     "test:foundry:live": "npm run package:foundry && node foundry/playtests/live.mjs",
     "test:foundry": "npm run package:foundry && vitest run tests/foundry.test.ts tests/sorcery.test.ts tests/skirmish.test.ts tests/encounters.test.ts tests/campaign.test.ts tests/war-magic.test.ts tests/tactics.test.ts tests/field.test.ts tests/stores.test.ts tests/table.test.ts tests/recruit.test.ts && node foundry/verify-core.mjs",

@@ -12,8 +12,11 @@ import {
   readSoldier,
   resolveTest,
   snags,
+  sheetPlan,
+  sheetDamage,
 } from '../foundry/play'
 import { CompanySheet } from '../foundry/sheet'
+import { RollDialog, weaponGroups } from '../foundry/roll-dialog'
 
 const soldier = shared(example())
 const getStitch = () => newSoldier(readSoldier(JSON.stringify(soldier)))
@@ -177,7 +180,19 @@ test('H2 · injury and trauma block ordinary tests but preserve the required rec
         error: () => {},
       }),
     )
-    expect(html).toMatch(/<button[^>]+class="bc-primary"[^>]*disabled/)
+    expect(html).not.toContain('bc-tray')
+    const dialog = renderToStaticMarkup(
+      createElement(RollDialog, {
+        s: live,
+        soldier: 'Stitch',
+        choices: [sword],
+        gm: false,
+        combat: false,
+        cancel: () => {},
+        submit: () => {},
+      }),
+    )
+    expect(dialog).toMatch(/<button[^>]+class="bc-primary"[^>]*disabled/)
     expect(() => resolveTest(live, sword, 'normal', [30])).toThrow()
   }
   const power = actions(live).checks.find((t) => t.id === 'power')!
@@ -211,6 +226,31 @@ test('observer view is read only and imported text stays inert', () => {
   expect(html).toContain('Read only')
   expect(html).not.toContain('<img')
   expect(html).toContain('&lt;img')
-  expect(html).toMatch(/<button[^>]+class="bc-primary"[^>]*disabled/)
+  expect(html).toMatch(/<button[^>]+class="bc-action"[^>]*disabled[^>]+aria-haspopup="dialog"/)
+  expect(html).not.toContain('Roll d100')
   expect(html).not.toContain('Melee · Melee')
+})
+
+test('the pop-up groups attacks without losing any grip, throw or damage rule', () => {
+  const s = newSoldier(shared(example(false, { weapon: 'Battleaxe', special: 'Spear', feat: 94 })))
+  const { attacks } = actions(s)
+  const groups = weaponGroups(attacks)
+  expect(groups.map(([t]) => t.name).sort()).toEqual(['Battleaxe', 'Dagger', 'Spear', 'Unarmed'])
+  expect(
+    groups
+      .flat()
+      .map((t) => t.id)
+      .sort(),
+  ).toEqual(attacks.map((t) => t.id).sort())
+  const [one, two] = groups.find(([t]) => t.name === 'Battleaxe')!
+  expect(one.detail).toBe('One hand')
+  expect(() => sheetPlan(s, one, { feat: 'Heft' })).toThrow()
+  expect(sheetDamage(s, one)).toBe('Maimed')
+  const { test, mode, net } = sheetPlan(s, two, { feat: 'Heft' })
+  expect(sheetDamage(s, test)).toBe('Dying')
+  expect(sheetDamage(s, test, true)).toBe('Slain')
+  expect(resolveTest(s, test, mode, [42], net).hints.join(' ')).toContain('Dying before armour')
+  expect(resolveTest(s, test, mode, [82], net).changes.stress).toBe(1)
+  expect(groups.find(([t]) => t.name === 'Spear')).toHaveLength(4)
+  expect(groups.find(([t]) => t.name === 'Dagger')).toHaveLength(2)
 })

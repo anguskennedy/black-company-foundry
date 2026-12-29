@@ -1,6 +1,6 @@
 # First session in Foundry
 
-**The Black Company 1.1.4** · Playtest 3.1 · Foundry VTT 14 Stable 13, build 371
+**The Black Company 1.1.5** · Playtest 3.1 · Foundry VTT 14 Stable 13, build 371
 
 [Install on The Forge](#install-on-the-forge) · [Install locally](../README.md#install-for-development) · [Player reference](#player-reference) · [If play stalls](#if-play-stalls) · [Full reference](README.md)
 
@@ -67,14 +67,14 @@ The GM opens **Requests → Review field result**. Check the dice and the propos
 1. The GM places the soldiers and any NPCs on the active scene. Use the same linked soldier for ongoing play and separate tokens for distinct enemies. Check the grid scale and token elevations. Range includes height, so 60 feet straight up measures 20 yards. The GM still checks cover, sight and access between levels.
 2. The GM chooses **Combat Encounters → New encounter**, reviews the participants and sides, sets an objective and chooses **Start encounter**. A field objective and an encounter each have their own progress. [Encounter setup and resolutions](README.md#running-an-encounter)
 3. Everyone can open the board from **Combat Encounters → Open encounter**. The same button shows the current round. Use **Round** for opening checks, **Roster** to select combatants, **Action** for options and **Roll details** to review the roll and costs. These shortcuts move within the board and preserve the current selection. **Roll details** appears when there is an action to resolve.
-4. The GM clears any permanent triggers before attacks. A player selects a ready soldier they own and an opponent. Check range, weapon, ammunition and modifiers. A weapon on the sheet offers **Attack on encounter board** during combat.
+4. The GM clears any permanent triggers before attacks. A player selects a ready soldier they own and an opponent. Check range, weapon, ammunition and modifiers. Clicking a weapon on the sheet opens the encounter board during combat. Choose the attack and target there.
 5. The GM reviews a player's proposal in **Table** or chat. A GM's own action usually applies immediately. Check **Last action** and advance rounds on the board. Use **Undo** for the last supported change. **Replay** restores the encounter's starting state. End Combat keeps the actor sheets and drops the encounter record.
 
 ## Player reference
 
 | I want to… | Where to go |
 | --- | --- |
-| Roll a skill | **In play** → choose the skill and an available roll mode. Check the chat result before adjusting anything. |
+| Roll a skill | **In play** → click a skill or weapon. Check the pop-up, choose a grip or modifier if applicable and press **Roll**. Check the chat result before adjusting anything. |
 | Apply a hit manually | **Wounds** → enter the incoming hit and check armour. Apply it once. Skip this if the board already applied the damage. |
 | Treat someone or recover | Use first aid on the board in combat. Outside combat open **Care**. Use **Trauma** for trauma checks. |
 | Find a spell | **Spells → Grimoire** → search by name or a status such as Prepared, Active or Spent. Clearing the search shows all known spells. |

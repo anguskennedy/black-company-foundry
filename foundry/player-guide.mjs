@@ -18,6 +18,27 @@ function page(name, part, body) {
 }
 const link = (n, title) => '@UUID[.bcFieldGuide' + String(n).padStart(4, '0') + ']{' + title + '}'
 
+// Match only the original instructions on our own pages. Preserve other edits,
+// including revised wording, page titles, ownership and the GM’s journal ID.
+const rollHelp = [
+  [
+    6,
+    'Choose a skill or action, then roll from the strip at the bottom.',
+    'Click a skill or weapon to preview the roll. Choose a grip or throw if offered. Cancel or press Escape to leave without rolling.',
+  ],
+  [
+    7,
+    'Read the selected action at the bottom. Check the circumstances that apply. Edges and Snags cancel in pairs.',
+    'Review the pop-up and check any circumstances that apply. Edges and Snags cancel in pairs. For a battleaxe, choose Two-handed to use Heft. Heft adds one damage step and risks one stress on failure.',
+  ],
+  [7, 'Choose an available mode and click', 'Choose a mode if offered, then click'],
+  [
+    8,
+    'A weapon on your sheet also offers <strong>Attack on encounter board</strong>.',
+    'Click a weapon on your sheet to open the encounter board.',
+  ],
+]
+
 page(
   'Start here',
   'The Black Company',
@@ -100,7 +121,7 @@ page(
   `
   <p>Open your soldier in <strong>Actors</strong>. Start with the two tracks at the top. <strong>Stress</strong> shows how close you are to breaking. <strong>Damage</strong> shows how badly you’re hurt. Changing either track edits the sheet.</p>
   <table><tbody>
-    <tr><td><strong>In play</strong></td><td>Choose a skill or action, then roll from the strip at the bottom. ${link(7, 'Roll a test')}</td></tr>
+    <tr><td><strong>In play</strong></td><td>${rollHelp[0][2]} ${link(7, 'Roll a test')}</td></tr>
     <tr><td><strong>Wounds</strong></td><td>Check damage, injuries, conditions and Dying. ${link(8, 'Combat & damage')}</td></tr>
     <tr><td><strong>Care</strong></td><td>Select a patient and treatment outside combat.</td></tr>
     <tr><td><strong>Trauma</strong></td><td>Resolve a trauma test or recovery with the GM.</td></tr>
@@ -121,8 +142,8 @@ page(
   <p><strong>Say what you’re trying to do.</strong> Agree a skill and the consequences with the GM. For a shared roll, set chat to <strong>Public</strong>.</p>
   <ol>
     <li>Open <strong>In play</strong> and click the skill’s <strong>name or percentage</strong>. The little square beside it marks advancement.</li>
-    <li>Read the selected action at the bottom. Check the circumstances that apply. Edges and Snags cancel in pairs.</li>
-    <li>Choose an available mode and click <strong>Roll d100</strong> or <strong>Roll 2d100</strong> once. Read the result in chat.</li>
+    <li>${rollHelp[1][2]}</li>
+    <li>${rollHelp[2][2]} <strong>Roll d100</strong> or <strong>Roll 2d100</strong> once. Read the result in chat.</li>
   </ol>
   <blockquote><p><strong>Example.</strong> You’re slipping past a sentry with Stealth 60%. A 42 succeeds. A 71 fails. A 55 is a critical success and a 77 is a critical failure. A roll at or below your rating succeeds. Doubles, 01 and 100 are critical.</p></blockquote>
   <p><strong>Normal</strong> rolls once. With one or two <strong>Edges</strong> you can risk one stress to keep the better outcome of two rolls. You pay if you fail. Three or more Edges give the better outcome for free.</p>
@@ -135,7 +156,7 @@ page(
   'Combat & damage',
   'At the table',
   `
-  <p>When the GM starts a fight, open <strong>Combat Encounters → Open encounter</strong>. The button shows the round. A weapon on your sheet also offers <strong>Attack on encounter board</strong>.</p>
+  <p>When the GM starts a fight, open <strong>Combat Encounters → Open encounter</strong>. The button shows the round. ${rollHelp[3][2]}</p>
   <ol>
     <li>Check <strong>Round</strong> for anything the squad must resolve first. In <strong>Roster</strong>, select your ready soldier and an opponent.</li>
     <li>Under <strong>Action</strong>, choose what you do. Check range, ammunition, armour and any stress cost under <strong>Roll details</strong>. Submit once.</li>
@@ -172,12 +193,33 @@ const system = 'black-company'
 const setting = 'playerGuideId'
 const journalId = 'bcSoldiersGuide1'
 
+async function updateRollHelp(book) {
+  const changes = new Map()
+  for (const [n, old, next] of rollHelp) {
+    const page = book.pages.get(chapters[n - 1]._id)
+    if (!page) continue
+    const text = changes.get(page.id) ?? page.text.content
+    if (text?.includes(old)) changes.set(page.id, text.replace(old, next))
+  }
+  if (changes.size)
+    await book.updateEmbeddedDocuments(
+      'JournalEntryPage',
+      [...changes].map(([_id, content]) => ({ _id, 'text.content': content })),
+    )
+}
+
 async function installGuide() {
   // A saved ID also records a completed setup if the GM later deletes the book.
-  if (!game.user.isActiveGM || game.settings.get(system, setting)) return
+  if (!game.user.isActiveGM) return
+  const saved = game.settings.get(system, setting)
+  if (saved) {
+    const existing = game.journal.get(saved)
+    if (existing) await updateRollHelp(existing)
+    return
+  }
 
   // Earlier manual imports have a world-specific ID. Recognise their pages even
-  // if the GM renamed the journal. Never rewrite an existing entry or its access.
+  // if the GM renamed the journal. Keep its access settings.
   let book =
     game.journal.get(journalId) ??
     game.journal.find((entry) => entry.pages.has(chapters[0]._id)) ??
@@ -188,7 +230,7 @@ async function installGuide() {
       { keepId: true, keepEmbeddedIds: true, renderSheet: false },
     )
     if (!book) throw Error('Journal creation was cancelled.')
-  }
+  } else await updateRollHelp(book)
   await game.settings.set(system, setting, book.id)
 }
 

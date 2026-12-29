@@ -101,7 +101,9 @@ await rehearsal(async (world) => {
     await gm.reload()
     assert.equal(await ready(gm), id)
     assert.deepEqual(
-      await gm.evaluate(() => game.journal.contents.map((b) => [b.id, b.name, b.ownership.default])),
+      await gm.evaluate(() =>
+        game.journal.contents.map((b) => [b.id, b.name, b.ownership.default]),
+      ),
       [[id, 'Our field manual', 0]],
     )
     await gm.evaluate(async (id) => {
@@ -120,6 +122,10 @@ await rehearsal(async (world) => {
       await book.importFromJSON(exported)
       await book.update({ 'ownership.default': 2 })
       await book.pages.contents[0].update({ name: 'Start here, recruits' })
+      await book.pages.contents[5].update({
+        'text.content':
+          '<p>Our house rule.</p><p>Choose a skill or action, then roll from the strip at the bottom.</p>',
+      })
       const other = await Journal.create(
         { name: 'GM notes', ownership: { default: 0 } },
         { renderSheet: false },
@@ -130,13 +136,24 @@ await rehearsal(async (world) => {
     assert.notEqual(legacy.book, id)
     await gm.reload()
     assert.equal(await ready(gm), legacy.book)
+    await gm.waitForFunction(
+      (id) => game.journal.get(id).pages.contents[5].text.content.includes('preview the roll'),
+      legacy.book,
+    )
+    assert.match(
+      await gm.evaluate((id) => game.journal.get(id).pages.contents[5].text.content, legacy.book),
+      /Our house rule\./,
+    )
     assert.deepEqual(
-      await gm.evaluate(({ book, other }) => [
-        game.journal.size,
-        game.journal.get(book).pages.contents[0].name,
-        game.journal.get(book).ownership.default,
-        game.journal.get(other).ownership.default,
-      ], legacy),
+      await gm.evaluate(
+        ({ book, other }) => [
+          game.journal.size,
+          game.journal.get(book).pages.contents[0].name,
+          game.journal.get(book).ownership.default,
+          game.journal.get(other).ownership.default,
+        ],
+        legacy,
+      ),
       [2, 'Start here, recruits', 2, 0],
     )
     await expect(shortcut).toHaveText(name)
@@ -144,7 +161,9 @@ await rehearsal(async (world) => {
     await expect(sheet).toContainText('Start here, recruits')
     console.log('Existing guide linked in place with edits and private journal preserved')
     assert.deepEqual(errors, [])
-    console.log('GUIDE PASSED · world setup, upgrades, shortcut and player access · ' + world.version)
+    console.log(
+      'GUIDE PASSED · world setup, upgrades, shortcut and player access · ' + world.version,
+    )
   } catch (e) {
     for (const [i, ctx] of contexts.entries()) {
       const page = ctx.pages()[0]

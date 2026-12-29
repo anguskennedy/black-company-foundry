@@ -1,4 +1,4 @@
-import { RollRuling } from './roll-ruling'
+import { RollDialog, weaponGroups } from './roll-dialog'
 import {
   CarePanel,
   FieldPanel,
@@ -8,13 +8,14 @@ import {
   type Campaign,
   type PanelProps,
 } from './campaign-sheet'
-import { forceRange, sick } from './arcana'
+import { sick } from './arcana'
 import { strengthLocked, count, featsOf, flawsOf, spellsOf } from './service'
 import { nextDay } from './campaign'
 import { armourNote, armourFor, wornName, wornId, wornArmour } from './equipment'
 import { inventory } from './service'
 import { useState, type ReactNode } from 'react'
 import {
+  Axe,
   Dices,
   Sword,
   Crosshair,
@@ -27,8 +28,8 @@ import {
   Plus,
   ShieldCheck,
 } from 'lucide-react'
-import { trait, techniques, circumstances, reliefFlaws, relief } from './traits'
-import { usableArms, sheetPlan, type TestOptions } from './play'
+import { trait, reliefFlaws, relief } from './traits'
+import { usableArms, type TestOptions } from './play'
 import { Arcana } from './magic-panel'
 import { gifted, type ArcaneView } from './weave'
 import { SectionLinks } from './section-links'
@@ -41,17 +42,13 @@ import {
   activeInjuries,
   dyingComplete,
   blocked,
-  rollOptions,
   conditions,
   damage,
-  diceCount,
   harmAdvice,
   incoming,
   locations,
-  modes,
   stressAdvice,
   stresses,
-  testBlock,
   type Live,
   type Test,
   type Mode,
@@ -186,17 +183,19 @@ export function CompanySheet({
     if (openSpells) setPage('Spells')
   }
   const { checks, attacks, specials } = actions(s)
-  const [pick, setPick] = useState(
-    attacks.find((t) => r.items.some((i) => i.equipped && i.id === t.weapon?.id))?.id ??
-      attacks[0].id,
-  )
-  const [manual, setManual] = useState<Mode | null>(null)
+  const [pick, setPick] = useState<string>()
+  const weapons = weaponGroups(attacks)
+  const groups = [...weapons, ...[...checks, ...specials].map((test) => [test])]
+  const selected = groups.find(([test]) => test.id === pick)
   const [busy, setBusy] = useState(false)
   const [hit, setHit] = useState(3)
   const [odd, setOdd] = useState(false)
   const [pierce, setPierce] = useState(false)
   const [bypass, ignoreArmour] = useState(false)
   const disabled = !editable || busy
+  // If a GM removes the item or revokes ownership while its dialog is open,
+  // don't reopen that roll when the item or permission is restored.
+  if (pick && (!selected || disabled)) setPick(undefined)
   const perform = async (fn: () => Promise<void>) => {
     if (disabled) return
     setBusy(true)
@@ -224,39 +223,11 @@ export function CompanySheet({
   }
   const change = (field: string, value: number | boolean | string | string[]) =>
     save({ [field]: value })
-  const [context, setContext] = useState<string[]>([])
-  const [ruling, setRuling] = useState<number>()
-  const [confirmedReach, confirmReach] = useState(0)
-  const [feat, setFeat] = useState('')
-  const choose = (t: Test) => {
-    setRuling(undefined)
-    confirmReach(0)
-    setContext([])
-    setFeat('')
-    setPick(t.id)
-    setManual(null)
+  const choose = (test: Test) => {
+    if (disabled) return
+    if (test.weapon && combat && openEncounter) return perform(openEncounter)
+    setPick(test.id)
   }
-  const base = [...checks, ...attacks, ...specials].find((t) => t.id === pick) ?? attacks[0]
-  const options = techniques(s, base, false)
-  const situations = circumstances(s, base)
-  const reach = forceRange(s, base.weapon?.ammunition?.id)
-  const selection = {
-    ruling: campaign?.gm ? ruling : undefined,
-    forceInRange: reach > 0 && confirmedReach === reach,
-    combat: combat || !!base.weapon || base.id === 'dodge',
-    feat: options.includes(feat) ? feat : '',
-    context: context.filter((k) => situations.some((x) => x.name === k)),
-  }
-  const {
-    test: chosen,
-    plus,
-    minus: causes,
-    mode: auto,
-    net,
-    fixed,
-  } = sheetPlan(s, base, selection)
-  const legal = rollOptions(s, net, fixed)
-  const mode = manual && legal.includes(manual) ? manual : auto
   const toggle = (field: string, label: string, on: boolean, lock = false) => (
     <label key={field} className="bc-check">
       <input
@@ -269,7 +240,7 @@ export function CompanySheet({
       {label}
     </label>
   )
-  const act = (t: Test) => {
+  const act = ([t, ...other]: Test[]) => {
     const Icon =
       t.id === 'dodge'
         ? Shield
@@ -281,20 +252,37 @@ export function CompanySheet({
               ? Crosshair
               : t.id === 'weapon-unarmed'
                 ? Hand
-                : Sword
+                : t.weapon?.id.includes('axe')
+                  ? Axe
+                  : Sword
     return (
       <button
         key={t.id}
         type="button"
         className="bc-action"
-        aria-pressed={chosen.id === t.id}
+        disabled={disabled}
+        aria-haspopup="dialog"
         onClick={() => choose(t)}
       >
         <Icon />
         <div>
           <b>{t.name}</b>
           <small>
-            {t.weapon ? t.weapon.damage + ' · ' + t.weapon.critical + ' on critical' : t.detail}
+            {!t.weapon
+              ? t.detail
+              : combat
+                ? 'Attack on encounter board'
+                : [
+                    t.weapon.damage +
+                      ' · ' +
+                      t.weapon.critical +
+                      (other.length > 1 ? ' on crit' : ' on critical'),
+                    other.some((v) => v.id.startsWith('throw-')) && 'Throw',
+                    other.some((v) => v.weapon?.id !== t.weapon?.id) &&
+                      (t.weapon.id === 'lance' ? 'Mounted or on foot' : '1H/2H'),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
           </small>
         </div>
         <strong>{t.rating}%</strong>
@@ -305,18 +293,9 @@ export function CompanySheet({
   const wound = incoming(s, hit, pierce, die, bypass)
   const armour = wornArmour(s)
   const completed = dyingComplete(s)
-  const reason = testBlock(s, chosen, mode, net)
-  const testLocked = disabled || !!reason
   const active = activeInjuries(s)
   const previous = [...(s.injuryHistory ?? []), ...(s.damage < 3 ? s.injuries : [])]
   const portrait = [r.rank, r.platoon, r.assignment, r.background].filter(Boolean).join(' · ')
-  const advice = {
-    normal: 'One percentile roll.',
-    edge: 'Keep better. Risk 1 stress on failure.',
-    free: 'Keep better. No stress cost.',
-    snag: 'Keep worse. Three or more Snags cannot be bought off.',
-    pay: 'Take 1 stress to ignore one or two Snags.',
-  }
   return (
     <div className="bc-paper">
       <div className="bc-head">
@@ -464,7 +443,8 @@ export function CompanySheet({
                       <div key={t.id} className="bc-skill">
                         <button
                           type="button"
-                          aria-pressed={chosen.id === t.id}
+                          disabled={disabled}
+                          aria-haspopup="dialog"
                           onClick={() => choose(t)}
                         >
                           {t.name}
@@ -488,7 +468,8 @@ export function CompanySheet({
                 <button
                   type="button"
                   className="bc-luck"
-                  aria-pressed={chosen.id === 'luck'}
+                  disabled={disabled}
+                  aria-haspopup="dialog"
                   onClick={() => choose(checks[12])}
                 >
                   <Dices />
@@ -498,10 +479,10 @@ export function CompanySheet({
               </div>
               <div>
                 <Heading note={wornName(s)}>Actions</Heading>
-                {[
-                  ...attacks,
-                  ...specials.filter((t) => !['surgery', 'stitches'].includes(t.id)),
-                ].map(act)}
+                {weapons.map(act)}
+                {specials
+                  .filter((t) => !['surgery', 'stitches'].includes(t.id))
+                  .map((t) => act([t]))}
                 <button type="button" className="bc-action" onClick={() => setPage('Care')}>
                   <Stethoscope />
                   Treat a patient <ChevronRight />
@@ -724,12 +705,11 @@ export function CompanySheet({
                   <button
                     type="button"
                     className="bc-primary"
-                    onClick={() => {
-                      choose(specials[0])
-                      setPage('In play')
-                    }}
+                    disabled={disabled}
+                    aria-haspopup="dialog"
+                    onClick={() => choose(specials[0])}
                   >
-                    Select Stay alive
+                    Stay alive
                   </button>
                 ))}
             </section>
@@ -809,7 +789,11 @@ export function CompanySheet({
         {page === 'Record' && (
           <div className="bc-flow">
             <section>
-              {privateRecord && <button type="button" onClick={privateRecord}>Private record</button>}
+              {privateRecord && (
+                <button type="button" onClick={privateRecord}>
+                  Private record
+                </button>
+              )}
               <Heading note={'Age ' + r.age}>Service</Heading>
               <p>
                 {[
@@ -866,132 +850,24 @@ export function CompanySheet({
           </div>
         )}
       </div>
-      {page === 'In play' && (
-        <div className="bc-tray">
-          {(situations.length > 0 || options.length > 0 || reach > 0) && (
-            <div className="bc-line bc-context">
-              {reach > 0 && (
-                <label className="bc-check">
-                  <input
-                    type="checkbox"
-                    checked={selection.forceInRange}
-                    onChange={(e) => {
-                      setManual(null)
-                      confirmReach(e.target.checked ? reach : 0)
-                    }}
-                  />
-                  Force · Target within {reach} yd (Edge)
-                </label>
-              )}
-              {situations.map((x) => (
-                <label className="bc-check" key={x.name}>
-                  <input
-                    type="checkbox"
-                    checked={selection.context.includes(x.name)}
-                    onChange={() => {
-                      setManual(null)
-                      setContext(
-                        context.includes(x.name)
-                          ? context.filter((k) => k !== x.name)
-                          : [...context, x.name],
-                      )
-                    }}
-                  />
-                  {x.name} · {x.label} ({x.value > 0 ? 'Edge' : 'Snag'})
-                </label>
-              ))}
-              {options.map((name) => (
-                <label className="bc-check" key={name}>
-                  <input
-                    type="checkbox"
-                    checked={feat === name}
-                    disabled={s.stress >= 4 && feat !== name}
-                    onChange={() => {
-                      setManual(null)
-                      setFeat(feat === name ? '' : name)
-                    }}
-                  />
-                  {name} · {name === 'Heft' ? '+1 damage' : trait(s, name)?.choices.join(' · ')}
-                </label>
-              ))}
-            </div>
-          )}
-          <div className="bc-line">
-            <div className="bc-target">
-              <b>
-                {chosen.name} · {chosen.rating}%
-              </b>
-              <small>
-                {[chosen.name !== cap(chosen.skill) ? cap(chosen.skill) : '', chosen.detail]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </small>
-            </div>
-            {combat && chosen.weapon ? (
-              <button
-                className="bc-primary"
-                type="button"
-                disabled={disabled || !openEncounter}
-                onClick={() => openEncounter && perform(openEncounter)}
-              >
-                Attack on encounter board
-              </button>
-            ) : (
-              <>
-                <div className="bc-modes">
-                  {legal.map((m) => (
-                    <button
-                      type="button"
-                      key={m}
-                      aria-pressed={m === mode}
-                      onClick={() => setManual(m)}
-                    >
-                      {modes[m]}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  className="bc-primary"
-                  type="button"
-                  disabled={testLocked}
-                  onClick={() =>
-                    perform(async () => {
-                      await roll(chosen.id, mode, selection)
-                      setRuling(undefined)
-                      confirmReach(0)
-                      setManual(null)
-                    })
-                  }
-                >
-                  <Dices />
-                  Roll {diceCount(mode) === 2 ? '2d100' : 'd100'}
-                </button>
-              </>
-            )}
-          </div>
-          <div className="bc-line bc-advice">
-            {fixed && (
-              <b>
-                {fixed} · {chosen.take ? 'take' : 'risk'} 1 stress
-              </b>
-            )}
-            {plus.length > 0 && <b>Edge from {plus.join(', ')}</b>}
-            {causes.length > 0 && <b>Snag from {causes.join(', ')}</b>}
-            {campaign?.gm && (
-              <RollRuling
-                value={ruling}
-                change={(n) => {
-                  setRuling(n)
-                  setManual(null)
-                }}
-              />
-            )}
-            <small>{reason ?? advice[mode]}</small>
-            {active.includes('Head') && ['lore', 'alertness'].includes(chosen.skill) && (
-              <small>Head injury prevents reading and standing watch.</small>
-            )}
-          </div>
-        </div>
+      {selected && !disabled && (
+        <RollDialog
+          key={pick}
+          soldier={name}
+          s={s}
+          choices={selected}
+          combat={combat}
+          gm={!!campaign?.gm}
+          cancel={() => setPick(undefined)}
+          submit={(id, mode, options) => {
+            setPick(undefined)
+            if (combat && selected[0].weapon) {
+              if (openEncounter) void perform(openEncounter)
+              return
+            }
+            void perform(() => roll(id, mode, options))
+          }}
+        />
       )}
     </div>
   )

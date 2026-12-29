@@ -131,6 +131,17 @@ await rehearsal(async (world) => {
       await shot(page, page === gm ? 'gm-round' : 'player-round')
     }
     await board(gm).locator('[data-action="close"]').first().click()
+    await player.evaluate(async () => {
+      await game.user.character.sheet.render({ force: true })
+    })
+    const sword = player.locator('.bc-action').filter({ hasText: 'Sword' })
+    await expect(sword).toContainText('Attack on encounter board')
+    await sword.click()
+    await expect(board(player)).toContainText('Hold the bridge')
+    await expect(player.locator('.bc-roll')).toHaveCount(0)
+    await board(player).locator('[data-action="close"]').first().click()
+    await player.locator('.bc-window:has(.bc-luck) [data-action="close"]').first().click()
+    console.log('Weapon opened the board without an independent roll')
     for (const page of [gm, player]) {
       await button(header(page), 'Open encounter · Round 1').click()
       await expect(board(page)).toContainText('Hold the bridge')
