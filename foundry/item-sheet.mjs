@@ -1,6 +1,6 @@
 import { createElement as h } from 'react'
 import { reactWindow, inCombat } from './encounter.mjs'
-import { missingEquipment, stockCatalogue } from './equipment'
+import { catalogueImage, missingEquipment, stockCatalogue } from './equipment'
 import { equipStock, loot } from './service'
 
 const { StringField, NumberField } = foundry.data.fields
@@ -9,6 +9,12 @@ const { DialogV2 } = foundry.applications.api
 const report = (e) =>
   ui.notifications.error(foundry.utils.escapeHTML(e.message || 'Check the item.'))
 class EquipmentData extends foundry.abstract.TypeDataModel {
+  prepareDerivedData() {
+    // Resolve the original category symbols at display time. No GM migration
+    // or re-import is needed, and custom artwork stays on the Item.
+    if (this.parent && this.key) this.parent.img = catalogueImage(this.key, this.parent.img)
+  }
+
   static defineSchema() {
     return {
       key: new StringField({
@@ -165,25 +171,28 @@ async function addCatalogue() {
   if (!missing.length) return ui.notifications.info('All standard equipment is already listed.')
   const groups = Array.from(new Set(missing.map((x) => x.group)))
   const list = groups
-    .map(
-      (group) =>
-        '<p><strong>' +
-        group +
-        '</strong><br>' +
-        missing
-          .filter((i) => i.group === group)
-          .map((i) => foundry.utils.escapeHTML(i.name))
-          .join(', ') +
-        '</p>',
-    )
+    .map((group) => {
+      const entries = missing
+        .filter((item) => item.group === group)
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map(
+          ({ name, img }) =>
+            `<li><img src="${img}" alt="" width="36" height="36">${foundry.utils.escapeHTML(name)}</li>`,
+        )
+      return `<section><h3>${group}</h3><ul>${entries.join('')}</ul></section>`
+    })
     .join('')
   if (
     !(await DialogV2.confirm({
       window: { title: 'Equipment catalogue' },
+      position: { width: Math.min(690, window.innerWidth - 32) },
       content:
-        '<p>These templates will be visible to players. Existing names and profiles are skipped.</p>' +
-        list,
-      yes: { label: 'Create ' + missing.length + ' items' },
+        '<p>Players can see these items. Existing names and profiles are skipped.</p>' +
+        `<div class="bc-catalogue-preview" tabindex="0">${list}</div>`,
+      yes: {
+        label: missing.length === 1 ? 'Create 1 item' : 'Create ' + missing.length + ' items',
+      },
+      no: { label: 'Cancel' },
       rejectClose: false,
     }))
   )

@@ -238,7 +238,77 @@ export const stockCatalogue: Entry[] = [
     })),
 ]
 
-const icons: Record<string, string> = {
+// Paths into Foundry's installed icon library. Use the stable equipment key so
+// a GM can rename a template without losing its illustration.
+const art: Record<string, string> = {
+  club: 'weapons/clubs/club-banded-brown',
+  dagger: 'weapons/daggers/dagger-simple-black',
+  knife: 'weapons/daggers/knife-green',
+  handaxe: 'weapons/axes/axe-battle-black',
+  hatchet: 'tools/hand/hatchet-steel-grey',
+  'mercy-dagger': 'weapons/daggers/dagger-straight-thin-black',
+  shortsword: 'weapons/swords/shortsword-guard',
+  mace: 'weapons/maces/mace-flanged-steel-grey',
+  warhammer: 'weapons/hammers/hammer-war-rounding',
+  spear: 'weapons/polearms/spear-flared-steel',
+  sword: 'weapons/swords/sword-guard-worn-brown',
+  battleaxe: 'weapons/axes/axe-battle-worn',
+  lance: 'weapons/polearms/pike-flared-red',
+  quarterstaff: 'weapons/staves/staff-simple-brown',
+  longsword: 'weapons/swords/greatsword-crossguard-steel',
+  halberd: 'weapons/polearms/halberd-worn-steel',
+  pollaxe: 'weapons/axes/axe-hammer-blackened',
+  poleaxe: 'weapons/polearms/halberd-crescent-small-spiked',
+  polehammer: 'weapons/hammers/hammer-war-spiked',
+  glaive: 'weapons/polearms/glaive-simple',
+  fauchard: 'weapons/polearms/glaive-hooked-steel',
+  voulge: 'weapons/polearms/glaive-simple-hooked',
+  'war-scythe': 'weapons/sickles/scythe-curved-steel',
+  pike: 'weapons/polearms/spear-flared-worn-grey',
+  greataxe: 'weapons/axes/axe-double-simple-worn-black',
+  bardiche: 'weapons/polearms/halberd-curved-steel',
+  'long-axe': 'weapons/axes/axe-broad-worn',
+  greatsword: 'weapons/swords/greatsword-crossguard-silver',
+
+  rock: 'commodities/stone/rock-chunk-grey',
+  javelin: 'weapons/polearms/javelin-simple',
+  'hand-crossbow': 'weapons/crossbows/handcrossbow-black',
+  sling: 'weapons/slings/sling-leather',
+  'hunting-bow': 'weapons/bows/shortbow-leather',
+  'light-crossbow': 'weapons/crossbows/crossbow-simple-brown',
+  crossbow: 'weapons/crossbows/crossbow-loaded-black',
+  'heavy-bow': 'weapons/bows/longbow-recurve-brown',
+  'composite-bow': 'weapons/bows/bow-recurve-black',
+  arbalest: 'weapons/crossbows/crossbow-heavy-black',
+  arrows: 'containers/ammunition/arrows-quiver-brown',
+  bolts: 'weapons/ammunition/arrows-war-white',
+  'stone-bullets': 'weapons/ammunition/shot-round-brown',
+
+  'light-armour': 'equipment/chest/breastplate-quilted-brown',
+  'medium-armour': 'equipment/chest/breastplate-banded-leather-brown',
+  'heavy-armour': 'equipment/chest/breastplate-banded-steel-grey',
+  'medium-plate': 'equipment/chest/breastplate-cuirass-steel-grey',
+  'heavy-plate': 'equipment/chest/breastplate-layered-steel-black',
+  'full-plate': 'equipment/chest/breastplate-gorget-steel',
+  shield: 'equipment/shield/buckler-wooden-boss-steel',
+  chainmail: 'equipment/chest/breastplate-scale-grey',
+  brigandine: 'equipment/chest/breastplate-rivited-red',
+
+  'black-tabard': 'equipment/back/cloak-heavy-black-red',
+  'pack-cloak-clothes': 'containers/bags/pack-leather-brown',
+  'days-rations': 'consumables/grains/breadsticks-crackers-wrapped-ration-brown',
+  'full-waterskin': 'sundries/survival/waterskin-leather-brown',
+  'rope-10-yd': 'sundries/survival/rope-coiled-wrapped-brown',
+  'first-aid-pouch': 'containers/bags/pouch-leather-gold-red',
+  shovel: 'tools/hand/shovel-spade-steel-brown-grey',
+  maul: 'weapons/hammers/hammer-double-wood',
+  pick: 'tools/hand/pickaxe-worn-steel-grey',
+  'brush-hook': 'tools/hand/sickle-worn-steel-grey',
+  'wood-axe': 'weapons/axes/axe-broad-black',
+  'mechanical-tools': 'tools/hand/lockpicks-steel-grey',
+  'surgeons-tools': 'tools/medical/toolkit-surgical-pink',
+}
+const legacyIcons: Record<string, string> = {
   Melee: 'sword',
   Ranged: 'target',
   Armour: 'shield',
@@ -248,10 +318,15 @@ const icons: Record<string, string> = {
 export const equipmentItems = stockCatalogue.map(({ id, name, group, lb }) => ({
   name,
   group,
-  img: 'icons/svg/' + icons[group] + '.svg',
+  img: 'icons/' + art[id] + '.webp',
   type: 'equipment',
   system: { key: id, lb: lb ?? null, notes: '' },
 }))
+export function catalogueImage(key: string | null, current: string) {
+  const entry = equipmentItems.find((item) => item.system.key === key)
+  if (entry && current === 'icons/svg/' + legacyIcons[entry.group] + '.svg') return entry.img
+  return current
+}
 export function missingEquipment(existing: { name: string; system: { key?: string | null } }[]) {
   return equipmentItems.filter(
     ({ name, system }) =>

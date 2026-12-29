@@ -28,6 +28,8 @@ export type EnlistmentHost = {
   previous: string
   reserve: boolean
   handover: boolean
+  sheetStatus: () => 'ready' | 'preparing' | 'offline'
+  watchConnection: (refresh: () => void) => () => void
   joinedId?: string
   close: () => void
   join: (publicSoldier: string) => Promise<void>

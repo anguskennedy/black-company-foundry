@@ -14,6 +14,7 @@ import { strike, type Enemy, type Quality } from '../foundry/enemies'
 import { count, equipStock, quantity, loot } from '../foundry/service'
 import {
   catalogue,
+  catalogueImage,
   equipmentItems,
   missingEquipment,
   protection,
@@ -312,6 +313,25 @@ test('convert existing loot once, merge by weight and share the same spear acros
   Object.assign(a, quantity(a, 'spear', 0))
   expect(actions(a).attacks.some((t) => t.id.includes('spear'))).toBe(false)
 })
+test('each equipment profile has its own art and only its old default is replaced', () => {
+  const old: Record<string, string> = {
+    Melee: 'sword',
+    Ranged: 'target',
+    Armour: 'shield',
+    Ammunition: 'barrel',
+    Supplies: 'item-bag',
+  }
+  expect(new Set(equipmentItems.map((item) => item.img)).size).toBe(equipmentItems.length)
+  for (const { system, img, group } of equipmentItems) {
+    expect(img).toMatch(/^icons\/[a-z-]+\/[a-z-]+\/[\w-]+\.webp$/)
+    expect(catalogueImage(system.key, 'icons/svg/' + old[group] + '.svg')).toBe(img)
+    expect(catalogueImage(system.key, img)).toBe(img)
+    expect(catalogueImage(system.key, 'custom/art.webp')).toBe('custom/art.webp')
+  }
+  expect(catalogueImage('mace', 'icons/svg/shield.svg')).toBe('icons/svg/shield.svg')
+  expect(catalogueImage(null, 'icons/svg/sword.svg')).toBe('icons/svg/sword.svg')
+})
+
 test('directory templates are unique and skip existing names or renamed profiles', () => {
   const keys = equipmentItems.map((i) => i.system.key)
   expect(new Set(keys).size).toBe(keys.length)

@@ -218,7 +218,7 @@ function roster(entries) {
     r.names[k] = name + (names.get(name) > 1 ? ' · ' + names.get(name) : '')
     if (a.type === 'soldier' && data.enlistment) r.pc[k] = data
     else if (a.type === 'npc') r.npc[k] = data
-    else throw Error('Import the soldier before starting a skirmish.')
+    else throw Error('Finish enlisting the soldier before starting a skirmish.')
   }
   return r
 }
@@ -495,9 +495,17 @@ class EncounterOrders extends reactWindow(foundry.applications.api.ApplicationV2
     })
   }
 }
-function orders(scene, combat) {
+async function orders(scene, combat) {
   if (!game.user.isGM) throw Error('Only the GM can configure an encounter.')
   if (!scene) throw Error('Open a scene first.')
+  const existing = foundry.applications.instances?.get('company-orders')
+  if (existing?.rendered) {
+    if (existing.scene === scene && existing.combat === combat) {
+      await existing.maximize()
+      return existing.bringToFront()
+    }
+    await existing.close()
+  }
   const window = new EncounterOrders()
   window.scene = scene
   window.combat = combat
@@ -1556,29 +1564,23 @@ function button(el, label, action) {
   b.onclick = () => lock(action).catch(error)
   el.append(b)
 }
-function onScene() {
+function trackedEncounter(tracker) {
   const scene = globalThis.canvas?.scene
-  return scene && game.combats.find((c) => state(c) && c.scene?.id === scene.id)
+  if (!scene) return
+  const viewed = tracker.viewed
+  if (viewed?.scene?.id === scene.id && state(viewed) && game.combats.has(viewed.id)) return viewed
+  return game.combats.find((c) => c.scene?.id === scene.id && state(c))
 }
-export function encounterLink() {
-  const current = onScene()
-  if (!current && (!game.user.isGM || !globalThis.canvas?.scene)) return
-  return {
-    label: current ? 'Open encounter' : 'New encounter',
-    run: () =>
-      lock(async () => {
-        const active = onScene()
-        if (active) return show(active)
-        if (!game.user.isGM) throw Error('Ask the GM to start an encounter.')
-        return orders(globalThis.canvas?.scene)
-      }).catch(error),
-  }
+
+function openFromTracker(tracker) {
+  return lock(async () => {
+    const current = trackedEncounter(tracker)
+    if (current) return show(current)
+    return orders(globalThis.canvas?.scene)
+  }).catch(error)
 }
-export function directory(row, enlistSamples) {
-  const current = onScene()
-  if (current) button(row, 'Open encounter', () => show(current))
-  else if (game.user.isGM) button(row, 'New encounter', () => orders(globalThis.canvas?.scene))
-  if (!enlistSamples) return
+
+export function demonstrationButton(row, enlistSamples) {
   const fight = game.combats.find((c) => state(c) && c.scene?.getFlag(id, 'site') === key)
   button(row, fight ? 'Open Cinder Ford' : 'Set up Cinder Ford', () =>
     fight ? show(fight) : setup(enlistSamples),
@@ -1586,6 +1588,13 @@ export function directory(row, enlistSamples) {
 }
 
 export function registerEncounter() {
+  // Let Foundry dispatch its own Create Combat action, including in popouts.
+  // Only Start encounter in the setup window should create a Combat document.
+  CONFIG.ui.combat = class CompanyCombatTracker extends CONFIG.ui.combat {
+    _onCombatCreate() {
+      return openFromTracker(this)
+    }
+  }
   CONFIG.Actor.dataModels.npc = EnemyData
   foundry.applications.apps.DocumentSheetConfig.registerSheet(Actor, id, NPCSheet, {
     types: ['npc'],
@@ -1665,20 +1674,42 @@ Hooks.on('drawToken', markToken)
 Hooks.on('refreshToken', markToken)
 Hooks.on('renderCombatTracker', (app, html) => {
   const header = html.querySelector('.combat-tracker-header')
-  if (!header || header.querySelector('.bc-skirmish')) return
-  const c = app.viewed
-  const wrap = document.createElement('div')
-  wrap.className = 'bc-skirmish'
-  if (state(c)) {
-    button(wrap, 'Open skirmish · Round ' + state(c).round, () => show(c))
-    html
-      .querySelectorAll(
-        '[data-action="rollAll"],[data-action="rollNPC"],[data-action="rollInitiative"],[data-action="previousTurn"],[data-action="nextTurn"],[data-action="previousRound"],[data-action="nextRound"]',
-      )
-      .forEach((b) => (b.hidden = true))
-  } else if (game.user.isGM && canvas.scene)
-    button(wrap, 'Skirmish on this scene', () => orders(canvas.scene))
-  header.append(wrap)
+  if (!header) return
+  const current = trackedEncounter(app)
+  const create = header.querySelector('[data-action="createCombat"]')
+  if (!current) {
+    if (!create) return
+    // Foundry uses a full button when empty and a small + when cycling combats.
+    if (create.classList.contains('icon')) header.append(create)
+    create.className = 'bc-encounter'
+    create.removeAttribute('aria-label')
+    create.removeAttribute('data-tooltip')
+    create.textContent = 'New encounter'
+    create.disabled = !globalThis.canvas?.scene
+    create.title = create.disabled ? 'Open a scene to start an encounter.' : ''
+    return
+  }
+
+  create?.remove()
+  let open = header.querySelector('.bc-encounter')
+  if (!open) {
+    open = document.createElement('button')
+    open.type = 'button'
+    open.className = 'bc-encounter'
+    open.onclick = () => openFromTracker(app)
+    const title = app.viewed === current && header.querySelector('.encounter-title')
+    if (title) title.replaceWith(open)
+    else header.append(open)
+  }
+  open.textContent = 'Open encounter · Round ' + state(current).round
+  if (app.viewed !== current) return
+  // The Company board handles initiative and rounds. Keep End Combat and
+  // tracker settings available. Foundry may refresh the footer on its own.
+  html
+    .querySelectorAll(
+      '[data-action="rollAll"],[data-action="rollNPC"],[data-action="rollInitiative"],[data-action="previousTurn"],[data-action="nextTurn"],[data-action="previousRound"],[data-action="nextRound"]',
+    )
+    .forEach((b) => (b.hidden = true))
 })
 export function encounterRequests(message, add) {
   const offer = (label, job, group = false) => add(label, () => lock(job).catch(error), group)
@@ -1707,7 +1738,7 @@ export function encounterRequests(message, add) {
 }
 Hooks.on('preUpdateCombat', (combat, change, options) => {
   if (state(combat) && ('round' in change || 'turn' in change) && !options.companyRound) {
-    ui.notifications.info('Use Open skirmish to resolve actions in any order.')
+    ui.notifications.info('Use Open encounter in Combat Encounters to resolve actions in any order.')
     return false
   }
 })

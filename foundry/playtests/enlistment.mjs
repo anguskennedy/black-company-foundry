@@ -77,18 +77,30 @@ await rehearsal(async (world) => {
       await openActors(p)
       await clearGraphicsWarning(p)
     }
-    await expect(entry(player)).toHaveCount(0)
+    for (const p of [player, other]) {
+      assert.equal(await p.evaluate(() => game.user.can('ACTOR_CREATE')), false)
+      await expect(entry(p)).toHaveText('Enlist a soldier')
+    }
+    assert.equal(await gm.evaluate(() => game.actors.size), 0)
+    await player
+      .locator('.bc-enlist')
+      .first()
+      .screenshot({ path: 'tmp/foundry-enlistment/player.png' })
     await entry(gm).click()
     const panel = gm.locator('#company-muster')
     const row = (name) => panel.locator('li').filter({ hasText: name })
     await expect(panel).toBeVisible()
     await shot(gm, 'gm')
-    await button(row('Rook'), 'Open enlistment').click()
-    await expect(entry(player)).toHaveText('Enlist a soldier')
-    await expect(entry(other)).toHaveCount(0)
-    await entry(player).click()
+    await entry(player).evaluate((button) => {
+      button.click()
+      button.click()
+    })
     const f = wizard(player)
     await expect(f.locator('#prompt h1')).toContainText(/Family background/i)
+    await expect(player.locator('#company-generator')).toHaveCount(1)
+    await expect(row('Rook')).toContainText('Recruit open')
+    await expect(row('Ash')).toContainText('Can enlist')
+    assert.equal(await gm.evaluate(() => game.actors.size), 1)
     await f.locator('#prompt').evaluate(() => document.fonts.ready)
     await shot(player, 'start')
     await roll(f, 25, false)
@@ -101,13 +113,15 @@ await rehearsal(async (world) => {
     await expect(f.locator('.result')).toContainText('Farmer')
     await expect(button(f, 'Die result 25')).toBeDisabled()
     await advance(f)
-    await button(row('Ash'), 'Open enlistment').click()
-    await expect(entry(other)).toHaveText('Enlist a soldier')
-    await entry(other).click()
+    await other.locator('.bc-enlist .bc-table-open').first().click()
+    await button(other.locator('#company-table'), 'Enlist a soldier').click()
     const second = wizard(other)
     await roll(second, 99)
+    await expect(row('Ash')).toContainText('Recruit open')
     await expect(f.locator('.result')).toHaveCount(0)
-    console.log('Individual permissions, pause, resume and independent dice passed')
+    console.log(
+      'First enlistment from Actors and Table, individual permissions, pause and resume passed',
+    )
     for (const n of [63, 15, 7, 3, 8]) await roll(f, n)
     await button(f, 'Melee').click()
     await player.reload()
@@ -237,13 +251,15 @@ await rehearsal(async (world) => {
     await expect(gm.locator('#company-squad')).toContainText('2 on duty · 2 in reserve')
     console.log('Preserving the fallen soldier, player replacement and GM reserve passed')
     await gm.evaluate(async () => {
-      const squad = [...foundry.applications.instances.values()].find((x) => x.id === 'company-squad')
+      const squad = [...foundry.applications.instances.values()].find(
+        (x) => x.id === 'company-squad',
+      )
       await squad.close()
       for (const name of ['Crow', 'Fox']) await foundry.documents.User.create({ name, role: 1 })
     })
     // Bring enlistment back in front of the reserve's newly opened sheet.
     await entry(gm).click()
-    await button(panel, 'Open for all unassigned players (2)').click()
+    await button(panel, 'Open for all new players (2)').click()
     for (const name of ['Crow', 'Fox']) await expect(row(name)).toContainText('Recruit open')
     await expect(row('Rook')).toContainText('Badger')
     await expect(row('Ash')).toContainText('Flint')
@@ -251,6 +267,67 @@ await rehearsal(async (world) => {
     await expect(entry(player)).toHaveCount(0)
     await expect(entry(other)).toHaveCount(0)
     console.log('Group enlistment skipped both assigned players')
+
+    // A GM opening a player's recruit can manage it, but cannot roll it for them.
+    const blankSheet = (page) => page.locator('.bc-window:has(.bc-empty)')
+    await gm.evaluate(async () => {
+      await game.actors.getName('Recruit · Crow').sheet.render({ force: true })
+    })
+    await expect(button(blankSheet(gm), 'Enlistment')).toBeVisible()
+    await expect(button(blankSheet(gm), 'Create a soldier')).toHaveCount(0)
+    await gm.evaluate(async () => {
+      await game.actors.getName('Recruit · Crow').sheet.close()
+    })
+
+    // A manually created Soldier needs no second Actor or player grant.
+    const manual = await gm.evaluate(async () => {
+      const actor = await foundry.documents.Actor.create(
+        {
+          name: 'New recruit',
+          type: 'soldier',
+          ownership: { [game.users.getName('Rook').id]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER },
+        },
+        { renderSheet: false },
+      )
+      await actor.sheet.render({ force: true })
+      return actor.id
+    })
+    await player.waitForFunction((id) => game.actors.has(id), manual)
+    await player.evaluate(async (id) => {
+      await game.actors.get(id).sheet.render({ force: true })
+    }, manual)
+    await expect(blankSheet(player)).toContainText('Ask the GM')
+    await expect(blankSheet(player).locator('.bc-empty button')).toHaveCount(0)
+    const sheet = blankSheet(gm)
+    await expect(button(sheet, 'Create a soldier')).toBeVisible()
+    await expect(button(sheet, 'Import soldier')).toHaveCount(0)
+    await sheet.screenshot({ path: 'tmp/foundry-enlistment/blank.png' })
+    await button(sheet, 'Create a soldier').click()
+    await expect(reserve.locator('#prompt h1')).toContainText(/Family background/i)
+    await roll(reserve, 25, false)
+    await button(reserve, 'Save & close').click()
+    await button(sheet, 'Resume enlistment').click()
+    await expect(reserve.locator('.result')).toContainText('Farmer')
+    await savedReview(gm, 'Sparrow')
+    await button(sheet, 'Resume enlistment').click()
+    await button(reserve, 'Join the Company').click()
+    await gm.waitForFunction((id) => game.actors.get(id)?.system.enlistment, manual)
+    await expect(sheet).toHaveCount(0)
+    assert.deepEqual(
+      await gm.evaluate((id) => {
+        const actor = game.actors.get(id)
+        return [
+          actor.name,
+          game.actors.size,
+          !!actor.getFlag('black-company', 'recruit'),
+          game.users.getName('Rook').character.name,
+          game.users.getName('Ash').character.name,
+          game.actors.getName('Stitch').system.damage,
+        ]
+      }, manual),
+      ['Sparrow', 7, false, 'Badger', 'Flint', 5],
+    )
+    console.log('GM sheet creation, draft resume, same Actor and protected player recruits passed')
     assert.deepEqual(errors, [])
     console.log('ENLISTMENT PASSED · Foundry 14.371 · ' + world.version)
   } catch (e) {

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowRight, LockKeyhole, Feather } from 'lucide-react'
 import { Wizard } from '../src/ui'
@@ -37,6 +37,7 @@ function Generator({
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
   const last = useRef(raw)
+  const sheet = useSyncExternalStore(host.watchConnection, host.sheetStatus)
   const r = derive(draft)
   if (host.joinedId)
     return (
@@ -104,8 +105,17 @@ function Generator({
               : 'This will be your soldier in Foundry. Your sheet will open when you join.'}{' '}
         Check your choices now. Joining ends character creation.
       </p>
+      {sheet === 'offline' && (
+        <p className="warning">
+          Your draft is saved. A GM needs to be online once to put your first sheet in the world.
+          You can save and close now, then resume when the GM returns.
+        </p>
+      )}
+      {sheet === 'preparing' && (
+        <p role="status">Preparing your sheet. If it stays here, save and resume to try again.</p>
+      )}
       <div className="actions">
-        <button className="btn" disabled={busy} onClick={finish}>
+        <button className="btn" disabled={busy || sheet !== 'ready'} onClick={finish}>
           <Feather /> {busy ? 'Joining…' : 'Join the Company'} <ArrowRight />
         </button>
       </div>
@@ -134,9 +144,11 @@ function Generator({
             <span className="draftStatus">
               {failure
                 ? 'Check draft'
-                : raw || draft.log.length
-                  ? 'Saved in this browser'
-                  : 'Saves in this browser'}
+                : sheet === 'offline'
+                  ? 'Saves here · Join when the GM is online'
+                  : raw || draft.log.length
+                    ? 'Saved in this browser'
+                    : 'Saves in this browser'}
             </span>
           }
         />

@@ -1,10 +1,35 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Feather, Pause, Play, Users } from 'lucide-react'
+
+type RecruitProps = {
+  name: string
+  message: string
+  label?: string
+  run?: () => void
+  samples?: ReactNode
+}
+export function RecruitSheet({ name, message, label, run, samples }: RecruitProps) {
+  return (
+    <div className="bc-paper bc-empty">
+      <div className="bc-crest" aria-hidden="true" />
+      <span className="bc-kicker">Company enlistment</span>
+      <h2>{name}</h2>
+      <p>{message}</p>
+      {label && (
+        <button className="bc-primary" type="button" onClick={run}>
+          <Feather aria-hidden="true" /> {label}
+        </button>
+      )}
+      {samples && <div className="bc-row">{samples}</div>}
+    </div>
+  )
+}
 
 type Row = {
   id: string
   name: string
   current?: string
+  replacement: boolean
   state: 'open' | 'paused' | 'closed'
 }
 type Props = {
@@ -16,7 +41,7 @@ type Props = {
 export function RecruitmentPanel({ rows, reserve, run }: Props) {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
-  const fresh = rows.filter((r) => r.state === 'closed' && !r.current)
+  const fresh = rows.filter((r) => r.state === 'closed' && !r.replacement)
   async function act(...args: Parameters<Props['run']>) {
     if (busy) return
     setBusy(true)
@@ -43,8 +68,8 @@ export function RecruitmentPanel({ rows, reserve, run }: Props) {
       </div>
       <div className="bc-scroll">
         <p>
-          Open a recruit for each player. They can then choose <b>Enlist a soldier</b> in Actors and
-          return to the same browser to finish.
+          New players can choose <b>Enlist a soldier</b> in Actors. You can prepare sheets ahead of
+          time, pause a recruit or authorise a replacement.
         </p>
         {fresh.length > 1 && (
           <button
@@ -58,7 +83,7 @@ export function RecruitmentPanel({ rows, reserve, run }: Props) {
               )
             }
           >
-            <Users /> Open for all unassigned players ({fresh.length})
+            <Users /> Open for all new players ({fresh.length})
           </button>
         )}
         {problem && <p role="alert">{problem}</p>}
@@ -73,7 +98,9 @@ export function RecruitmentPanel({ rows, reserve, run }: Props) {
                     ? ' · Recruit open'
                     : row.state === 'paused'
                       ? ' · Paused'
-                      : ''}
+                      : !row.replacement
+                        ? ' · Can enlist'
+                        : ''}
                 </small>
               </div>
               {row.state === 'open' ? (
@@ -83,7 +110,7 @@ export function RecruitmentPanel({ rows, reserve, run }: Props) {
               ) : (
                 <button
                   disabled={busy}
-                  className={row.current ? '' : 'bc-primary'}
+                  className={row.replacement ? '' : 'bc-primary'}
                   type="button"
                   onClick={() => act([row.id], 'open')}
                 >
@@ -91,7 +118,7 @@ export function RecruitmentPanel({ rows, reserve, run }: Props) {
                     <>
                       <Play /> Reopen
                     </>
-                  ) : row.current ? (
+                  ) : row.replacement ? (
                     'Allow replacement'
                   ) : (
                     'Open enlistment'

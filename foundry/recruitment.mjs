@@ -3,7 +3,7 @@ import { reactWindow } from './encounter.mjs'
 import { squadWrite } from './approach.mjs'
 import { newSoldier, readSoldier } from './play'
 import { recruitKey, checkRecruit } from './recruit'
-import { RecruitmentPanel } from './recruitment-panel'
+import { RecruitSheet, RecruitmentPanel } from './recruitment-panel'
 
 const system = 'black-company'
 const { Hooks } = foundry.helpers
@@ -11,9 +11,24 @@ const notify = (e) =>
   ui.notifications.error(foundry.utils.escapeHTML(e.message || 'Check enlistment.'))
 const blank = (a) => a?.type === 'soldier' && !a.isToken && !a.pack && !a.system.enlistment
 const permit = (a) => a?.getFlag?.(system, 'recruit')
+// A GM can fill a blank Soldier from Create Actor without taking over a player's recruit.
+const manualRecruit = (a) => game.user.isGM && blank(a) && a.isOwner && !permit(a)
 const slot = (user) => game.actors.contents.find((a) => blank(a) && permit(a)?.user === user.id)
 const assigned = (user) => (user.isGM ? '' : user.character?.id || '')
-const key = (actor) => recruitKey(game.world.id, game.user.id, actor.id)
+const issued = () => game.settings.get(system, 'issuedRecruits')
+const hasSoldier = (user) =>
+  !!assigned(user) ||
+  game.actors.contents.some(
+    (a) => a.type === 'soldier' && a.system.enlistment && a.testUserPermission(user, 'OWNER'),
+  )
+const firstAvailable = (user) =>
+  !user.isGM && !issued().includes(user.id) && !slot(user) && !hasSoldier(user)
+
+// The player can start before a GM connects. The first sheet keeps the same
+// browser key when it arrives. Older recruits and replacements keep Actor keys.
+const firstSheet = (a) => a?.getFlag?.(system, 'firstFor') === game.user.id
+const key = (actor) =>
+  recruitKey(game.world.id, game.user.id, !actor || firstSheet(actor) ? 'first' : actor.id)
 const saved = (a) => {
   if (!game.world?.id) return false
   try {
@@ -24,6 +39,56 @@ const saved = (a) => {
 }
 let manager, generator
 const joining = new Set()
+
+// The active GM serialises automatic and manual grants. A request on a User
+// carries no Actor data, target ID or permission level.
+let queue = Promise.resolve()
+function enqueue(work) {
+  const task = queue.then(work)
+  queue = task.catch(() => {})
+  return task
+}
+
+function syncFirstRecruits() {
+  if (!game.ready || !game.user.isActiveGM) return
+  enqueue(async () => {
+    const previous = issued()
+    const roster = new Set(previous)
+    for (const user of game.users.contents) {
+      if (!game.user.isActiveGM) return
+      if (user.isGM || roster.has(user.id)) continue
+      // Include pre-upgrade soldiers and paused recruits. Clearing an
+      // assignment or deleting an Actor never authorises a replacement.
+      if (slot(user) || hasSoldier(user)) roster.add(user.id)
+      else if (user.role && Number.isSafeInteger(user.getFlag(system, 'requestRecruit'))) {
+        await grant(user)
+        roster.add(user.id)
+      }
+    }
+    if (game.user.isActiveGM && roster.size !== previous.length)
+      await game.settings.set(system, 'issuedRecruits', [...roster])
+  }).catch(notify)
+}
+
+Hooks.once('init', () => {
+  game.settings.register(system, 'issuedRecruits', {
+    scope: 'world',
+    config: false,
+    type: Array,
+    default: [],
+    onChange: () => {
+      if (!game.ready) return
+      ui.actors?.render()
+      if (manager?.rendered) manager.render().catch(notify)
+      Hooks.callAll('blackCompanyRecruitClosed')
+    },
+  })
+})
+for (const event of ['ready', 'userConnected', 'createUser', 'updateUser', 'createActor'])
+  Hooks.on(event, syncFirstRecruits)
+Hooks.on('updateActor', (_actor, changes) => {
+  if (changes.ownership || changes.system?.enlistment) syncFirstRecruits()
+})
 
 export function soldierData(soldier) {
   const img = 'systems/black-company/' + (soldier.spells.length ? 'sorcerer.svg' : 'mark.svg')
@@ -59,7 +124,7 @@ async function grant(user, pause = false) {
       type: 'soldier',
       img: 'systems/black-company/mark.svg',
       ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE, [user.id]: level },
-      flags: { [system]: { recruit } },
+      flags: { [system]: { recruit, ...(firstAvailable(user) ? { firstFor: user.id } : {}) } },
     },
     { renderSheet: false },
   )
@@ -108,6 +173,7 @@ class Muster extends reactWindow(foundry.applications.api.ApplicationV2) {
           assigned: assigned(user),
           slot: a?.id,
           current: user.character?.name,
+          replacement: !a && !firstAvailable(user),
           state: !a ? 'closed' : permit(a).paused ? 'paused' : 'open',
         }
       })
@@ -115,7 +181,7 @@ class Muster extends reactWindow(foundry.applications.api.ApplicationV2) {
     return createElement(RecruitmentPanel, {
       rows,
       reserve: reserve && saved(reserve) ? 'Resume reserve' : 'Enlist a reserve',
-      run: (ids, action) => manage(ids, action, rows),
+      run: (ids, action) => enqueue(() => manage(ids, action, rows)),
     })
   }
 }
@@ -129,6 +195,7 @@ function check(actor) {
     actor.type !== 'soldier'
   )
     throw Error('This recruit is no longer in this world.')
+  if (manualRecruit(actor)) return
   checkRecruit(
     permit(actor),
     game.user.id,
@@ -147,6 +214,12 @@ function needsHandover(user) {
 async function join(app, text) {
   const actor = app.actor
   const user = game.user
+  if (!actor)
+    throw Error(
+      game.users.activeGM
+        ? 'Your sheet is not ready yet. Save and resume to try again.'
+        : 'Your choices are saved. Resume and join when a GM is online.',
+    )
   if (generator !== app || !app.rendered || joining.has(actor.id))
     throw Error('Check your open recruit before finishing.')
   check(actor)
@@ -156,10 +229,9 @@ async function join(app, text) {
   const previous = assigned(user)
   joining.add(actor.id)
   try {
-    const result = await actor.update({
-      ...soldierData(soldier),
-      ['flags.' + system + '.-=recruit']: null,
-    })
+    const data = soldierData(soldier)
+    if (permit(actor)) data['flags.' + system + '.-=recruit'] = null
+    const result = await actor.update(data)
     if (!result || actor.system.enlistment?.soldierId !== soldier.soldierId)
       throw Error('Could not save the soldier. Reopen enlistment to check your draft.')
     // A character switch can fail independently. Never replay creation over
@@ -200,7 +272,11 @@ class Generator extends foundry.applications.api.ApplicationV2 {
   }
   _onClose(options) {
     super._onClose(options)
+    this.connectionChanged = undefined
     if (generator === this) generator = undefined
+    const actor = this.actor
+    if (blank(actor) && game.actors.get(actor.id) === actor && actor.sheet?.rendered)
+      actor.sheet.render().catch(notify)
     const action = recruitment()
     if (action) {
       for (const button of document.querySelectorAll('.bc-enlist .bc-recruit'))
@@ -211,8 +287,8 @@ class Generator extends foundry.applications.api.ApplicationV2 {
   }
   async _renderHTML() {
     const actor = this.actor
-    const enlisted = actor.system.enlistment
-    if (!enlisted) check(actor)
+    const enlisted = actor?.system.enlistment
+    if (actor && !enlisted) check(actor)
     const frame = document.createElement('iframe')
     frame.title = enlisted ? 'Private record' : 'Enlist a soldier'
     frame.company = {
@@ -220,6 +296,13 @@ class Generator extends foundry.applications.api.ApplicationV2 {
       previous: !game.user.isGM && game.user.character !== actor ? game.user.character?.name : '',
       reserve: game.user.isGM,
       handover: needsHandover(game.user),
+      sheetStatus: () => (this.actor ? 'ready' : game.users.activeGM ? 'preparing' : 'offline'),
+      watchConnection: (refresh) => {
+        this.connectionChanged = refresh
+        return () => {
+          if (this.connectionChanged === refresh) this.connectionChanged = undefined
+        }
+      },
       joinedId: enlisted?.soldierId,
       close: () => this.close(),
       join: (raw) => join(this, raw),
@@ -244,29 +327,42 @@ class Generator extends foundry.applications.api.ApplicationV2 {
 }
 
 async function openGenerator(actor) {
-  if (actor.system.enlistment) {
+  if (!actor) {
+    if (!firstAvailable(game.user)) throw Error('Check your current recruit in Actors.')
+  } else if (actor.system.enlistment) {
     if (!actor.isOwner || !saved(actor)) throw Error('Your private record is not in this browser.')
   } else check(actor)
-  if (generator?.rendered) {
-    if (generator.actor === actor) {
-      generator.bringToFront()
-      return
-    }
-    await generator.close()
+  if (generator && generator.actor === actor) {
+    if (generator.rendered) generator.bringToFront()
+    return
   }
-  const record = !!actor.system.enlistment
+  if (generator?.rendered) await generator.close()
+  const record = !!actor?.system.enlistment
   generator = new Generator({
     position: {
       width: Math.min(innerWidth - 24, record ? 510 : 1150),
       height: Math.min(innerHeight - 42, record ? 420 : 830),
     },
     window: {
-      title: record ? 'Private record' : game.user.isGM ? 'Enlist a reserve' : 'Enlist a soldier',
+      title: record
+        ? 'Private record'
+        : manualRecruit(actor)
+          ? 'Create a soldier'
+          : game.user.isGM
+            ? 'Enlist a reserve'
+            : 'Enlist a soldier',
     },
   })
   generator.record = record
   generator.actor = actor
-  await generator.render({ force: true })
+  try {
+    await generator.render({ force: true })
+  } catch (error) {
+    generator = undefined
+    throw error
+  }
+  if (!actor && firstAvailable(game.user))
+    await game.user.setFlag(system, 'requestRecruit', Date.now())
 }
 export function privateRecord(actor) {
   return actor.isOwner && !actor.isToken && saved(actor)
@@ -282,10 +378,10 @@ async function showManager() {
 export function recruitment() {
   if (game.user.isGM) return { label: 'Enlistment', run: showManager }
   const actor = slot(game.user)
-  if (!actor || !actor.isOwner || permit(actor).paused) return
+  if (actor ? !actor.isOwner || permit(actor).paused : !firstAvailable(game.user)) return
   return {
     label: saved(actor) ? 'Resume enlistment' : 'Enlist a soldier',
-    run: () => openGenerator(actor),
+    run: () => openGenerator(slot(game.user)),
   }
 }
 export function recruitmentButton(row) {
@@ -296,37 +392,56 @@ export function recruitmentButton(row) {
   b.className = 'bc-recruit'
   b.textContent = action.label
   b.onclick = () => action.run().catch(notify)
-  row.append(b)
+  if (game.user.isGM) row.append(b)
+  else {
+    b.classList.add('bc-player-recruit')
+    row.prepend(b)
+  }
 }
 
-export function recruitSheet(actor) {
+export function recruitSheet(actor, samples) {
   const grant = permit(actor)
-  if (!grant) return
-  const mine = actor.isOwner && grant.user === game.user.id && !grant.paused
-  return createElement(
-    'div',
-    { className: 'bc-paper bc-empty' },
-    createElement('h2', null, actor.name),
-    createElement('p', null, grant.paused ? 'Enlistment paused.' : 'Awaiting enlistment.'),
-    mine &&
-      createElement(
-        'button',
-        { type: 'button', onClick: () => openGenerator(actor).catch(notify) },
-        saved(actor) ? 'Resume enlistment' : 'Enlist a soldier',
-      ),
-    game.user.isGM &&
-      !mine &&
-      createElement(
-        'button',
-        { type: 'button', onClick: () => showManager().catch(notify) },
-        'Enlistment',
-      ),
-  )
+  const manual = manualRecruit(actor)
+  const props = { name: actor.name }
+  if (!blank(actor))
+    return createElement(RecruitSheet, {
+      ...props,
+      message: 'Open a Soldier in the Actors directory to begin enlistment.',
+    })
+  if (manual || (actor.isOwner && grant?.user === game.user.id && !grant.paused)) {
+    const resume = saved(actor)
+    return createElement(RecruitSheet, {
+      ...props,
+      message: resume
+        ? 'Your choices are saved in this browser. Pick up where you left off.'
+        : 'Roll your history, choose your skills and collect your kit. Join the Company to fill this sheet.',
+      label: resume ? 'Resume enlistment' : manual ? 'Create a soldier' : 'Enlist a soldier',
+      run: () => openGenerator(actor).catch(notify),
+      samples: manual && !resume && samples,
+    })
+  }
+  return createElement(RecruitSheet, {
+    ...props,
+    message: grant?.paused
+      ? 'Enlistment is paused. Only the GM can reopen it.'
+      : grant
+        ? 'This recruit is reserved for the assigned player.'
+        : firstAvailable(game.user)
+          ? 'Choose Enlist a soldier in Actors to start your own soldier.'
+          : 'Ask the GM to open a recruit for you in Actors → Enlistment.',
+    label: game.user.isGM ? 'Enlistment' : undefined,
+    run: () => showManager().catch(notify),
+  })
 }
 
 function refresh(actor) {
   if (!game.ready) return
   if (manager?.rendered) manager.render().catch(notify)
+  if (generator && !generator.actor) {
+    const recruit = slot(game.user)
+    if (firstSheet(recruit)) generator.actor = recruit
+    generator.connectionChanged?.()
+  }
   if (generator?.rendered && generator.actor === actor && !joining.has(actor.id)) {
     if (
       !game.actors.get(actor.id) ||
@@ -344,5 +459,6 @@ for (const event of [
   'createUser',
   'updateUser',
   'deleteUser',
+  'userConnected',
 ])
   Hooks.on(event, refresh)

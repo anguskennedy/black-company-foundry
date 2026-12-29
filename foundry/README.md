@@ -1,6 +1,6 @@
 # The Black Company for Foundry
 
-Playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · [System 1.1.2](TABLE-GUIDE.md#install-on-the-forge)
+Playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · [System 1.1.3](TABLE-GUIDE.md#install-on-the-forge)
 
 **[Start your first session](TABLE-GUIDE.md)** · [Player reference](TABLE-GUIDE.md#player-reference) · [If play stalls](TABLE-GUIDE.md#if-play-stalls) · [Multiplayer checks](playtests/MULTIPLAYER.md)
 
@@ -19,11 +19,13 @@ Open **Actors → Table & guide** or use the Table button in a sheet or encounte
 
 Version 1.1.0 includes the same character generator as the standalone Annals. Players only need access to the running Foundry world. The system includes the interface, fonts, illustrations and creation rules. No second server is required.
 
-1. **GM** · Use **Actors → Enlistment** to open one recruit per player. The group option skips players with an assignment or an existing recruit. Each player owns their own blank Soldier. You can leave the general permission to create Actors off.
-2. **Player** · Open **Actors → Enlist a soldier** or choose the same action in **Table & guide**. Each decision saves locally. Exit with **Save & close**, then choose **Resume enlistment** in the same browser.
+1. **GM** · Give each player an ordinary Player account. General Actor creation permission can remain off. When a new player starts, the active GM’s client automatically issues one blank Soldier owned by that player. You can also use **Actors → Enlistment** to prepare sheets ahead of time or allow replacements.
+2. **Player** · Open **Actors → Enlist a soldier** or choose the same action in **Table & guide**. Each decision saves locally. If the GM is away you can still begin. A GM needs to connect once to issue the sheet before you can join. Exit with **Save & close**, then choose **Resume enlistment** in the same browser.
 3. **Player** · Review your choices, then **Join the Company**. The recruit becomes the playable Soldier on the roster. Joining ends creation. A replacement leaves the earlier soldier's sheet intact. The GM completes any [borrowed soldier handover](TABLE-GUIDE.md#replacements-and-reserves).
 
-The same player account, world, Foundry address and browser profile on the same device are needed to recover a draft or open **Record → Private record**. Anyone using this profile may have access. Clearing site data loses local information. Only the public sheet goes into the world. The standalone ledger remains independent and its existing export and import options still work.
+As GM, you can also open a blank Soldier from **Create Actor** and select **Create a soldier**. Use **Resume enlistment** on that sheet to continue a draft. **Join the Company** completes the same Actor and keeps its ownership. Use **Enlistment** to pause or reopen a player’s recruit. The world keeps a record of which accounts have received a sheet. Clearing an assignment or deleting a soldier still requires a GM to allow a replacement.
+
+The same player account, world, Foundry address and browser profile on the same device are needed to recover a draft or open **Record → Private record**. Anyone using this profile may have access. Clearing site data loses local information. Only the public sheet goes into the world. The standalone ledger remains independent.
 
 ## Changes in 1.0.0
 
@@ -158,7 +160,7 @@ Existing positions retain their progress. The old engine uses **Engine 1**. An o
 
 ## Changes in 0.10.0
 
-Open **Squad and field play** in the Actors directory. **Session** handles handovers and advancement. **Stores** handles transactions and money tests. Both work with enlisted and imported soldiers. Existing 0.9.0 kit, coins, marks and pending reviews stay on the soldier.
+Open **Squad and field play** in the Actors directory. **Session** handles handovers and advancement. **Stores** handles transactions and money tests. Existing 0.9.0 kit, coins, marks and pending reviews stay on the soldier.
 
 ### Player choices and advancement · p. 6
 
@@ -247,7 +249,7 @@ Open **Actors → Squad and field play**. Each world has one shared roster, one 
 
 ### Running a squad
 
-1. Enlist or import soldiers. **Squad** lists the enlisted world Actors you can observe. It shows rank, player, wounds, stress, conditions, worn armour, ready shield, carried weapons and load. Click a name for the full sheet. The GM can grant Observer access to let others see a reserve.
+1. Enlist soldiers. **Squad** lists the enlisted world Actors you can observe. It shows rank, player, wounds, stress, conditions, worn armour, ready shield, carried weapons and load. Click a name for the full sheet. The GM can grant Observer access to let others see a reserve.
 2. Assigned soldiers are on duty. The GM can **Call up** and **Stand down** unassigned soldiers. The duty list is separate from combat sides and scene tokens. Players roll **Squad Luck · 50%** when reserves act in support.
 3. To replace a wounded soldier, select the player, select an available soldier and choose **Review handover**. Confirm the change to the player’s Foundry character and any grant of Owner access. Later handovers restore permissions granted by this feature, preserving pre-existing access and other owners. **Return to reserve** releases the assignment. If you change characters through Foundry’s player settings, check permissions there too. The squad reconciles its previous grant at the next handover for that user.
 4. A handover uses the existing Actor with their own inventory, advancement and injuries. Tokens stay in place. Use **Edit encounter** separately to change combatants. A token with its own unlinked data is outside this roster.
@@ -320,7 +322,7 @@ The 115 automated tests and 28 rule checks passed. The packaged system was check
 
 ## Major battles and sieges in 0.6.0
 
-Open **Actors → Open encounter** or start an encounter on any scene. Ordinary skirmishes keep their existing rules. Choose **Major battle** before the first action to add the Company rolls from p. 19.
+Use **Combat Encounters → Open encounter** or start an encounter on any scene. Ordinary skirmishes keep their existing rules. Choose **Major battle** before the first action to add the Company rolls from p. 19.
 
 1. **Set the stakes.** Use an attack or progress objective when the scene shows only part of an army. Choose who has superior training and preparation, who has dangerous magical support, and whether the Company is severely outnumbered. Click **Start major battle**. An elimination or rout objective still responds to the last enemy on the map.
 2. **Play the soldiers’ actions.** The board tracks each Company soldier’s hits and misses. Review mixed results before the round roll. At least one success and as many successes as failures give the Company an Edge. The GM can record a hit or miss through a table ruling. Defence and ordinary spell control are separate tests.
@@ -360,7 +362,7 @@ Use **Cast from Spells** on the board or the **Spells** tab on the actor. The co
 
 ## Campaign play in 0.5.0
 
-Existing soldiers keep their play state and original import. Open a soldier from **Actors** or use the book icon beside a combatant. The new controls work in any world using the system. A linked token shares its Actor’s campaign record. Use the token sheet for an independent copy.
+Existing soldiers keep their play state and original enlistment record. Open a soldier from **Actors** or use the book icon beside a combatant. The new controls work in any world using the system. A linked token shares its Actor’s campaign record. Use the token sheet for an independent copy.
 
 ### Care and recovery
 
@@ -386,7 +388,7 @@ Open **Group** on the intended roller. Tick the participating soldiers. The shee
 
 After distributing player choices in the squad window, use **Session** on each soldier. **Roll advancement** tests each marked skill once. A failure earns 1d4 and a critical failure earns 2d4, capped at 99%. Review the saved results before choosing **Apply gains and clear reviewed marks**. Reopening the sheet preserves the review. Luck never advances. Sick, Drunk or Exhausted soldiers cannot add new marks.
 
-After sufficient time has passed, the GM can award a milestone. Choose a skill at 70% or below for +10, a new or replacement feat within the three-feat limit, removal of a flaw, a language, an eligible spell or a magic item record. The GM decides timing and eligibility. Item effects and exceptional training remain table rulings. The original Annals export stays intact.
+After sufficient time has passed, the GM can award a milestone. Choose a skill at 70% or below for +10, a new or replacement feat within the three-feat limit, removal of a flaw, a language, an eligible spell or a magic item record. The GM decides timing and eligibility. Item effects and exceptional training remain table rulings. The original enlistment record stays intact.
 
 ### Persistent supplies
 
@@ -396,12 +398,12 @@ Ammunition and unrecovered thrown weapons now come out of the soldier's inventor
 
 ## Running an encounter
 
-1. **Place the participants.** Open any scene. Choose an enlisted soldier, use **Actors → Import soldier** with an Annals export, or create an **NPC**. On the NPC sheet, choose a profile or expand **Custom weapons and qualities**. Enter the base hit and critical damage, piercing, range in yards and reload actions for each weapon. A ranged-only NPC can still counter unarmed in melee. Choose Guarded or Aggressive and at most one armour type. Nervous already includes Cautious and Vulnerable.
-2. **Choose tokens.** As GM, use **Actors → New encounter** or **Combat Encounters → Skirmish on this scene**. If you selected tokens on the canvas, they start included. Review the list of visible soldiers and NPCs. Assign each to Company, Opposition, Neutral, Reserve or Exclude. Both active sides can include both actor types. Neutrals and reserves sit out. Excluded tokens stay off the board.
+1. **Place the participants.** Open any scene. Choose an enlisted soldier or create an **NPC**. On the NPC sheet, choose a profile or expand **Custom weapons and qualities**. Enter the base hit and critical damage, piercing, range in yards and reload actions for each weapon. A ranged-only NPC can still counter unarmed in melee. Choose Guarded or Aggressive and at most one armour type. Nervous already includes Cautious and Vulnerable.
+2. **Choose tokens.** As GM, choose **Combat Encounters → New encounter**. You can cancel setup without creating a combat. If you selected tokens on the canvas, they start included. Review the list of visible soldiers and NPCs. Assign each to Company, Opposition, Neutral, Reserve or Exclude. Both active sides can include both actor types. Neutrals and reserves sit out. Excluded tokens stay off the board.
 3. **Check linked copies.** A linked token shares injuries and other sheet changes with its Actor. To use copies independently, the GM must confirm unlinking the listed tokens. Those sheets stay independent after combat. A different token of the same Actor can then be injured, healed or moved without changing its neighbour.
 4. **Set the objective.** Give it a name, choose a resolution below and optionally write conditions for success. Everyone can see these details. Choose **Start encounter**. You can run a task with a single active soldier and no opponents.
 5. **Play from the board.** Select a ready soldier and an opposing NPC, or choose **Test a skill** to attempt a task. The board handles attacks, defence, treatment and combat feats. Book icons open the corresponding token sheets. When two soldiers or two NPCs fight each other, resolve dice and special costs at the table. The GM uses **Record a table ruling** to spend the action and record movement, a hit or miss, reload or withdrawal. Enter damage before armour and mark piercing when appropriate. Fallen NPCs and withdrawals can trigger retreats on their own side. The flame button shows Momentum for the selected soldier's side.
-6. **Adjust or resume.** Use **Actors → Open encounter** on the same scene. **Edit encounter** changes sides, adds visible reinforcements or revises the objective. Move an existing participant to Reserve to take them out of play. Changing the resolution resets successes. Adding tokens or separating linked copies clears Undo. **Replay** restores the starting sides and play state, keeps the current objective and returns late arrivals to Reserve. **End Combat** discards the round and replay record and keeps the current sheets.
+6. **Adjust or resume.** GMs and players use **Combat Encounters → Open encounter** on the same scene. The button shows the current round. **Edit encounter** changes sides, adds visible reinforcements or revises the objective. Move an existing participant to Reserve to take them out of play. Changing the resolution resets successes. Adding tokens or separating linked copies clears Undo. **Replay** restores the starting sides and play state, keeps the current objective and returns late arrivals to Reserve. **End Combat** discards the round and replay record and keeps the current sheets.
 
 ### Choosing a resolution
 
@@ -441,7 +443,7 @@ Demonstration content is off by default in each world. As GM, open **Game Settin
 
 Choose **Actors → Set up Cinder Ford** to create the map, soldiers, enemies, linked tokens and encounter. It reuses existing copies of the two sample soldiers, including any wounds or spent ingredients. To try just one soldier, use **Add Stitch** or **Add Flint** in Actors or on a blank Soldier sheet.
 
-Turning the setting off hides the shortcuts, including **Open Cinder Ford**. It keeps all existing characters and scenes. Use **Combat Encounters → Open skirmish** to continue a battle. **Enlistment** and **Import soldier** work with either setting.
+Turning the setting off hides the shortcuts, including **Open Cinder Ford**. It keeps all existing characters and scenes. Use **Combat Encounters → Open encounter** to continue a battle. **Enlistment** works with either setting.
 
 ## Play Cinder Ford
 
@@ -500,9 +502,9 @@ Flint starts with Power 60%, ten spells, one ingredient for each spell and mail 
 5. **Stay alive** tests Luck when Dying. Critical results count twice. At three successes or failures confirm the outcome under Wounds. The header + and − controls skip ordinary hit consequences. Increasing damage still interrupts concentration. Mark unconsciousness separately if the GM chooses it when a soldier is Dying.
 6. **Kit** controls armour and a carried shield. **Record** holds the soldier's public history, shared field notes and editable skill ratings. Changes to text and ratings save on leaving a field. Use **Session** to review and apply advancement. Keep true names and private notes in the Annals.
 
-In-world enlistment and file import both validate the shared schema 1 record. A repeat import opens the existing Actor by soldier ID. It never refreshes a character from an older file. The original public snapshot lives at `system.enlistment`. Current skills, gear toggles and health are separate Actor fields. Back up the world for ongoing play. The Annals receives no changes.
+Enlistment validates the shared schema 1 record and rejects duplicate soldier IDs. The original public snapshot lives at `system.enlistment`. Current skills, gear toggles and health are separate Actor fields. Back up the world for ongoing play. The Annals receives no changes.
 
-The system tracks ingredients, prepared spells and concentration in `system.spent`, `system.prepared` and `system.focus`. Existing soldiers without these fields start with empty spell records. The Combat stores round actions, ambush status, restraints, pursuit, Momentum, shot counts, reloads, throws, fumbles, the objective and replay data. The soldier holds current inventory, wallet, service history, skills, active traits and recovery state. Older actors use their imported quantities until the first inventory change.
+The system tracks ingredients, prepared spells and concentration in `system.spent`, `system.prepared` and `system.focus`. Existing soldiers without these fields start with empty spell records. The Combat stores round actions, ambush status, restraints, pursuit, Momentum, shot counts, reloads, throws, fumbles, the objective and replay data. The soldier holds current inventory, wallet, service history, skills, active traits and recovery state. Older actors use their starting quantities until the first inventory change.
 
 ## Build and verify
 

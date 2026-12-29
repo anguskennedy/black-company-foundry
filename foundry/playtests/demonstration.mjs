@@ -43,11 +43,12 @@ await rehearsal(async (world) => {
     const player = await login('Scout')
     for (const page of [gm, player]) {
       await openActors(page)
+      await expect(button(directory(page), 'Import soldier')).toHaveCount(0)
       await expect(shortcuts(directory(page))).toHaveCount(0)
     }
     const actions = directory(gm)
-    for (const name of ['Enlistment', 'Import soldier', 'New encounter'])
-      await expect(button(actions, name)).toBeVisible()
+    await expect(button(actions, 'Enlistment')).toBeVisible()
+    await expect(button(actions, 'New encounter')).toHaveCount(0)
     await gm.evaluate(async () => {
       const blank = await foundry.documents.Actor.create(
         { name: 'Empty', type: 'soldier' },
@@ -55,13 +56,17 @@ await rehearsal(async (world) => {
       )
       await blank.sheet.render({ force: true })
     })
-    const sheet = gm.locator('.bc-window').filter({ hasText: 'Awaiting enlistment' })
-    await expect(button(sheet, 'Import soldier')).toBeVisible()
+    const sheet = gm.locator('.bc-window:has(.bc-empty)')
+    await expect(button(sheet, 'Create a soldier')).toBeVisible()
+    await expect(button(sheet, 'Import soldier')).toHaveCount(0)
     await expect(shortcuts(sheet)).toHaveCount(0)
 
     await toggle(gm, true)
     await expect(shortcuts(actions)).toHaveCount(3)
     await expect(shortcuts(sheet)).toHaveCount(2)
+    await expect(button(actions, 'Import soldier')).toHaveCount(0)
+    await expect(button(sheet, 'Import soldier')).toHaveCount(0)
+    await expect(button(sheet, 'Create a soldier')).toBeVisible()
     await player.waitForFunction(() => game.settings.get('black-company', 'demonstrationContent'))
     await expect(shortcuts(directory(player))).toHaveCount(0)
     await player.evaluate(async () => {
@@ -83,7 +88,7 @@ await rehearsal(async (world) => {
     )
     await toggle(gm, false)
     await expect(shortcuts(sheet)).toHaveCount(0)
-    await expect(button(sheet, 'Import soldier')).toBeVisible()
+    await expect(button(sheet, 'Create a soldier')).toBeVisible()
     await expect(shortcuts(actions)).toHaveCount(0)
     await toggle(gm, true)
     await button(sheet, 'Add Stitch').click()
@@ -114,7 +119,10 @@ await rehearsal(async (world) => {
     assert.equal(before.tokens, 7)
     await toggle(gm, false)
     await expect(shortcuts(actions)).toHaveCount(0)
-    await expect(button(actions, 'Open encounter')).toBeVisible()
+    await expect(actions.getByText(/Open encounter/)).toHaveCount(0)
+    await gm.locator('#company-skirmish [data-action="close"]').first().click()
+    await gm.locator('#sidebar-tabs [data-tab="combat"]').first().click()
+    await expect(button(gm, 'Open encounter · Round 1')).toBeVisible()
     assert.deepEqual(await snapshot(), before)
     assert.deepEqual(errors, [])
     console.log(

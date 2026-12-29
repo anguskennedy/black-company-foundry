@@ -1,5 +1,13 @@
 # The Black Company for Foundry VTT
 
+## 1.1.3
+
+- Each of the 63 equipment profiles has its own illustration in the catalogue preview, Items and item sheets. Existing templates with the old category symbols pick up the new artwork automatically. Custom artwork stays in place.
+- Combat Encounters now has one action. GMs choose **New encounter** to set up a fight. Once started, everyone can choose **Open encounter** with the current round. Cancel leaves the scene unchanged.
+- Players can start their first soldier from **Actors → Enlist a soldier** without general Actor creation permission. The active GM's client prepares the sheet automatically. Drafts can start before a GM connects. Replacements still require the GM.
+- Removes the soldier file importer from Foundry. Existing soldiers keep their records and play history.
+- GMs can choose **Create a soldier** on a blank Soldier sheet and resume there later. Joining the Company fills the same sheet.
+
 ## 1.1.2
 
 - Hides the Stitch, Flint and Cinder Ford shortcuts by default. GMs can turn on **Enable demonstration content** under **Game Settings → The Black Company** for each world.

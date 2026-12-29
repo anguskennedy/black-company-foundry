@@ -1,11 +1,5 @@
 import { createElement } from 'react'
-import {
-  reactWindow,
-  encounterRequests,
-  currentCall,
-  submitted,
-  encounterLink,
-} from './encounter.mjs'
+import { reactWindow, encounterRequests, currentCall, submitted } from './encounter.mjs'
 import { squadRequests, openSquad } from './squad-actions.mjs'
 import { concerned } from './campaign-actions.mjs'
 import { approachFor } from './field'
@@ -198,7 +192,6 @@ class Table extends reactWindow(foundry.applications.api.ApplicationV2) {
       error,
       soldier: soldier && { label: soldier.name, run: () => soldier.sheet.render({ force: true }) },
       squad: openSquad,
-      encounter: encounterLink(),
       activeGM: game.users.activeGM?.name,
     })
   }

@@ -65,15 +65,15 @@ export type Live = Service &
   }
 
 export function readSoldier(text: string): Soldier {
-  if (text.length > 512000) throw Error('Choose a single soldier export under 500 KB.')
+  if (text.length > 512000) throw Error('This soldier record exceeds the 500 KB limit.')
   let data
   try {
     data = JSON.parse(text)
   } catch {
-    throw Error('Unreadable JSON. Use Export soldier JSON in the Annals.')
+    throw Error('Unreadable soldier record. Reopen enlistment and check your choices.')
   }
   if (data?.format !== 'black-company.soldier' || data.purpose !== 'share')
-    throw Error('Only shared soldiers are accepted. Keep private backups in the Annals.')
+    throw Error('Enlistment requires a public soldier record.')
   const parsed = soldierSchema.safeParse(data)
   if (!parsed.success)
     throw Error(

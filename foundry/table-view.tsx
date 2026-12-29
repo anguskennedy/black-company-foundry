@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BookOpen, Feather, Shield, Users, User } from 'lucide-react'
+import { BookOpen, Feather, Users, User } from 'lucide-react'
 import { requestTitle, type PendingRow } from './requests'
 
 type Shortcut = { label: string; run: () => Promise<unknown> }
@@ -10,7 +10,6 @@ type Props = {
   soldier?: Shortcut
   enlist?: Shortcut
   squad: () => Promise<unknown>
-  encounter?: Shortcut
   activeGM?: string
 }
 function guide(gm: boolean) {
@@ -18,8 +17,8 @@ function guide(gm: boolean) {
     [
       gm ? 'Seat the players' : 'Find your soldier',
       gm
-        ? 'Use Enlistment to open one recruit per player. They join directly from their own window. You can also import an existing soldier in Actors and assign it through Squad and field play.'
-        : 'Choose Enlist a soldier when the GM opens your recruit. Resume on the same browser and device. After joining, open your soldier above or in Actors. Use In play to choose a skill.',
+        ? 'New players can choose Enlist a soldier in Actors. Use Enlistment to prepare sheets in advance, pause a recruit, allow a replacement or enlist a reserve.'
+        : 'Choose Enlist a soldier to start your first soldier. Resume in the same browser. A GM needs to be online once to create your sheet. Ask the GM for replacements. After joining, open your soldier in Actors and use In play to choose a skill.',
     ],
     [
       'Start a field objective',
@@ -30,8 +29,8 @@ function guide(gm: boolean) {
     [
       'Fight on the map',
       gm
-        ? 'Place tokens on the active scene. Use New encounter to choose sides and a goal. Review permanent triggers first. Run attacks and round changes on the encounter board.'
-        : 'Use Open encounter or select a weapon on your sheet. Check who can act, select the opponent and review range before rolling. The GM applies your proposal.',
+        ? 'Place tokens on the active scene. Choose Combat Encounters → New encounter to set sides and a goal. Review permanent triggers first. Run attacks and round changes on the encounter board.'
+        : 'Choose Combat Encounters → Open encounter or select a weapon on your sheet. Check who can act, select the opponent and review range before rolling. The GM applies your proposal.',
     ],
     [
       'Resolve a spell',
@@ -51,7 +50,7 @@ function guide(gm: boolean) {
     ],
   ]
 }
-export function TableView({ gm, rows, error, soldier, enlist, squad, encounter, activeGM }: Props) {
+export function TableView({ gm, rows, error, soldier, enlist, squad, activeGM }: Props) {
   const [help, showHelp] = useState(false)
   const [busy, setBusy] = useState(false)
   const ready = rows.filter((row) => !row.waiting)
@@ -127,12 +126,6 @@ export function TableView({ gm, rows, error, soldier, enlist, squad, encounter, 
           <Users />
           Squad and field play
         </button>
-        {encounter && (
-          <button type="button" onClick={() => run(encounter.run)}>
-            <Shield />
-            {encounter.label}
-          </button>
-        )}
       </div>
       <nav aria-label="Table sections">
         <button type="button" aria-pressed={!help} onClick={() => showHelp(false)}>

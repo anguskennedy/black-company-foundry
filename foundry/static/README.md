@@ -20,13 +20,19 @@ https://github.com/anguskennedy/black-company-foundry/releases/latest/download/s
 
 Create a world with **The Black Company** and add a Foundry account for each player.
 
-1. As GM, choose **Actors → Enlistment**. Select **Open enlistment** beside a player or **Open for all unassigned players** to start several recruits together. No general Actor creation permission is needed.
-2. Each player chooses **Actors → Enlist a soldier**. Use **Save & close** and **Resume enlistment** to pause between decisions.
+1. Give each player a normal Player account. Players can start their own first soldier. The active GM’s client prepares each requested sheet automatically. You can also prepare sheets in advance under **Actors → Enlistment**.
+2. Choose **Actors → Enlist a soldier**. Use **Save & close** and **Resume enlistment** to pause between decisions. If no GM is online and your sheet has yet to be created, you can still roll and save. A GM needs to connect once to create the sheet before you join.
 3. Review the soldier and choose **Join the Company**. Foundry opens the finished sheet and assigns the soldier to the player. If the player has a borrowed soldier, the GM completes the switch under **Squad → Player handover**.
 
 Drafts, true names and private notes stay in the browser. Return with the same player account, device, browser profile and Foundry address. Clearing site data loses this information. Open **Record → Private record** on a finished sheet to read it.
 
-As GM, use **Allow replacement** to keep the previous soldier and their history, or **Enlist a reserve** to create an unassigned soldier. Use **Actors → Import soldier** for a standalone soldier. Open **Actors → Table & guide** for the quick guide and requests awaiting your account.
+As GM, use **Allow replacement** to keep the previous soldier and their history, or **Enlist a reserve** to create an unassigned soldier. If you already have a blank Soldier sheet, choose **Create a soldier** there. You can resume on that sheet and **Join the Company** to complete it.
+
+Open **Actors → Table & guide** for the quick guide and requests awaiting your account.
+
+## Run an encounter
+
+Place the participants on the scene. As GM, choose **Combat Encounters → New encounter**. Check the sides and objective, then choose **Start encounter**. Players and GMs can return to the board through **Open encounter** in the same tab. **End Combat** returns the GM to **New encounter**.
 
 ## Optional demonstration
 
@@ -35,6 +41,8 @@ The GM can turn on **Game Settings → The Black Company → Enable demonstratio
 ## Equipment
 
 Open **Items → Equipment catalogue** as GM to preview and create the missing standard equipment. These reusable templates are visible to players. Existing names and profiles are skipped. Use **Create Item** for loose gear and set its permissions before sharing it.
+
+The illustrations come from Foundry’s built-in icon library. Existing catalogue items display the new artwork automatically if they still use their original category symbol. You can keep your own images and item names.
 
 Drag a template from Items onto an enlisted Soldier sheet outside combat. Confirm quantity and unit weight in pounds. Enter a weight when none is supplied. The gear appears in **Kit**. Use **Stores** to move existing supplies between Soldiers.
 

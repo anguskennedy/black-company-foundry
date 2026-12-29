@@ -13,7 +13,7 @@ import {
   checkSheetAttack,
   openEncounter,
   reactWindow,
-  directory,
+  demonstrationButton,
   registerEncounter,
   cancelInCombat,
 } from './encounter.mjs'
@@ -135,39 +135,21 @@ const error = (e) =>
     foundry.utils.escapeHTML(e.message || 'The action could not be completed.'),
   )
 const demonstrationsEnabled = () => game.user.isGM && game.settings.get(id, 'demonstrationContent')
-function soldierImports() {
-  const actions = []
-  if (demonstrationsEnabled()) actions.push(['Add Stitch', 'stitch'], ['Add Flint', 'flint'])
-  actions.push(['Import soldier', false])
-  return actions
-}
+const samples = [
+  ['Add Stitch', 'stitch'],
+  ['Add Flint', 'flint'],
+]
 
-let importing = false
-async function enlist(sample, emptyActor, silent = false) {
-  if (!game.user.isGM || importing || (sample && !demonstrationsEnabled())) return
-  importing = true
+let addingSample = false
+async function addSample(sample, emptyActor, silent = false) {
+  if (addingSample || !demonstrationsEnabled() || !samples.some(([, key]) => key === sample)) return
+  addingSample = true
   try {
-    let raw
-    if (sample) {
-      const response = await fetch(
-        foundry.utils.getRoute('systems/black-company/' + sample + '.json'),
-      )
-      if (!response.ok) throw Error('Cannot load the bundled soldier.')
-      raw = await response.text()
-    } else {
-      const file = await new Promise((resolve) => {
-        const input = document.createElement('input')
-        input.type = 'file'
-        input.accept = '.json,application/json'
-        input.onchange = () => resolve(input.files?.[0])
-        input.oncancel = () => resolve(null)
-        input.click()
-      })
-      if (!file) return
-      if (file.size > 512000) throw Error('Select a single soldier export under 500 KB.')
-      raw = await file.text()
-    }
-    const soldier = readSoldier(raw)
+    const response = await fetch(
+      foundry.utils.getRoute('systems/black-company/' + sample + '.json'),
+    )
+    if (!response.ok) throw Error('Cannot load the bundled soldier.')
+    const soldier = readSoldier(await response.text())
     let actor = game.actors.find(
       (a) => a.type === 'soldier' && a.system.enlistment?.soldierId === soldier.soldierId,
     )
@@ -179,7 +161,8 @@ async function enlist(sample, emptyActor, silent = false) {
     } else {
       const data = soldierData(soldier)
       if (emptyActor) {
-        if (emptyActor.system.enlistment) throw Error('This soldier is already enlisted.')
+        if (emptyActor.system.enlistment || emptyActor.getFlag(id, 'recruit'))
+          throw Error('This sheet is already in use.')
         actor = await emptyActor.update(data)
       } else actor = await Actor.create(data, { renderSheet: false })
     }
@@ -188,7 +171,7 @@ async function enlist(sample, emptyActor, silent = false) {
   } catch (e) {
     error(e)
   } finally {
-    importing = false
+    addingSample = false
   }
 }
 
@@ -230,28 +213,19 @@ class SoldierSheet extends reactWindow(foundry.applications.sheets.ActorSheetV2)
 
   async _renderHTML() {
     const s = this.actor.system
-    if (!s.enlistment) {
-      const recruit = recruitSheet(this.actor)
-      if (recruit) return recruit
-      return createElement(
-        'div',
-        { className: 'bc-paper bc-empty' },
-        createElement('h2', null, 'Awaiting enlistment'),
-        game.user.isGM && !this.actor.pack && !this.actor.isToken
-          ? createElement(
-              'div',
-              null,
-              soldierImports().map(([name, sample]) =>
-                createElement(
-                  'button',
-                  { key: name, type: 'button', onClick: () => enlist(sample, this.actor) },
-                  name,
-                ),
+    if (!s.enlistment)
+      return recruitSheet(
+        this.actor,
+        demonstrationsEnabled()
+          ? samples.map(([name, sample]) =>
+              createElement(
+                'button',
+                { key: name, type: 'button', onClick: () => addSample(sample, this.actor) },
+                name,
               ),
             )
-          : 'Ask your GM to import the shared soldier from the Actors directory.',
+          : null,
       )
-    }
     const openSpells = this.openSpells
     this.openSpells = false
     return createElement(CompanySheet, {
@@ -534,16 +508,16 @@ Hooks.on('renderActorDirectory', (_app, html) => {
   row.className = 'bc-enlist'
   tableButton(row)
   recruitmentButton(row)
-  if (game.user.isGM)
-    for (const [name, sample] of soldierImports()) {
+  if (demonstrationsEnabled())
+    for (const [name, sample] of samples) {
       const button = document.createElement('button')
       button.type = 'button'
       button.textContent = name
-      if (sample) button.className = 'bc-sample'
-      button.onclick = () => enlist(sample)
+      button.className = 'bc-sample'
+      button.onclick = () => addSample(sample)
       row.append(button)
     }
   squadButton(row)
-  directory(row, demonstrationsEnabled() ? enlist : null)
+  if (demonstrationsEnabled()) demonstrationButton(row, addSample)
   if (row.childElementCount) header.append(row)
 })

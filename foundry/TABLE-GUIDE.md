@@ -1,6 +1,6 @@
 # First session in Foundry
 
-**The Black Company 1.1.2** · Playtest 3.1 · Foundry VTT 14 Stable 13, build 371
+**The Black Company 1.1.3** · Playtest 3.1 · Foundry VTT 14 Stable 13, build 371
 
 [Install on The Forge](#install-on-the-forge) · [Install locally](../README.md#install-for-development) · [Player reference](#player-reference) · [If play stalls](#if-play-stalls) · [Full reference](README.md)
 
@@ -31,22 +31,24 @@ When nobody is playing, restart the affected server if prompted. For a new campa
 
 Check the game's Foundry version. This build was tested on **14.371**. Changing the account default can affect other campaigns. [Forge version settings](https://forums.forge-vtt.com/t/foundry-vtt-version-selection/16637)
 
-If [Automatic User Management](https://forums.forge-vtt.com/t/the-user-manager/11039) is on, have each player join once so their name appears in **Enlistment**. Skip manual account creation for those players. For a quick check, open a recruit for one player and have them make a choice, save, then resume at the same game address.
+If [Automatic User Management](https://forums.forge-vtt.com/t/the-user-manager/11039) is on, have each player join once so their name appears in **Enlistment**. Skip manual account creation for those players. For a quick check, have one new player start their own soldier, make a choice, save, then resume at the same game address.
 
 Demonstration content is off by default. To try the [sample soldiers and encounter](README.md#optional-sample), the GM can select **Game Settings → The Black Company → Enable demonstration content** and save.
 
 ## Before the session
 
-1. **GM** · In your Black Company world, check that each player has a Foundry user. Open **Actors → Enlistment**. Choose **Open enlistment** beside a name or **Open for all unassigned players** for a group. Each player receives one blank recruit and needs only normal player permissions.
-2. **Players** · Sign in to that world. Choose **Actors → Enlist a soldier**. Review earlier choices in **Decisions**. Choose **Save & close** if you need a break. Return to **Resume enlistment** with the same account, Foundry address, device and browser profile.
+1. **GM** · Give each player a standard Player account. The active GM’s client automatically creates a private recruit when a new player starts. To prepare sheets before you leave, choose **Actors → Enlistment → Open enlistment** beside a name or **Open for all new players**.
+2. **Players** · Choose **Actors → Enlist a soldier** for your first soldier. You can start a draft while the GM is away. If the sheet has yet to be created, a GM must connect once before you can join. Review earlier choices in **Decisions**. Choose **Save & close** if you need a break. Return to **Resume enlistment** with the same account, Foundry address, device and browser profile.
 3. **Players** · Check your sheet, then choose **Join the Company**. Foundry assigns your new soldier, puts them on duty and opens the sheet. Use **Record → Private record** for your true name and private notes. These details and your draft stay in your browser. Anyone with access to that browser profile may be able to read them. Clearing site data removes them.
 4. **Everyone** · Open **Table & guide** and select your soldier's name. Check you can use **In play**. Choose **Public** in chat for shared rolls. Agree who will run reviews. Some actions require the active GM shown in Table to be online. Keep the same accounts after a disconnect.
 
 ### Replacements and reserves
 
-Use **Pause** to suspend enlistment. **Reopen** lets the player continue. With **Allow replacement**, players keep their current soldier while they roll another. The first soldier stays in the world with their history. Use **Enlist a reserve** as GM to make an unassigned soldier.
+Use **Pause** to suspend enlistment. **Reopen** lets the player continue. After the first recruit, only a GM can select **Allow replacement**. Clearing an assignment or deleting a sheet does not reopen first enlistment. Players keep their current soldier while they roll another. The first soldier stays in the world with their history. Use **Enlist a reserve** as GM to make an unassigned soldier.
 
-If a player borrowed their soldier through a handover, complete the switch in **Actors → Squad and field play → Squad → Player handover**. Choose the player and new soldier, then **Review handover**. Confirm the assignment and any change in ownership. Use this same process to assign a reserve, a sample or a soldier from **Import soldier**. Importing an [Annals soldier export](../FORMAT.md) again opens the existing record and preserves play changes.
+If you already have a blank Soldier sheet as GM, open it and select **Create a soldier**. Choose **Save & close** to pause and **Resume enlistment** on that sheet to continue. **Join the Company** fills the same sheet with the finished soldier.
+
+If a player borrowed their soldier through a handover, complete the switch in **Actors → Squad and field play → Squad → Player handover**. Choose the player and new soldier, then **Review handover**. Confirm the assignment and any change in ownership. Use the same process to assign a reserve or a sample soldier.
 
 ## Try a field objective
 
@@ -57,8 +59,8 @@ The GM opens **Requests → Review field result**. Check the dice and the propos
 ## Run an encounter
 
 1. The GM places the soldiers and any NPCs on the active scene. Use the same linked soldier for ongoing play and separate tokens for distinct enemies. Check the grid scale and token elevations. Range includes height, so 60 feet straight up measures 20 yards. The GM still checks cover, sight and access between levels.
-2. Choose **New encounter**, review the participants and sides, set an objective and choose **Start encounter**. A field objective and an encounter each have their own progress. [Encounter setup and resolutions](README.md#running-an-encounter)
-3. Use **Round** for opening checks, **Roster** to select combatants, **Action** for options and **Roll details** to review the roll and costs. These shortcuts move within the board and preserve the current selection. **Roll details** appears when there is an action to resolve.
+2. The GM chooses **Combat Encounters → New encounter**, reviews the participants and sides, sets an objective and chooses **Start encounter**. A field objective and an encounter each have their own progress. [Encounter setup and resolutions](README.md#running-an-encounter)
+3. Everyone can open the board from **Combat Encounters → Open encounter**. The same button shows the current round. Use **Round** for opening checks, **Roster** to select combatants, **Action** for options and **Roll details** to review the roll and costs. These shortcuts move within the board and preserve the current selection. **Roll details** appears when there is an action to resolve.
 4. The GM clears any permanent triggers before attacks. A player selects a ready soldier they own and an opponent. Check range, weapon, ammunition and modifiers. A weapon on the sheet offers **Attack on encounter board** during combat.
 5. The GM reviews a player's proposal in **Table** or chat. A GM's own action usually applies immediately. Check **Last action** and advance rounds on the board. Use **Undo** for the last supported change. **Replay** restores the encounter's starting state. End Combat keeps the actor sheets and drops the encounter record.
 

@@ -38,7 +38,7 @@ const hooks = {}
 let Sheet
 let panel
 let ordersPanel
-globalThis.CONFIG = { Actor: { dataModels: {} }, Item: { dataModels: {} } }
+globalThis.CONFIG = { ui: { combat: class {} }, Actor: { dataModels: {} }, Item: { dataModels: {} } }
 const register = (name, cb) => {
   const prev = hooks[name]
   hooks[name] = prev
@@ -387,10 +387,9 @@ const element = () => ({
   },
 })
 document.createElement = element
-const header = element()
-header.querySelector = () => null
-hooks.renderCombatTracker({}, { querySelector: () => header })
-await header.children[0].children[0].onclick()
+const tracker = new CONFIG.ui.combat()
+await tracker._onCombatCreate()
+assert.equal(game.combats.size, 0)
 const setup = (await ordersPanel._renderHTML()).props
 const objective = {
   name: 'Escort the patrol',
@@ -1832,10 +1831,7 @@ canvas.scene = {
     }
   },
 }
-const mine = element()
-mine.querySelector = () => null
-hooks.renderCombatTracker({}, { querySelector: () => mine })
-await mine.children[0].children[0].onclick()
+await tracker._onCombatCreate()
 const form = (await ordersPanel._renderHTML()).props
 const options = {
   roles: {

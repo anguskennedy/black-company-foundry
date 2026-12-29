@@ -171,13 +171,10 @@ await rehearsal(async ({ url, world, version }) => {
       else await scene.view()
     })
     await gm.waitForFunction(() => canvas.ready && canvas.scene?.name === 'Practice')
+    await gm.locator('#sidebar-tabs [data-tab="combat"]').first().click()
+    await gm.getByRole('button', { name: 'New encounter', exact: true }).click()
+    await gm.locator('#company-orders .bc-assignment').first().waitFor()
     await gm.evaluate(async () => {
-      await document.querySelector('.bc-enlist .bc-table-open').onclick()
-      const desk = [...foundry.applications.instances.values()].find(
-        (x) => x.id === 'company-table',
-      )
-      await (await desk._renderHTML()).props.encounter.run()
-      await desk.close()
       const app = [...foundry.applications.instances.values()].find(
         (x) => x.id === 'company-orders',
       )

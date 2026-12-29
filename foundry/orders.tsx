@@ -163,7 +163,7 @@ export function Orders({ scene, candidates, fight, save, cancel, error }: Props)
           ))}
           {!playing && (
             <p role="alert">
-              Place an imported soldier or NPC on this scene and assign at least one active
+              Place an enlisted soldier or NPC on this scene and assign at least one active
               combatant.
             </p>
           )}
