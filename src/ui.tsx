@@ -976,6 +976,7 @@ function Prompt({ d, q, save, r }: StepProps) {
 }
 export function Wizard({
   d,
+  privacyNotice,
   save,
   home,
   review,
@@ -983,6 +984,7 @@ export function Wizard({
   status,
 }: {
   d: Draft
+  privacyNotice?: ReactNode
   save: Update
   home: () => void
   review: ReactNode
@@ -1056,6 +1058,7 @@ export function Wizard({
                 ))}
               </div>
               <Prompt key={q.key} q={q} d={d} save={save} r={r} />
+              {(q.key === 'nickname' || q.private) && privacyNotice}
               {q.key === 'extra' && removed.includes('bonusfeat') && (
                 <p className="warning">
                   The second flaw, its feat and any surplus spells are excluded from this sheet.

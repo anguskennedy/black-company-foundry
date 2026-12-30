@@ -52,12 +52,28 @@ async function select(f, name) {
 async function savedReview(page, nickname) {
   const f = wizard(page)
   const draft = { ...example(false, { nickname }), id: crypto.randomUUID(), finished: false }
-  await f.locator('#prompt').evaluate((el, value) => {
+  const key = await f.locator('#prompt').evaluate((el, value) => {
     const w = el.ownerDocument.defaultView
-    w.localStorage.setItem(w.frameElement.company.key, JSON.stringify(value))
+    const host = w.frameElement.company
+    if (!host.readProgress()) w.localStorage.setItem(host.key, JSON.stringify(value))
+    else return host.key
   }, draft)
   await button(f, 'Save & close').click()
   await expect(page.locator('#company-generator')).toHaveCount(0)
+  if (key) {
+    // A paused recruit already has progress. Continue it on a second
+    // device, leaving the stale browser copy intact for the resume check.
+    await page.evaluate(
+      async ({ key, draft }) => {
+        if (!game.world.id.startsWith('test-')) throw Error('Expected a disposable world')
+        const records = JSON.parse(game.settings.get('black-company', 'enlistmentProgress'))
+        const previous = JSON.parse(records[key])
+        records[key] = JSON.stringify({ ...draft, id: previous.id })
+        await game.settings.set('black-company', 'enlistmentProgress', JSON.stringify(records))
+      },
+      { key, draft },
+    )
+  }
 }
 
 await mkdir('tmp/foundry-enlistment', { recursive: true })
@@ -165,7 +181,7 @@ await rehearsal(async (world) => {
         assigned: game.users.getName('Rook').character?.id,
         observer: a.testUserPermission(game.users.getName('Ash'), 'OBSERVER'),
         publicData: JSON.stringify([
-          game.actors.toJSON(),
+          game.actors.map((a) => a.system.toObject()),
           game.messages.toJSON(),
           game.settings.get('black-company', 'squad'),
         ]),
@@ -187,6 +203,24 @@ await rehearsal(async (world) => {
     await f.getByText('Private identity').click()
     await expect(f.locator('body')).toContainText('Kenna')
     await expect(f.locator('body')).toContainText('Never put this detail')
+    await button(f, 'Close record').click()
+    // Restore the pre-upgrade situation of a joined Actor and only a
+    // browser record. Upload it once, with the player's explicit action.
+    await expect(player.locator('#company-generator')).toHaveCount(0)
+    await player.evaluate(async () => {
+      if (!game.world.id.startsWith('test-')) throw Error('Expected a disposable world')
+      await game.user.character.unsetFlag('black-company', 'personalRecord')
+    })
+    await button(player.locator('.bc-window'), 'Record').click()
+    await button(player.locator('.bc-window'), 'Private record').click()
+    await button(f, 'Save to Foundry').click()
+    await expect(f.locator('body')).toContainText('Visible on this sheet')
+    await gm.waitForFunction(() =>
+      game.actors
+        .getName('Stitch')
+        .getFlag('black-company', 'personalRecord')
+        ?.text.includes('Never put this detail'),
+    )
     await button(f, 'Close record').click()
     console.log('Live creation, reload, single submit, ownership, assignment and privacy passed')
     for (const n of [15, 7, 3, 8]) await roll(second, n)

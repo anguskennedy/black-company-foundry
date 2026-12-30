@@ -27,14 +27,46 @@ const firstAvailable = (user) =>
 const canEnlist = (user) => user.can('ACTOR_CREATE') && firstAvailable(user)
 
 // The player can start before a GM connects. The first sheet keeps the same
-// browser key when it arrives. Older recruits and replacements keep Actor keys.
+// draft key when it arrives. Older recruits and replacements keep Actor keys.
 const firstSheet = (a) => a?.getFlag?.(system, 'firstFor') === game.user.id
 const key = (actor) =>
   recruitKey(game.world.id, game.user.id, !actor || firstSheet(actor) ? 'first' : actor.id)
+
+// Foundry selects the current player's setting in this world. This gives
+// in-game separation, not encryption against someone inspecting client data.
+const progress = () => JSON.parse(game.settings.get(system, 'enlistmentProgress') || '{}')
+const readProgress = (id) => progress()[id] ?? ''
+function checkProgress(id, expected) {
+  if (readProgress(id) !== expected)
+    throw Error('This recruit changed elsewhere. Close and reopen to see the latest decisions.')
+}
+async function writeProgress(id, expected, next) {
+  checkProgress(id, expected)
+  if (next === expected) return
+  const records = progress()
+  if (next) records[id] = next
+  else delete records[id]
+  await game.settings.set(system, 'enlistmentProgress', JSON.stringify(records))
+  checkProgress(id, next)
+}
+// Keep the original player's record out of observer and borrowed sheets.
+// For a GM-built reserve, ownership determines who can see the record.
+function canReadRecord(actor) {
+  if (!actor?.system.enlistment || actor.isToken || !actor.isOwner || !actor.getFlag) return false
+  const record = actor.getFlag(system, 'personalRecord')
+  return game.user.isGM || !record?.player || record.player === game.user.id
+}
+function personalRecord(actor) {
+  return canReadRecord(actor) ? actor.getFlag(system, 'personalRecord')?.text || '' : ''
+}
 const saved = (a) => {
   if (!game.world?.id) return false
   try {
-    return !!localStorage.getItem(key(a))
+    if (a?.system.enlistment ? personalRecord(a) : readProgress(key(a))) return true
+    const local = localStorage.getItem(key(a))
+    return (
+      !!local && (!a?.system.enlistment || JSON.parse(local).id === a.system.enlistment.soldierId)
+    )
   } catch {
     return false
   }
@@ -77,6 +109,12 @@ function syncFirstRecruits() {
 }
 
 Hooks.once('init', () => {
+  game.settings.register(system, 'enlistmentProgress', {
+    scope: 'user',
+    config: false,
+    type: String,
+    default: '',
+  })
   game.settings.register(system, 'issuedRecruits', {
     scope: 'world',
     config: false,
@@ -266,7 +304,7 @@ function needsHandover(user) {
   return !user.isGM && !!book.grants?.some((grant) => grant.player === user.id)
 }
 
-async function join(app, text) {
+async function join(app, text, expected) {
   let actor = app.actor
   const user = game.user
   const id = actor?.id ?? user.id
@@ -276,12 +314,21 @@ async function join(app, text) {
   else if (!canEnlist(user))
     throw Error('Your enlistment has changed. Reopen Actors to check your sheet.')
   const soldier = readSoldier(text)
+  const draftKey = key(actor)
+  checkProgress(draftKey, expected)
+  if (!expected || JSON.parse(expected).id !== soldier.soldierId)
+    throw Error('Check your draft before joining.')
   if (game.actors.contents.some((a) => a.system.enlistment?.soldierId === soldier.soldierId))
     throw Error('This soldier has already joined the Company.')
   const previous = assigned(user)
   joining.add(id)
   try {
     const data = soldierData(soldier)
+    // Save the private record atomically with the Actor. Keep it separate
+    // from the validated soldier data used by the squad, chat and exports.
+    const record = { player: user.isGM ? '' : user.id, text: expected }
+    if (actor) data['flags.' + system + '.personalRecord'] = record
+    else data.flags = { [system]: { personalRecord: record } }
     if (actor) {
       if (permit(actor)) data['flags.' + system + '.-=recruit'] = null
       actor = await actor.update(data)
@@ -290,6 +337,13 @@ async function join(app, text) {
     }
     if (!actor || actor.system.enlistment?.soldierId !== soldier.soldierId)
       throw Error('Could not save the soldier. Reopen enlistment to check your draft.')
+    // Once the Actor exists never try to enlist it a second time, even if
+    // clearing the progress record or assigning this player fails.
+    try {
+      await writeProgress(draftKey, expected, '')
+    } catch {
+      ui.notifications.warn('Soldier enlisted. Foundry could not clear the old draft.')
+    }
     // A character switch can fail independently. Never replay creation over
     // an enlisted Actor, even if the sheet has already gained play changes.
     if (!user.isGM && assigned(user) !== actor.id) {
@@ -320,8 +374,7 @@ async function join(app, text) {
 }
 
 // Mount the same wizard as the standalone app, packaged locally with this system.
-// Only static, route-aware resource URLs enter srcdoc. The private draft lives in
-// the frame. The parent receives just the validated shareable soldier on Join.
+// Only static, route-aware resource URLs enter srcdoc.
 class Generator extends foundry.applications.api.ApplicationV2 {
   static DEFAULT_OPTIONS = {
     id: 'company-generator',
@@ -332,6 +385,18 @@ class Generator extends foundry.applications.api.ApplicationV2 {
       resizable: true,
       icon: 'fa-solid fa-feather',
     },
+  }
+  async close(options) {
+    // Foundry's title-bar close and Escape also flush pending typing. Leave
+    // the browser recovery copy in place if the connection has gone away.
+    try {
+      await this.element?.querySelector('iframe')?.company?.beforeClose?.()
+    } catch {
+      ui.notifications.warn(
+        'Foundry could not confirm your last save. Resume in this browser before switching devices.',
+      )
+    }
+    return super.close(options)
   }
   _onClose(options) {
     super._onClose(options)
@@ -354,8 +419,34 @@ class Generator extends foundry.applications.api.ApplicationV2 {
     if (actor && !enlisted) check(actor)
     const frame = document.createElement('iframe')
     frame.title = enlisted ? 'Private record' : 'Enlist a soldier'
+    const draftKey = key(actor)
     frame.company = {
-      key: key(actor),
+      key: draftKey,
+      readProgress: () => (enlisted ? personalRecord(actor) : readProgress(draftKey)),
+      saveLegacy:
+        enlisted && !personalRecord(actor)
+          ? async (text) => {
+              if (
+                !canReadRecord(actor) ||
+                actor.getFlag(system, 'personalRecord') ||
+                JSON.parse(text).id !== actor.system.enlistment.soldierId
+              )
+                throw Error('Reopen your soldier to check the record.')
+              await actor.setFlag(system, 'personalRecord', {
+                player: game.user.isGM ? '' : game.user.id,
+                text,
+              })
+              if (personalRecord(actor) !== text) throw Error('Foundry could not save the record.')
+            }
+          : undefined,
+      saveProgress: (expected, next) =>
+        enqueue(async () => {
+          if (generator !== this || enlisted || key(this.actor) !== draftKey)
+            throw Error('Reopen this recruit before saving.')
+          if (this.actor) check(this.actor)
+          else if (!firstAvailable(game.user)) throw Error('Check your recruit in Actors.')
+          await writeProgress(draftKey, expected, next)
+        }),
       previous: !game.user.isGM && game.user.character !== actor ? game.user.character?.name : '',
       reserve: game.user.isGM,
       handover: needsHandover(game.user),
@@ -373,7 +464,7 @@ class Generator extends foundry.applications.api.ApplicationV2 {
       },
       joinedId: enlisted?.soldierId,
       close: () => this.close(),
-      join: (raw) => join(this, raw),
+      join: (raw, expected) => join(this, raw, expected),
     }
     const resource = (suffix) =>
       foundry.utils.escapeHTML(
@@ -398,7 +489,7 @@ async function openGenerator(actor) {
   if (!actor) {
     if (!firstAvailable(game.user)) throw Error('Check your current recruit in Actors.')
   } else if (actor.system.enlistment) {
-    if (!actor.isOwner || !saved(actor)) throw Error('Your private record is not in this browser.')
+    if (!canReadRecord(actor) || !saved(actor)) throw Error('Private record unavailable.')
   } else check(actor)
   if (generator && generator.actor === actor) {
     if (generator.rendered) generator.bringToFront()
@@ -433,9 +524,7 @@ async function openGenerator(actor) {
     await game.user.setFlag(system, 'requestRecruit', Date.now())
 }
 export function privateRecord(actor) {
-  return actor.isOwner && !actor.isToken && saved(actor)
-    ? () => openGenerator(actor).catch(notify)
-    : undefined
+  return canReadRecord(actor) && saved(actor) ? () => openGenerator(actor).catch(notify) : undefined
 }
 async function showManager() {
   if (!game.user.isGM) throw Error('Only the GM can manage enlistment.')
@@ -481,7 +570,7 @@ export function recruitSheet(actor, samples) {
     return createElement(RecruitSheet, {
       ...props,
       message: resume
-        ? 'Your choices are saved in this browser. Pick up where you left off.'
+        ? 'Pick up where you left off.'
         : 'Roll your history, choose your skills and collect your kit. Join the Company to fill this sheet.',
       label: resume ? 'Resume enlistment' : manual ? 'Create a soldier' : 'Enlist a soldier',
       run: () => openGenerator(actor).catch(notify),

@@ -124,7 +124,7 @@ await rehearsal(async (world) => {
       await book.pages.contents[0].update({ name: 'Start here, recruits' })
       await book.pages.contents[4].update({
         'text.content':
-          '<p>Keep this tip. If your sheet is waiting for a GM, keep the draft. A GM needs to connect once to create the sheet.</p>',
+          '<p>Keep this tip. If your sheet is waiting for a GM, keep the draft. A GM needs to connect once to create the sheet.</p><p>Use the same game address, account, device and browser profile.</p>',
       })
       await book.pages.contents[5].update({
         'text.content':
@@ -150,7 +150,7 @@ await rehearsal(async (world) => {
     )
     assert.match(
       await gm.evaluate((id) => game.journal.get(id).pages.contents[4].text.content, legacy.book),
-      /Keep this tip.*first soldier immediately/,
+      /Keep this tip.*first soldier immediately.*any device with the same account/,
     )
     assert.match(
       await gm.evaluate((id) => game.journal.get(id).pages.contents[7].text.content, legacy.book),

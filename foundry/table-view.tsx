@@ -19,7 +19,7 @@ function guide(gm: boolean) {
       gm ? 'Seat the players' : 'Find your soldier',
       gm
         ? 'New players can choose Enlist a soldier in Actors. Use Enlistment to prepare sheets in advance, pause a recruit, allow a replacement or enlist a reserve.'
-        : 'Choose Enlist a soldier to start your first soldier. Resume in the same browser. Join the Company opens your sheet. Ask the GM for replacements. After joining, open your soldier in Actors and use In play to choose a skill.',
+        : 'Choose Enlist a soldier to start your first soldier. Resume in this world on any device with the same account. You and the GM can open your private record on the sheet. Join the Company opens your sheet. Ask the GM for replacements. After joining, open your soldier in Actors and use In play to choose a skill.',
     ],
     [
       'Start a field objective',

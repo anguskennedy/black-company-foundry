@@ -26,6 +26,24 @@ async function savedReview(page, nickname) {
   await expect(page.locator('#company-generator')).toHaveCount(0)
 }
 
+async function viewRecord(page, allowed) {
+  await clearGraphicsWarning(page)
+  const sheet = page.locator('.bc-window')
+  await button(sheet, 'Record').click()
+  if (!allowed) {
+    await expect(button(sheet, 'Private record')).toHaveCount(0)
+    await expect(sheet).not.toContainText('Private-only reminder')
+    await expect(sheet).not.toContainText('Kenna')
+    return
+  }
+  await button(sheet, 'Private record').click()
+  const f = wizard(page)
+  await f.getByText('Private identity').click()
+  await expect(f.locator('body')).toContainText('Kenna')
+  await expect(f.locator('body')).toContainText('Private-only reminder')
+  await button(f, 'Close record').click()
+}
+
 await rehearsal(async (world) => {
   const { login, browser, errors } = await clients(world)
   try {
@@ -46,7 +64,7 @@ await rehearsal(async (world) => {
       ['Rook', 'Hare'],
       ['Finch', 'Snipe'],
     ]) {
-      const p = await login(player)
+      let p = await login(player)
       await p.waitForFunction(() => !game.users.activeGM)
       assert.deepEqual(
         await p.evaluate(() => [
@@ -60,13 +78,51 @@ await rehearsal(async (world) => {
       await clearGraphicsWarning(p)
       await expect(entry(p)).toHaveText('Enlist a soldier')
       await entry(p).click()
-      const f = wizard(p)
+      let f = wizard(p)
       await expect(f.locator('#prompt h1')).toContainText(/Family background/i)
       await savedReview(p, nickname)
       await expect(entry(p)).toHaveText('Resume enlistment')
       await entry(p).click()
       await expect(f.locator('.review h1')).toHaveText(nickname)
       await expect(f.locator('.review')).not.toContainText('A GM needs to be online')
+      await expect(f.locator('.draftStatus')).toHaveText('Saved in Foundry')
+      if (player === 'Sparrow') {
+        await f.getByText('Personal details & notes').click()
+        await f.getByLabel('Public notes').fill('Keeps the muster book')
+        await button(f, 'Save & close').click()
+        await expect(p.locator('#company-generator')).toHaveCount(0)
+        await p.context().close()
+        const peer = await login('Rook')
+        await openActors(peer)
+        await expect(entry(peer)).toHaveText('Enlist a soldier')
+        assert.equal(
+          await peer.evaluate(() => game.settings.get('black-company', 'enlistmentProgress')),
+          '',
+        )
+        await peer.context().close()
+        p = await login(player)
+        await p.waitForFunction(() => !game.users.activeGM)
+        await openActors(p)
+        await clearGraphicsWarning(p)
+        assert.equal(
+          await p.evaluate(() =>
+            Object.keys(localStorage).some((k) => k.startsWith('black-company.enlistment.')),
+          ),
+          false,
+        )
+        await expect(entry(p)).toHaveText('Resume enlistment')
+        await entry(p).click()
+        f = wizard(p)
+        await expect(f.locator('.review h1')).toHaveText(nickname)
+        await f.getByText('Private identity').click()
+        await expect(f.locator('.review')).toContainText('Kenna')
+        await f.getByText('Personal details & notes').click()
+        await expect(f.getByLabel('Private notes')).toHaveValue('Private-only reminder')
+        await expect(f.getByLabel('Public notes')).toHaveValue('Keeps the muster book')
+        console.log(
+          'Older draft migrated, private details resumed by rightful player, fresh browser resumed without GM',
+        )
+      }
       const header = p.locator('.directory-header').filter({ has: p.locator('.bc-recruit') })
       await expect(header).toHaveCount(1)
       await expect(header.locator('[data-action="createEntry"]')).toHaveCount(0)
@@ -92,6 +148,9 @@ await rehearsal(async (world) => {
         [id, nickname],
       )
       await expect(entry(p)).toHaveCount(0)
+      await p.waitForFunction(
+        () => game.settings.get('black-company', 'enlistmentProgress') === '{}',
+      )
       await p.locator('.bc-skill button').filter({ hasText: 'Melee' }).first().click()
       await button(p.locator('dialog.bc-roll'), 'Roll d100').click()
       await p.waitForFunction(
@@ -121,6 +180,12 @@ await rehearsal(async (world) => {
         }),
         false,
       )
+      if (player === 'Sparrow') {
+        await p.context().close()
+        p = await login(player)
+        await p.evaluate(() => game.user.character.sheet.render({ force: true }).then(() => true))
+        await viewRecord(p, true)
+      }
       await p.context().close()
     }
     const after = await login('Gamemaster')
@@ -136,6 +201,20 @@ await rehearsal(async (world) => {
       ]),
       [3, true],
     )
+    await after.evaluate(async () => {
+      const actor = game.actors.getName('Falcon')
+      await actor.update({
+        ['ownership.' + game.users.getName('Rook').id]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER,
+      })
+      await actor.sheet.render({ force: true })
+    })
+    await viewRecord(after, true)
+    const peer = await login('Rook')
+    await peer.evaluate(async () => {
+      await game.actors.getName('Falcon').sheet.render({ force: true })
+    })
+    await viewRecord(peer, false)
+    console.log('Record available to owner and GM, hidden from an observer')
     assert.deepEqual(errors, [])
     console.log('PASS: 3 owned Actors, 3 separate players, no duplicate on GM return.')
   } catch (e) {

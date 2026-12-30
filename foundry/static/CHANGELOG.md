@@ -1,5 +1,12 @@
 # The Black Company for Foundry VTT
 
+## 1.1.11
+
+- **Actors → Resume enlistment** works on another computer. Sign in as the same player in the same world. Foundry saves all choices and rolls automatically, even when the GM is away.
+- **Save & close** waits for Foundry to confirm the save. To move an older draft into Foundry, resume it once in its original browser.
+- True names and private notes travel with the soldier. Only the player and GM can open **Record → Private record** on the sheet. To bring an older finished record across, open it in the original browser and choose **Save to Foundry**.
+- **Join the Company** opens the playable soldier and clears the saved progress after the sheet is created. **A Soldier’s Guide** explains the new saves and preserves GM edits.
+
 ## 1.1.10
 
 - Players with **Create Actors** can choose **Actors → Enlist a soldier** and finish while the GM is away. **Join the Company** creates the soldier, assigns them to the player and opens the playable sheet immediately.

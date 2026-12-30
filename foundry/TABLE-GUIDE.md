@@ -1,6 +1,6 @@
 # First session in Foundry
 
-**The Black Company 1.1.10** · Playtest 3.1 · Foundry VTT 14 Stable 13, build 371
+**The Black Company 1.1.11** · Playtest 3.1 · Foundry VTT 14 Stable 13, build 371
 
 [Install on The Forge](#install-on-the-forge) · [Install locally](../README.md#install-for-development) · [Player reference](#player-reference) · [If play stalls](#if-play-stalls) · [Full reference](README.md)
 
@@ -44,8 +44,8 @@ The system keeps an earlier imported guide with its existing access settings. If
 ## Before the session
 
 1. **GM** · To let players finish while the GM is away, open **Game Settings → User Permissions**, tick **Create Actors** for **Player** and save. This grants general Actor creation rights to the role. The player interface guides first soldiers through enlistment and reserves replacements for the GM. For stricter permissions, leave it off and use **Actors → Enlistment** to issue sheets. Without that permission, the active GM also prepares a sheet automatically when a new player starts.
-2. **Players** · Choose **Actors → Enlist a soldier**. Use **Save & close** to pause, then **Resume enlistment** in the same browser. With Create Actors or a prepared sheet, you can finish without a connected GM. Review earlier choices in **Decisions**.
-3. **Players** · Check your sheet, then choose **Join the Company**. Foundry assigns your new soldier, puts them on duty and opens the sheet. Use **Record → Private record** for your true name and private notes. These details and your draft stay in your browser. Anyone with access to that browser profile may be able to read them. Clearing site data removes them.
+2. **Players** · Choose **Actors → Enlist a soldier**. Foundry saves your choices and rolls as you go. Use **Save & close** to pause, then **Resume enlistment** on any device with the same player account in this world. For a draft started before 1.1.11, resume once in the original browser. With Create Actors or a prepared sheet, you can finish without a connected GM. Review earlier choices in **Decisions**.
+3. **Players** · Check your sheet, then choose **Join the Company**. Foundry assigns your new soldier, puts them on duty and opens the sheet. Use **Record → Private record** for your true name and private notes. Foundry saves these with your soldier. Only you and the GM can open this record on your sheet. For older soldiers, open the record in the original browser and choose **Save to Foundry**.
 4. **Everyone** · Open **Table & guide** and select your soldier's name. Check you can use **In play**. Choose **Public** in chat for shared rolls. Agree who will run reviews. Some actions require the active GM shown in Table to be online. Keep the same accounts after a disconnect.
 
 ### Replacements and reserves

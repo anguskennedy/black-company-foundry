@@ -29,6 +29,11 @@
 .privateRecord {
   padding: 32px 0;
 }
+.privateRecord > .link {
+  display: flex;
+  text-align: left;
+  margin-block: 0.5rem;
+}
 .privateEntry {
   white-space: pre-wrap;
 }
@@ -52,4 +57,19 @@
   .wizard .progress {
     margin-bottom: 18px;
   }
+}
+.privacyNotice {
+  font: 500 0.84rem/1.5 var(--sans);
+  color: var(--dim);
+  margin: 1rem 0;
+}
+.privacyNotice svg {
+  display: inline;
+  vertical-align: text-bottom;
+}
+.saveWarning button {
+  color: inherit;
+  text-decoration: underline;
+  font-weight: bold;
+  margin-inline-start: 0.5em;
 }

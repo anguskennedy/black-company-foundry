@@ -1,4 +1,4 @@
-// These IDs scope browser-local records. No draft or private notes are written to the Actor.
+// Keep the original world, player and recruit key for browser draft upgrades.
 export const recruitKey = (world: string, player: string, actor: string) =>
   'black-company.enlistment.1.' + JSON.stringify([world, player, actor])
 
@@ -25,6 +25,10 @@ export function checkRecruit(
 
 export type EnlistmentHost = {
   key: string
+  readProgress: () => string
+  saveProgress: (expected: string, next: string) => Promise<void>
+  saveLegacy?: (text: string) => Promise<void>
+  beforeClose?: () => Promise<void>
   previous: string
   reserve: boolean
   handover: boolean
@@ -32,5 +36,5 @@ export type EnlistmentHost = {
   watchConnection: (refresh: () => void) => () => void
   joinedId?: string
   close: () => void
-  join: (publicSoldier: string) => Promise<void>
+  join: (publicSoldier: string, expected: string) => Promise<void>
 }

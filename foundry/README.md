@@ -1,6 +1,6 @@
 # The Black Company for Foundry
 
-Playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · [System 1.1.10](TABLE-GUIDE.md#install-on-the-forge)
+Playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · [System 1.1.11](TABLE-GUIDE.md#install-on-the-forge)
 
 **[Start your first session](TABLE-GUIDE.md)** · [Player reference](TABLE-GUIDE.md#player-reference) · [If play stalls](TABLE-GUIDE.md#if-play-stalls) · [Multiplayer checks](playtests/MULTIPLAYER.md)
 
@@ -22,12 +22,12 @@ Players can follow **Journal → A Soldier’s Guide** while creating a soldier.
 Version 1.1.0 includes the same character generator as the standalone Annals. Players only need access to the running Foundry world. The system includes the interface, fonts, illustrations and creation rules. No second server is required.
 
 1. **GM** · To let players finish while the GM is away, open **Game Settings → User Permissions**, tick **Create Actors** for **Player** and save. This grants general Actor creation rights to the role. The player interface guides first soldiers through enlistment and reserves replacements for the GM. For stricter permissions, leave it off and use **Actors → Enlistment** to issue sheets.
-2. **Player** · Choose **Actors → Enlist a soldier**. Use **Save & close** to pause, then **Resume enlistment** in the same browser. With Create Actors or a prepared sheet, you can finish without a connected GM.
+2. **Player** · Choose **Actors → Enlist a soldier**. Foundry saves your choices and rolls as you go. Use **Save & close** to pause, then **Resume enlistment** on any device with the same player account in this world. For a draft started before 1.1.11, resume once in the original browser. With Create Actors or a prepared sheet, you can finish without a connected GM.
 3. **Player** · Review your choices, then **Join the Company**. The recruit becomes the playable Soldier on the roster. Joining ends creation. A replacement leaves the earlier soldier's sheet intact. The GM completes any [borrowed soldier handover](TABLE-GUIDE.md#replacements-and-reserves).
 
 As GM, you can also open a blank Soldier from **Create Actor** and select **Create a soldier**. Use **Resume enlistment** on that sheet to continue a draft. **Join the Company** completes the same Actor and keeps its ownership. Use **Enlistment** to pause or reopen a player’s recruit. The world keeps a record of which accounts have received a sheet. Clearing an assignment or deleting a soldier still requires a GM to allow a replacement.
 
-The same player account, world, Foundry address and browser profile on the same device are needed to recover a draft or open **Record → Private record**. Anyone using this profile may have access. Clearing site data loses local information. Only the public sheet goes into the world. The standalone ledger remains independent.
+Foundry saves the entire draft, including the true name and private notes. After joining, only the player and GM can open **Record → Private record** on the sheet. For an older finished soldier, open the private record in the original browser and choose **Save to Foundry**. Sheet visibility is a game convention. Foundry can send underlying data to connected clients, so keep real personal secrets out of game notes. The standalone ledger remains independent.
 
 ## Changes in 1.0.0
 

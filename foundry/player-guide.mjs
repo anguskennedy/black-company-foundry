@@ -25,6 +25,18 @@ const joinHelp = [
   'If your sheet is waiting for a GM, keep the draft. A GM needs to connect once to create the sheet.',
   'If your world lets players create Actors, you can join and use your first soldier immediately, even while the GM is away. If you see a message about waiting for a sheet, keep your draft and ask the GM to open enlistment.',
 ]
+const draftHelp = [
+  [
+    5,
+    'Use the same game address, account, device and browser profile.',
+    'Foundry saves choices and rolls automatically. Return to this world on any device with the same account. For a draft started before 1.1.11, resume once in the original browser.',
+  ],
+  [
+    5,
+    'Your draft, true name, private notes and creation rolls stay in that browser. Clearing site data erases them. Anyone using the same browser profile may be able to read them.',
+    'Your true name, private notes and rolls are saved with your soldier. After joining, open Record → Private record on the sheet. Only you and the GM can open it. For older soldiers, open the record in its original browser and choose Save to Foundry.',
+  ],
+]
 const rollHelp = [
   [
     6,
@@ -139,8 +151,8 @@ page(
   <blockquote><p><strong>Join the Company ends character creation.</strong> For your first soldier, Foundry saves the public sheet, assigns the soldier to you, puts them on duty and opens the sheet.</p></blockquote>
   <p><strong>In reserve</strong> means the soldier is on the roster but nobody is playing them. You’ll see this when the GM makes a spare soldier. To take over a reserve or return a borrowed soldier, ask the GM to use <strong>Squad and field play → Squad → Player handover</strong>.</p>
   <hr>
-  <p><strong>Leaving partway through?</strong> Use <strong>Save &amp; close</strong>, then <strong>Actors → Resume enlistment</strong>. Use the same game address, account, device and browser profile. ${joinHelp[2]}</p>
-  <p>Your draft, true name, private notes and creation rolls stay in that browser. Clearing site data erases them. Anyone using the same browser profile may be able to read them.</p>
+  <p><strong>Leaving partway through?</strong> Use <strong>Save &amp; close</strong>, then <strong>Actors → Resume enlistment</strong>. ${draftHelp[0][2]} ${joinHelp[2]}</p>
+  <p>${draftHelp[1][2]}</p>
   <p>${link(6, 'Open the soldier sheet guide')}</p>
 `,
 )
@@ -225,7 +237,7 @@ const journalId = 'bcSoldiersGuide1'
 
 async function updateGuideHelp(book) {
   const changes = new Map()
-  for (const [n, old, next] of [joinHelp, ...rollHelp]) {
+  for (const [n, old, next] of [joinHelp, ...draftHelp, ...rollHelp]) {
     const page = book.pages.get(chapters[n - 1]._id)
     if (!page) continue
     const text = changes.get(page.id) ?? page.text.content

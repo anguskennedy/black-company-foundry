@@ -1,10 +1,10 @@
-import { useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowRight, LockKeyhole, Feather } from 'lucide-react'
 import { Wizard } from '../src/ui'
-import { createDraft, derive, type Draft } from '../src/rules/engine'
-import { shared, validateDraft } from '../src/enlistment'
-import { draftSchema } from '../src/draft-schema'
+import { derive, type Draft } from '../src/rules/engine'
+import { shared } from '../src/enlistment'
+import { DraftProgress } from './draft-progress'
 import type { EnlistmentHost } from './recruit'
 import '../src/style.css'
 import './generator.css'
@@ -24,30 +24,118 @@ function PrivateRecord({ draft }: { draft: Draft }) {
   )
 }
 
-function Generator({
-  host,
-  initial,
-  raw,
-}: {
-  host: EnlistmentHost
-  initial: Draft
-  raw: string | null
-}) {
-  const [draft, setDraft] = useState(initial)
+function Generator({ host, progress }: { host: EnlistmentHost; progress: DraftProgress }) {
+  const [draft, setDraft] = useState(progress.initial)
+  const [legacy, setLegacy] = useState(!!host.saveLegacy)
+  const [alternative, setAlternative] = useState(progress.alternative)
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
-  const last = useRef(raw)
+  const [saving, setSaving] = useState(progress.started)
+  const timer = useRef<number | undefined>(undefined)
+  const finishing = useRef(false)
+  function report(error: unknown) {
+    setFailure(
+      error instanceof Error && error.name === 'Error'
+        ? error.message
+        : 'Could not save to Foundry. Check your connection and try again before switching devices.',
+    )
+    setSaving(false)
+  }
+  async function sync() {
+    clearTimeout(timer.current)
+    setSaving(true)
+    const confirmed = await progress.flush()
+    setSaving(false)
+    setFailure('')
+    return confirmed
+  }
+  useEffect(() => {
+    if (host.joinedId || alternative) return
+    if (progress.started) void sync().catch(report)
+    host.beforeClose = async () => {
+      if (!finishing.current) await sync()
+    }
+    return () => {
+      clearTimeout(timer.current)
+      host.beforeClose = undefined
+    }
+  }, [host, progress, alternative])
   const sheet = useSyncExternalStore(host.watchConnection, host.sheetStatus)
   const r = derive(draft)
+  if (alternative) {
+    const choose = (selected: Draft) => {
+      try {
+        progress.choose(selected)
+        setDraft(selected)
+        setAlternative(undefined)
+      } catch (error) {
+        report(error)
+      }
+    }
+    return (
+      <main className="page privateRecord">
+        <h1>Two drafts found</h1>
+        <p>
+          This browser has changes that didn’t reach Foundry. Choose which draft to keep. It will
+          replace the other copy.
+        </p>
+        {failure && (
+          <p className="warning" role="alert">
+            {failure}
+          </p>
+        )}
+        {(
+          [
+            ['Foundry', alternative],
+            ['This browser', draft],
+          ] as const
+        ).map(([place, d]) => (
+          <button className="link" key={place} onClick={() => choose(d)}>
+            {place} · {derive(d).data.nickname || 'New recruit'} · {d.log.length} decisions ·{' '}
+            {d.log.length ? new Date(d.log.at(-1)!.at).toLocaleString() : 'Just started'}
+          </button>
+        ))}
+        <button className="link" onClick={host.close}>
+          Decide later
+        </button>
+      </main>
+    )
+  }
   if (host.joinedId)
     return (
       <main className="page privateRecord">
-        <div className="kicker">For your eyes only</div>
+        <div className="kicker">Private record</div>
         <h1>{r.data.nickname}</h1>
         <p>
-          These details stay in this browser. Anyone using the same browser profile may have access.
+          {legacy
+            ? 'This older record is still in this browser. Save it in Foundry to open it on other devices and share it with the GM.'
+            : 'Visible on this sheet to the player and GM.'}
         </p>
         <PrivateRecord draft={draft} />
+        {legacy && (
+          <button
+            className="btn"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true)
+              try {
+                await host.saveLegacy!(JSON.stringify(draft))
+                setLegacy(false)
+              } catch (error) {
+                report(error)
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            Save to Foundry
+          </button>
+        )}
+        {failure && (
+          <p className="warning" role="alert">
+            {failure}
+          </p>
+        )}
         <button className="link" onClick={host.close}>
           Close record
         </button>
@@ -55,36 +143,40 @@ function Generator({
     )
 
   function save(next: Draft) {
-    if (busy) return
+    if (finishing.current) return
     try {
-      if (localStorage.getItem(host.key) !== last.current) {
-        setFailure(
-          'Another window changed this recruit. Close and reopen to resume the latest draft.',
-        )
-        return
-      }
-      const text = JSON.stringify(next)
-      localStorage.setItem(host.key, text)
-      last.current = text
+      progress.edit(next)
       setDraft(next)
       setFailure('')
-    } catch {
-      setFailure('Cannot save this decision. Check storage in this browser and try again.')
+      setSaving(true)
+      clearTimeout(timer.current)
+      if (next.step === draft.step && next.log.at(-1)?.method === 'write')
+        timer.current = window.setTimeout(() => void sync().catch(report), 350)
+      else void sync().catch(report)
+    } catch (error) {
+      report(error)
     }
   }
-  async function finish() {
-    if (busy) return
+  async function finish(join: boolean) {
+    if (finishing.current) return
+    finishing.current = true
     setBusy(true)
     try {
-      if (localStorage.getItem(host.key) !== last.current)
-        throw Error('Another window changed this recruit. Reopen enlistment before joining.')
-      // This is the same allow-listed, validated public record used by standalone exports.
-      await host.join(JSON.stringify(shared(draft)))
+      const confirmed = await sync()
+      if (join) await host.join(JSON.stringify(shared(draft)), confirmed)
+      else await host.close()
     } catch (error) {
-      setFailure((error as Error).message)
+      report(error)
       setBusy(false)
+      finishing.current = false
     }
   }
+  const privacyNotice = (
+    <p className="privacyNotice">
+      <LockKeyhole size={15} /> Foundry saves your true name and private notes. Only you and the GM
+      can see them on your sheet.
+    </p>
+  )
   const review = (
     <div className="review">
       <div className="kicker">End of enlistment</div>
@@ -107,48 +199,50 @@ function Generator({
       </p>
       {sheet === 'offline' && (
         <p className="warning">
-          Your draft is saved. A GM needs to be online once to put your first sheet in the world.
-          You can save and close now, then resume when the GM returns.
+          A GM needs to be online once to put your first sheet in the world. You can save and close
+          now, then resume when the GM returns.
         </p>
       )}
       {sheet === 'preparing' && (
         <p role="status">Preparing your sheet. If it stays here, save and resume to try again.</p>
       )}
       <div className="actions">
-        <button className="btn" disabled={busy || sheet !== 'ready'} onClick={finish}>
+        <button className="btn" disabled={busy || sheet !== 'ready'} onClick={() => finish(true)}>
           <Feather /> {busy ? 'Joining…' : 'Join the Company'} <ArrowRight />
         </button>
       </div>
-      <p>
-        Your true name, private notes and rolls stay in this browser. Only the public sheet goes to
-        Foundry.
-      </p>
-      <PrivateRecord draft={draft} />
+      {privacyNotice}
+      {(r.given || r.privateNotes) && <PrivateRecord draft={draft} />}
     </div>
   )
   return (
     <>
       {failure && (
         <p className="saveWarning" role="alert">
-          {failure}
+          {failure}{' '}
+          <button type="button" onClick={() => void sync().catch(report)}>
+            Retry save
+          </button>
         </p>
       )}
       <div inert={busy}>
         <Wizard
           d={draft}
           save={save}
-          home={host.close}
+          home={() => finish(false)}
+          privacyNotice={privacyNotice}
           review={review}
           exitLabel="Save & close"
           status={
-            <span className="draftStatus">
+            <span className="draftStatus" role="status">
               {failure
-                ? 'Check draft'
-                : sheet === 'offline'
-                  ? 'Saves here · Join when the GM is online'
-                  : raw || draft.log.length
-                    ? 'Saved in this browser'
-                    : 'Saves in this browser'}
+                ? 'Save incomplete'
+                : saving
+                  ? 'Saving…'
+                  : progress.started
+                    ? 'Saved in Foundry'
+                    : 'Saves in Foundry'}
+              {sheet === 'offline' && ' · Join when the GM is online'}
             </span>
           }
         />
@@ -163,19 +257,12 @@ const host = (window.frameElement as (HTMLElement & { company?: EnlistmentHost }
 if (host) {
   const root = createRoot(document.getElementById('root')!)
   try {
-    const raw = localStorage.getItem(host.key)
-    const draft = raw === null ? createDraft() : draftSchema.parse(JSON.parse(raw))
-    if (host.joinedId && host.joinedId !== draft.id) throw Error('Wrong soldier')
-    validateDraft(draft)
-    root.render(<Generator host={host} initial={draft} raw={raw} />)
+    root.render(<Generator host={host} progress={new DraftProgress(host, localStorage)} />)
   } catch {
     root.render(
       <main className="page privateRecord" role="alert">
         <h1>Cannot open this record</h1>
-        <p>
-          Use the browser where you began enlistment and check storage access. Your saved data has
-          been left untouched.
-        </p>
+        <p>Check your connection and reopen the game. Your saved data has been left untouched.</p>
         <button className="link" onClick={host.close}>
           Close
         </button>
