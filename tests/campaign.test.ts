@@ -292,6 +292,23 @@ test('supplies carry between fights, enforce zero, resupply, coin and loot total
   expect(() => cash(b, -59, 0)).toThrow()
   expect(snags(b, 'stealth')).toEqual([])
 })
+test('coin previews leave the wallet alone and count the weight of each coin', () => {
+  const { a } = setup()
+  const original = weight(a)
+  const silver = cash(a, 16, 1)
+  expect(funds(a)).toEqual([42, 0, 0])
+  expect(silver.wallet).toEqual([42, 16, 0])
+  apply(a, silver)
+  expect(weight(a)).toBeCloseTo(original + 1)
+  expect(() => cash(a, -17, 1)).toThrow()
+  expect(() => cash(a, -1, 2)).toThrow()
+  expect(() => cash(a, 0.5, 0)).toThrow()
+  expect(() => cash(a, 9999999, 0)).toThrow()
+  expect(funds(a)).toEqual([42, 16, 0])
+  apply(a, cash(a, -16, 1))
+  expect(funds(a)).toEqual([42, 0, 0])
+  expect(weight(a)).toBe(original)
+})
 test('all campaign controls render for 0.4.0 actors and do not expose private data', () => {
   const { a, party } = setup()
   const p: PanelProps = {
@@ -325,10 +342,12 @@ test('all campaign controls render for 0.4.0 actors and do not expose private da
   const kit = renderToStaticMarkup(createElement(Supplies, p))
   expect(kit).not.toMatch(/Club|Weapons and armour|Choose equipment|<dialog/)
   expect(kit).not.toMatch(/Other gear and loot|Item name|Add item/)
-  expect(kit).toContain('aria-haspopup="dialog"')
-  expect(renderToStaticMarkup(createElement(Supplies, { ...p, disabled: true }))).toMatch(
-    /<button[^>]+aria-haspopup="dialog"[^>]*disabled/,
-  )
+  expect(kit).toContain('Pay and expenses')
+  expect(kit).toContain('42 cp · 0 sp · 0 gp')
+  expect(kit).toContain('Receive or spend')
+  expect(kit).not.toMatch(/Coin amount|Currency|100 cp = 1 sp|>Spend<|>Receive</)
+  const readOnly = renderToStaticMarkup(createElement(Supplies, { ...p, disabled: true }))
+  expect(readOnly.match(/<button[^>]+aria-haspopup="dialog"[^>]*disabled/g)).toHaveLength(2)
 })
 
 test('A1 · closing either Dying track locks aid and surgery until confirmation', () => {

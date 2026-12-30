@@ -1059,7 +1059,7 @@
   flex-wrap: wrap;
   gap: 5px 12px;
 }
-.bc-window .bc-kit-heading small {
+.bc-window .bc-kit-heading :is(small, strong) {
   margin-right: auto;
 }
 .bc-window .bc-kit-heading button {
@@ -1067,23 +1067,23 @@
   border-color: #882c2066;
   padding: 6px 10px;
 }
-.bc-window .bc-equipment label {
+.bc-window :is(.bc-equipment, .bc-money) label {
   display: grid;
   gap: 5px;
   min-width: 0;
 }
-.bc-window .bc-equipment label :is(select, input[type='text'], input[type='number']) {
+.bc-window :is(.bc-equipment, .bc-money) label :is(select, input[type='text'], input[type='number']) {
   width: 100%;
   text-align: left;
   padding: 8px;
 }
-.bc-window .bc-equipment-fields {
+.bc-window .bc-kit-fields {
   display: grid;
   grid-template-columns: 1fr 1.5fr;
   gap: 12px;
 }
 .bc-window .bc-equipment-detail,
-.bc-window .bc-equipment-weight {
+.bc-window .bc-kit-total {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1091,9 +1091,11 @@
 .bc-window .bc-equipment-detail small {
   margin-top: 3px;
 }
-.bc-window .bc-equipment-weight {
+.bc-window .bc-kit-total {
   flex-wrap: wrap;
   justify-content: space-between;
+}
+.bc-window .bc-kit-total:not(:first-child) {
   border-top: 1px solid var(--rule);
   padding-top: 10px;
 }

@@ -1,5 +1,10 @@
 # The Black Company for Foundry VTT
 
+## 1.1.8
+
+- **Pay and expenses** on the **Kit** tab now shows your balance and a single **Receive or spend** button.
+- Choose the amount and currency in the pop-up and preview the new balance. Confirm the transaction or use **Cancel** or **Escape** to leave your coins unchanged.
+
 ## 1.1.7
 
 - Open **Kit → Add equipment** and choose **Catalogue** or **Other gear and loot**. Both show the change in carried weight before you save.

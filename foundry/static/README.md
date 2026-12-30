@@ -44,6 +44,10 @@ Place the participants on the scene. As GM, choose **Combat Encounters → New e
 
 The GM can turn on **Game Settings → The Black Company → Enable demonstration content** for this world. This adds shortcuts in **Actors** for Stitch, Flint and Cinder Ford. The setting starts off. Turning it off again hides the shortcuts and keeps anything you created.
 
+## Pay and expenses
+
+On the **Kit** tab, choose **Receive or spend** beside the balance. Choose **Receive** or **Spend** and enter the amount and currency. Check the new balance before confirming. Only the selected currency changes. **Cancel** or **Escape** leaves the balance untouched.
+
 ## Equipment
 
 On a soldier’s **Kit** tab, click **Add equipment** beside **Carried supplies**. Pick an item from **Catalogue** or choose **Other gear and loot** to enter a name. Check the quantity, unit weight and effect on carried weight. **Add to kit** saves it. **Cancel** or **Escape** closes the window without changing anything. To convert loose gear, select the new item in **Catalogue**, choose the loose gear under **Source** and click **Convert stack**.

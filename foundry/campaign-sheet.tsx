@@ -1,7 +1,8 @@
 import { catalogue, equipmentItems } from './equipment'
 import { SheetDialog } from './sheet-dialog'
 import { useState } from 'react'
-import { Dices, Plus } from 'lucide-react'
+import { Coins, Dices, Plus } from 'lucide-react'
+import { coins, units } from './stores'
 import { skills, cap, type Skill } from '../src/rules/tables'
 import { spells } from '../src/rules/spells'
 import {
@@ -746,7 +747,7 @@ function EquipmentDialog({ p, cancel }: { p: PanelProps; cancel: () => void }) {
             )
           ) : (
             <>
-              <div className="bc-equipment-fields">
+              <div className="bc-kit-fields">
                 <label>
                   Quantity
                   <input
@@ -780,7 +781,7 @@ function EquipmentDialog({ p, cancel }: { p: PanelProps; cancel: () => void }) {
             </div>
           )}
           {patch && !source && (
-            <div className="bc-equipment-weight" aria-live="polite">
+            <div className="bc-kit-total" aria-live="polite">
               Carried weight
               <b>
                 {weight(p.s)} lb → {weight({ ...p.s, ...patch })} lb
@@ -792,13 +793,95 @@ function EquipmentDialog({ p, cancel }: { p: PanelProps; cancel: () => void }) {
     </SheetDialog>
   )
 }
+function MoneyDialog({ p, cancel }: { p: PanelProps; cancel: () => void }) {
+  const [spend, setSpend] = useState(false)
+  const [amount, setAmount] = useState('')
+  const [currency, setCurrency] = useState(0)
+  const wallet = funds(p.s)
+  const value = Number(amount)
+  const change =
+    amount === ''
+      ? undefined
+      : preview(() => {
+          if (!Number.isSafeInteger(value) || value < 1)
+            throw Error('Enter a whole number of coins greater than zero.')
+          if (spend && value > wallet[currency])
+            throw Error('You have ' + wallet[currency] + ' ' + units[currency] + ' available.')
+          return cash(p.s, spend ? -value : value, currency)
+        })
+  const patch = change?.value
+  const verb = spend ? 'Spend' : 'Receive'
+  return (
+    <SheetDialog
+      className="bc-money"
+      kicker={(p.party[p.self]?.name ?? p.s.enlistment.nickname) + ' · Kit'}
+      title="Pay and expenses"
+      cancel={cancel}
+      disabled={p.disabled || !patch}
+      action={patch ? verb + ' ' + value + ' ' + units[currency] : verb + ' coins'}
+      confirm={() => {
+        if (!patch) return
+        cancel()
+        p.save(patch)
+      }}
+    >
+      <div className="bc-kit-total">
+        Current balance
+        <b>{coins(wallet)}</b>
+      </div>
+      <div className="bc-modes" role="group" aria-label="Transaction">
+        <button type="button" aria-pressed={!spend} onClick={() => setSpend(false)}>
+          Receive
+        </button>
+        <button type="button" aria-pressed={spend} onClick={() => setSpend(true)}>
+          Spend
+        </button>
+      </div>
+      <div className="bc-kit-fields">
+        <label>
+          Amount
+          <input
+            data-dialog-focus
+            type="number"
+            inputMode="numeric"
+            min="1"
+            max="9999999"
+            step="1"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+          />
+        </label>
+        <label>
+          Currency
+          <select value={currency} onChange={(e) => setCurrency(+e.target.value)}>
+            {['Copper', 'Silver', 'Gold'].map((name, i) => (
+              <option key={name} value={i}>
+                {name} ({units[i]})
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <small>100 cp = 1 sp · 100 sp = 1 gp</small>
+      {change?.issue && (
+        <div role="alert" className="bc-warning">
+          {change.issue}
+        </div>
+      )}
+      {patch && (
+        <div className="bc-kit-total" aria-live="polite">
+          New balance
+          <b>{coins(patch.wallet)}</b>
+        </div>
+      )}
+    </SheetDialog>
+  )
+}
 export function Supplies(p: PanelProps) {
   const { s, disabled, save } = p
-  const [adding, setAdding] = useState(false)
-  if (adding && disabled) setAdding(false)
-  const [amount, set] = useState(1),
-    [coin, unit] = useState(0)
-  const denominations = ['Copper', 'Silver', 'Gold']
+  const [dialog, setDialog] = useState<'equipment' | 'money'>()
+  const cancel = () => setDialog(undefined)
+  if (dialog && disabled) cancel()
   return (
     <div className="bc-flow bc-campaign">
       <section>
@@ -815,45 +898,19 @@ export function Supplies(p: PanelProps) {
         ))}
       </section>
       <section>
-        <div className="bc-heading">
+        <div className="bc-heading bc-kit-heading">
           <h3>Pay and expenses</h3>
-          <small>100 cp = 1 sp · 100 sp = 1 gp</small>
-        </div>
-        <div className="bc-line">
-          <strong>
-            {funds(s)
-              .map((v, i) => v + ' ' + ['cp', 'sp', 'gp'][i])
-              .join(' · ')}
-          </strong>
-          <input
-            aria-label="Coin amount"
-            type="number"
-            min="1"
-            value={amount || ''}
-            onChange={(e) => set(+e.target.value)}
-          />
-          <select aria-label="Currency" value={coin} onChange={(e) => unit(+e.target.value)}>
-            {denominations.map((d, i) => (
-              <option key={d} value={i}>
-                {d}
-              </option>
-            ))}
-          </select>
+          <strong>{coins(funds(s))}</strong>
           <button
             type="button"
-            disabled={disabled || amount <= 0}
-            onClick={() => apply(p, () => cash(s, amount, coin))}
+            aria-haspopup="dialog"
+            disabled={disabled}
+            onClick={() => setDialog('money')}
           >
-            Receive
-          </button>
-          <button
-            type="button"
-            disabled={disabled || amount <= 0 || funds(s)[coin] < amount}
-            onClick={() => apply(p, () => cash(s, -amount, coin))}
-          >
-            Spend
+            <Coins aria-hidden="true" /> Receive or spend
           </button>
         </div>
+        {dialog === 'money' && !disabled && <MoneyDialog p={p} cancel={cancel} />}
       </section>
       <section>
         <div className="bc-heading bc-kit-heading">
@@ -863,12 +920,12 @@ export function Supplies(p: PanelProps) {
             type="button"
             aria-haspopup="dialog"
             disabled={disabled}
-            onClick={() => setAdding(true)}
+            onClick={() => setDialog('equipment')}
           >
             <Plus aria-hidden="true" /> Add equipment
           </button>
         </div>
-        {adding && !disabled && <EquipmentDialog p={p} cancel={() => setAdding(false)} />}
+        {dialog === 'equipment' && !disabled && <EquipmentDialog p={p} cancel={cancel} />}
         <div className="bc-grid">
           {inventory(s).map((i) => {
             const reserved = keen(s, i.id) ? 1 : 0

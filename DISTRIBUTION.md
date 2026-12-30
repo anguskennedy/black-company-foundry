@@ -1,4 +1,4 @@
-# Distribution checklist for 1.1.7
+# Distribution checklist for 1.1.8
 
 The build runs locally. It does not contact GitHub, create a tag, upload files or change repository visibility. A passing test does not clear the rights below.
 
@@ -27,7 +27,7 @@ npm ci
 npm test
 npm run package:foundry
 npm run verify:foundry
-(cd output/foundry/release/1.1.7 && shasum -a 256 -c SHA256SUMS)
+(cd output/foundry/release/1.1.8 && shasum -a 256 -c SHA256SUMS)
 ```
 
 The version comes from [system.json](foundry/static/system.json). Update the [changelog](foundry/static/CHANGELOG.md) and version references alongside it. Each rebuild uses an explicit file list and normalised ZIP metadata. Compare the checksums of two builds made with the same tools. Verification checks both ZIP layouts, exact file bytes, the embedded and standalone manifests, dependency notices and hashes. A checksum detects changed bytes. Treat the release account and its access controls as the source of trust.
@@ -52,13 +52,13 @@ The installer test serves the candidate ZIP on loopback and changes only the two
 ## Publish a release
 
 1. Review outstanding permissions, retain the rights notices and credits, and get explicit approval for the release. Confirm the manifest and package will be accessible without signing in. A private repository or draft release cannot serve as a public installer.
-2. Run the checks on the exact reviewed commit. Confirm the package ID stays `black-company` and the version is `1.1.7`. Prepare the tag `v1.1.7` at that commit only after approval.
-3. Attach **only these three files** from `output/foundry/release/1.1.7/` to the stable GitHub release. Use the [changelog](foundry/static/CHANGELOG.md) for the notes. Mark the approved release as latest. GitHub source archives and the manual ZIP are unsuitable for the manifest download.
+2. Run the checks on the exact reviewed commit. Confirm the package ID stays `black-company` and the version is `1.1.8`. Prepare the tag `v1.1.8` at that commit only after approval.
+3. Attach **only these three files** from `output/foundry/release/1.1.8/` to the stable GitHub release. Use the [changelog](foundry/static/CHANGELOG.md) for the notes. Mark the approved release as latest. GitHub source archives and the manual ZIP are unsuitable for the manifest download.
 
    | Asset | Purpose |
    | --- | --- |
    | `system.json` | Standalone [Foundry manifest](https://foundryvtt.com/article/system-development/) for installation and updates |
-   | `black-company-1.1.7.zip` | Version-pinned download with the identical manifest at its root |
+   | `black-company-1.1.8.zip` | Version-pinned download with the identical manifest at its root |
    | `SHA256SUMS` | SHA-256 hashes of those two files |
 
 4. Check the manifest, ZIP and the `cover` and `icon` media URLs from a signed-out session, following redirects. Compare both images with the matching files in the tagged commit. Confirm the downloaded manifest and ZIP against the local checksums. Test **Game Systems → Install System → Manifest URL** on a fresh 14.371 server, then check for updates. Only then share the [stable address](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases) with players.
@@ -67,7 +67,7 @@ The installer test serves the candidate ZIP on loopback and changes only the two
 
 ```text
 https://github.com/anguskennedy/black-company-foundry/releases/latest/download/system.json
-https://github.com/anguskennedy/black-company-foundry/releases/download/v1.1.7/black-company-1.1.7.zip
+https://github.com/anguskennedy/black-company-foundry/releases/download/v1.1.8/black-company-1.1.8.zip
 ```
 
 For a later version keep the first address fixed and issue a new version, tag, ZIP and checksums. Never silently replace a published ZIP. If a build is faulty, stop recommending it, point latest back to a known good compatible release if available and ship a higher patch version. For existing tables, [restore the previous system and matching world backup](foundry/static/README.md#update-or-roll-back).

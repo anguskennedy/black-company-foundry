@@ -1,6 +1,6 @@
 # The Black Company for Foundry
 
-Playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · [System 1.1.7](TABLE-GUIDE.md#install-on-the-forge)
+Playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · [System 1.1.8](TABLE-GUIDE.md#install-on-the-forge)
 
 **[Start your first session](TABLE-GUIDE.md)** · [Player reference](TABLE-GUIDE.md#player-reference) · [If play stalls](TABLE-GUIDE.md#if-play-stalls) · [Multiplayer checks](playtests/MULTIPLAYER.md)
 
@@ -396,7 +396,7 @@ After sufficient time has passed, the GM can award a milestone. Choose a skill a
 
 ### Persistent supplies
 
-**Kit** shows carried quantities, weight and coins. Use **Squad → Stores** for transactions. The quantity fields and coin buttons also allow direct corrections. Use **Add equipment → Other gear and loot** to enter an item name, quantity and unit weight. Recognised equipment names create usable gear. Other loot remains a supply entry until you convert it. The GM sets prices and decides when to spend rations, medicines or other supplies.
+**Kit** shows carried quantities, weight and coins. Use **Squad → Stores** for transactions. To adjust coins directly, choose **Receive or spend**, select a direction, and enter a whole number of copper, silver or gold coins. Check the new balance and confirm the amount. This changes only the selected currency. Use **Add equipment → Other gear and loot** to enter an item name, quantity and unit weight. Recognised equipment names create usable gear. Other loot remains a supply entry until you convert it. The GM sets prices and decides when to spend rations, medicines or other supplies.
 
 Ammunition and unrecovered thrown weapons now come out of the soldier's inventory. A public attack on the board or a standalone sheet roll spends its supply once. Use **Recover a thrown weapon** during combat, or replace the item in Kit after retrieval. Ending combat preserves remaining stock. **Undo** reverses the last board action. **Replay** restores the encounter's starting supplies along with its other play fields. End combat before downtime or advancement if you intend to keep the campaign changes.
 
