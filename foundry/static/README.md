@@ -22,8 +22,8 @@ Create a world with **The Black Company** and add a Foundry account for each pla
 
 When the GM first connects, the system adds **Journal → A Soldier’s Guide**. Players can read it there or under **Table & guide → Quick guide**. It covers character creation and the soldier sheet. Any earlier copy keeps its contents and access settings. You can edit, rename or delete your world’s copy.
 
-1. Give each player a normal Player account. Players can start their own first soldier. The active GM’s client prepares each requested sheet automatically. You can also prepare sheets in advance under **Actors → Enlistment**.
-2. Choose **Actors → Enlist a soldier**. Use **Save & close** and **Resume enlistment** to pause between decisions. If no GM is online and your sheet has yet to be created, you can still roll and save. A GM needs to connect once to create the sheet before you join.
+1. To let players finish while the GM is away, open **Game Settings → User Permissions**, tick **Create Actors** for **Player** and save. This grants general Actor creation rights to the role. The player interface guides first soldiers through enlistment and reserves replacements for the GM. For stricter permissions, leave it off and use **Actors → Enlistment** to issue sheets.
+2. Choose **Actors → Enlist a soldier**. Use **Save & close** to pause, then **Resume enlistment** in the same browser. With Create Actors or a prepared sheet, you can finish without a connected GM.
 3. Review the soldier and choose **Join the Company**. Foundry opens the finished sheet and assigns the soldier to the player. If the player has a borrowed soldier, the GM completes the switch under **Squad → Player handover**.
 
 Drafts, true names and private notes stay in the browser. Return with the same player account, device, browser profile and Foundry address. Clearing site data loses this information. Open **Record → Private record** on a finished sheet to read it.

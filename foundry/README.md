@@ -1,6 +1,6 @@
 # The Black Company for Foundry
 
-Playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · [System 1.1.9](TABLE-GUIDE.md#install-on-the-forge)
+Playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · [System 1.1.10](TABLE-GUIDE.md#install-on-the-forge)
 
 **[Start your first session](TABLE-GUIDE.md)** · [Player reference](TABLE-GUIDE.md#player-reference) · [If play stalls](TABLE-GUIDE.md#if-play-stalls) · [Multiplayer checks](playtests/MULTIPLAYER.md)
 
@@ -21,8 +21,8 @@ Players can follow **Journal → A Soldier’s Guide** while creating a soldier.
 
 Version 1.1.0 includes the same character generator as the standalone Annals. Players only need access to the running Foundry world. The system includes the interface, fonts, illustrations and creation rules. No second server is required.
 
-1. **GM** · Give each player an ordinary Player account. General Actor creation permission can remain off. When a new player starts, the active GM’s client automatically issues one blank Soldier owned by that player. You can also use **Actors → Enlistment** to prepare sheets ahead of time or allow replacements.
-2. **Player** · Open **Actors → Enlist a soldier** or choose the same action in **Table & guide**. Each decision saves locally. If the GM is away you can still begin. A GM needs to connect once to issue the sheet before you can join. Exit with **Save & close**, then choose **Resume enlistment** in the same browser.
+1. **GM** · To let players finish while the GM is away, open **Game Settings → User Permissions**, tick **Create Actors** for **Player** and save. This grants general Actor creation rights to the role. The player interface guides first soldiers through enlistment and reserves replacements for the GM. For stricter permissions, leave it off and use **Actors → Enlistment** to issue sheets.
+2. **Player** · Choose **Actors → Enlist a soldier**. Use **Save & close** to pause, then **Resume enlistment** in the same browser. With Create Actors or a prepared sheet, you can finish without a connected GM.
 3. **Player** · Review your choices, then **Join the Company**. The recruit becomes the playable Soldier on the roster. Joining ends creation. A replacement leaves the earlier soldier's sheet intact. The GM completes any [borrowed soldier handover](TABLE-GUIDE.md#replacements-and-reserves).
 
 As GM, you can also open a blank Soldier from **Create Actor** and select **Create a soldier**. Use **Resume enlistment** on that sheet to continue a draft. **Join the Company** completes the same Actor and keeps its ownership. Use **Enlistment** to pause or reopen a player’s recruit. The world keeps a record of which accounts have received a sheet. Clearing an assignment or deleting a soldier still requires a GM to allow a replacement.

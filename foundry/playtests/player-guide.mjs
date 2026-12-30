@@ -122,6 +122,10 @@ await rehearsal(async (world) => {
       await book.importFromJSON(exported)
       await book.update({ 'ownership.default': 2 })
       await book.pages.contents[0].update({ name: 'Start here, recruits' })
+      await book.pages.contents[4].update({
+        'text.content':
+          '<p>Keep this tip. If your sheet is waiting for a GM, keep the draft. A GM needs to connect once to create the sheet.</p>',
+      })
       await book.pages.contents[5].update({
         'text.content':
           '<p>Our house rule.</p><p>Choose a skill or action, then roll from the strip at the bottom.</p>',
@@ -143,6 +147,10 @@ await rehearsal(async (world) => {
     await gm.waitForFunction(
       (id) => game.journal.get(id).pages.contents[5].text.content.includes('preview the roll'),
       legacy.book,
+    )
+    assert.match(
+      await gm.evaluate((id) => game.journal.get(id).pages.contents[4].text.content, legacy.book),
+      /Keep this tip.*first soldier immediately/,
     )
     assert.match(
       await gm.evaluate((id) => game.journal.get(id).pages.contents[7].text.content, legacy.book),

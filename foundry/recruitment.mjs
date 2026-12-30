@@ -18,11 +18,13 @@ const assigned = (user) => (user.isGM ? '' : user.character?.id || '')
 const issued = () => game.settings.get(system, 'issuedRecruits')
 const hasSoldier = (user) =>
   !!assigned(user) ||
+  !!user.getFlag(system, 'firstEnlisted') ||
   game.actors.contents.some(
     (a) => a.type === 'soldier' && a.system.enlistment && a.testUserPermission(user, 'OWNER'),
   )
 const firstAvailable = (user) =>
   !user.isGM && !issued().includes(user.id) && !slot(user) && !hasSoldier(user)
+const canEnlist = (user) => user.can('ACTOR_CREATE') && firstAvailable(user)
 
 // The player can start before a GM connects. The first sheet keeps the same
 // browser key when it arrives. Older recruits and replacements keep Actor keys.
@@ -60,7 +62,11 @@ function syncFirstRecruits() {
       // Include pre-upgrade soldiers and paused recruits. Clearing an
       // assignment or deleting an Actor never authorises a replacement.
       if (slot(user) || hasSoldier(user)) roster.add(user.id)
-      else if (user.role && Number.isSafeInteger(user.getFlag(system, 'requestRecruit'))) {
+      else if (
+        user.role &&
+        !user.can('ACTOR_CREATE') &&
+        Number.isSafeInteger(user.getFlag(system, 'requestRecruit'))
+      ) {
         await grant(user)
         roster.add(user.id)
       }
@@ -97,12 +103,57 @@ export function soldierData(soldier) {
     type: 'soldier',
     system: newSoldier(soldier),
     img,
-    prototypeToken: { actorLink: true, name: soldier.nickname, texture: { src: img } },
+    prototypeToken: {
+      actorLink: true,
+      name: soldier.nickname,
+      texture: { src: img },
+    },
   }
 }
 
-// A normal player needs only ownership of this one blank world Actor. No socket
-// can ask the GM to run arbitrary updates or create Actors for other players.
+// A first sheet uses the same document ID whether prepared by the GM or
+// created at Join. Concurrent submissions cannot insert a second first sheet.
+function createSheet(user, data, first) {
+  return foundry.documents.Actor.create(
+    {
+      ...data,
+      ...(first ? { _id: user.id } : {}),
+      ownership: {
+        default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE,
+        [user.id]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER,
+      },
+      flags: {
+        [system]: {
+          ...data.flags?.[system],
+          ...(first ? { firstFor: user.id } : {}),
+        },
+      },
+    },
+    { keepId: first, renderSheet: false },
+  )
+}
+
+// Guide ordinary players through enlistment even when the role has Foundry's
+// broader Create Actors permission. This is a client-side UI guard only.
+Hooks.on('preCreateActor', (actor) => {
+  const user = game.user
+  if (user.role !== CONST.USER_ROLES.PLAYER) return
+  if (
+    joining.has(user.id) &&
+    actor.type === 'soldier' &&
+    firstSheet(actor) &&
+    actor.system.enlistment &&
+    canEnlist(user)
+  )
+    return
+  ui.notifications.warn(
+    firstAvailable(user)
+      ? 'Choose Actors → Enlist a soldier to create your soldier.'
+      : 'Ask the GM to open a replacement in Enlistment.',
+  )
+  return false
+})
+
 async function grant(user, pause = false) {
   const actor = slot(user)
   const prior = permit(actor)
@@ -118,15 +169,15 @@ async function grant(user, pause = false) {
     if (!result || permit(actor)?.paused !== pause) throw Error('Enlistment could not be changed.')
     return actor
   }
-  const created = await foundry.documents.Actor.create(
+  const created = await createSheet(
+    user,
     {
       name: user.isGM ? 'New reserve' : 'Recruit · ' + user.name,
       type: 'soldier',
       img: 'systems/black-company/mark.svg',
-      ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE, [user.id]: level },
-      flags: { [system]: { recruit, ...(firstAvailable(user) ? { firstFor: user.id } : {}) } },
+      flags: { [system]: { recruit } },
     },
-    { renderSheet: false },
+    firstAvailable(user),
   )
   if (!created) throw Error('Could not create a recruit.')
   return created
@@ -159,7 +210,11 @@ class Muster extends reactWindow(foundry.applications.api.ApplicationV2) {
     tag: 'div',
     classes: ['bc-window'],
     position: { width: 550, height: 560 },
-    window: { title: 'Company enlistment', resizable: true, icon: 'fa-solid fa-feather' },
+    window: {
+      title: 'Company enlistment',
+      resizable: true,
+      icon: 'fa-solid fa-feather',
+    },
   }
   async _renderHTML() {
     if (!game.user.isGM) throw Error('Only the GM can manage enlistment.')
@@ -212,27 +267,28 @@ function needsHandover(user) {
 }
 
 async function join(app, text) {
-  const actor = app.actor
+  let actor = app.actor
   const user = game.user
-  if (!actor)
-    throw Error(
-      game.users.activeGM
-        ? 'Your sheet is not ready yet. Save and resume to try again.'
-        : 'Your choices are saved. Resume and join when a GM is online.',
-    )
-  if (generator !== app || !app.rendered || joining.has(actor.id))
+  const id = actor?.id ?? user.id
+  if (generator !== app || !app.rendered || joining.has(id))
     throw Error('Check your open recruit before finishing.')
-  check(actor)
+  if (actor) check(actor)
+  else if (!canEnlist(user))
+    throw Error('Your enlistment has changed. Reopen Actors to check your sheet.')
   const soldier = readSoldier(text)
   if (game.actors.contents.some((a) => a.system.enlistment?.soldierId === soldier.soldierId))
     throw Error('This soldier has already joined the Company.')
   const previous = assigned(user)
-  joining.add(actor.id)
+  joining.add(id)
   try {
     const data = soldierData(soldier)
-    if (permit(actor)) data['flags.' + system + '.-=recruit'] = null
-    const result = await actor.update(data)
-    if (!result || actor.system.enlistment?.soldierId !== soldier.soldierId)
+    if (actor) {
+      if (permit(actor)) data['flags.' + system + '.-=recruit'] = null
+      actor = await actor.update(data)
+    } else {
+      actor = await createSheet(user, data, true)
+    }
+    if (!actor || actor.system.enlistment?.soldierId !== soldier.soldierId)
       throw Error('Could not save the soldier. Reopen enlistment to check your draft.')
     // A character switch can fail independently. Never replay creation over
     // an enlisted Actor, even if the sheet has already gained play changes.
@@ -242,7 +298,10 @@ async function join(app, text) {
         if (
           assigned(user) !== previous ||
           needsHandover(user) ||
-          !(await user.update({ character: actor.id })) ||
+          !(await user.update({
+            character: actor.id,
+            ...(firstSheet(actor) ? { ['flags.' + system + '.firstEnlisted']: actor.id } : {}),
+          })) ||
           assigned(user) !== actor.id
         )
           throw Error('Handover required')
@@ -256,7 +315,7 @@ async function join(app, text) {
     await app.close()
     await actor.sheet.render({ force: true })
   } finally {
-    joining.delete(actor.id)
+    joining.delete(id)
   }
 }
 
@@ -268,7 +327,11 @@ class Generator extends foundry.applications.api.ApplicationV2 {
     id: 'company-generator',
     tag: 'div',
     classes: ['bc-generator'],
-    window: { title: 'Enlist a soldier', resizable: true, icon: 'fa-solid fa-feather' },
+    window: {
+      title: 'Enlist a soldier',
+      resizable: true,
+      icon: 'fa-solid fa-feather',
+    },
   }
   _onClose(options) {
     super._onClose(options)
@@ -296,7 +359,12 @@ class Generator extends foundry.applications.api.ApplicationV2 {
       previous: !game.user.isGM && game.user.character !== actor ? game.user.character?.name : '',
       reserve: game.user.isGM,
       handover: needsHandover(game.user),
-      sheetStatus: () => (this.actor ? 'ready' : game.users.activeGM ? 'preparing' : 'offline'),
+      sheetStatus: () =>
+        this.actor || canEnlist(game.user)
+          ? 'ready'
+          : game.users.activeGM
+            ? 'preparing'
+            : 'offline',
       watchConnection: (refresh) => {
         this.connectionChanged = refresh
         return () => {
@@ -361,7 +429,7 @@ async function openGenerator(actor) {
     generator = undefined
     throw error
   }
-  if (!actor && firstAvailable(game.user))
+  if (!actor && firstAvailable(game.user) && !game.user.can('ACTOR_CREATE'))
     await game.user.setFlag(system, 'requestRecruit', Date.now())
 }
 export function privateRecord(actor) {

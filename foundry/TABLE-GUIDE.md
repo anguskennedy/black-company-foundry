@@ -1,6 +1,6 @@
 # First session in Foundry
 
-**The Black Company 1.1.9** · Playtest 3.1 · Foundry VTT 14 Stable 13, build 371
+**The Black Company 1.1.10** · Playtest 3.1 · Foundry VTT 14 Stable 13, build 371
 
 [Install on The Forge](#install-on-the-forge) · [Install locally](../README.md#install-for-development) · [Player reference](#player-reference) · [If play stalls](#if-play-stalls) · [Full reference](README.md)
 
@@ -31,7 +31,7 @@ When nobody is playing, restart the affected server if prompted. For a new campa
 
 Check the game's Foundry version. This build was tested on **14.371**. Changing the account default can affect other campaigns. [Forge version settings](https://forums.forge-vtt.com/t/foundry-vtt-version-selection/16637)
 
-If [Automatic User Management](https://forums.forge-vtt.com/t/the-user-manager/11039) is on, have each player join once so their name appears in **Enlistment**. Skip manual account creation for those players. For a quick check, have one new player start their own soldier, make a choice, save, then resume at the same game address.
+With [Automatic User Management](https://forums.forge-vtt.com/t/the-user-manager/11039) enabled, use the game invitation link. Each player can sign in separately. Enable **Create Actors** as described below before sending invitations so new arrivals can finish their first soldier immediately.
 
 Demonstration content is off by default. To try the [sample soldiers and encounter](README.md#optional-sample), the GM can select **Game Settings → The Black Company → Enable demonstration content** and save.
 
@@ -43,8 +43,8 @@ The system keeps an earlier imported guide with its existing access settings. If
 
 ## Before the session
 
-1. **GM** · Give each player a standard Player account. The active GM’s client automatically creates a private recruit when a new player starts. To prepare sheets before you leave, choose **Actors → Enlistment → Open enlistment** beside a name or **Open for all new players**.
-2. **Players** · Choose **Actors → Enlist a soldier** for your first soldier. You can start a draft while the GM is away. If the sheet has yet to be created, a GM must connect once before you can join. Review earlier choices in **Decisions**. Choose **Save & close** if you need a break. Return to **Resume enlistment** with the same account, Foundry address, device and browser profile.
+1. **GM** · To let players finish while the GM is away, open **Game Settings → User Permissions**, tick **Create Actors** for **Player** and save. This grants general Actor creation rights to the role. The player interface guides first soldiers through enlistment and reserves replacements for the GM. For stricter permissions, leave it off and use **Actors → Enlistment** to issue sheets. Without that permission, the active GM also prepares a sheet automatically when a new player starts.
+2. **Players** · Choose **Actors → Enlist a soldier**. Use **Save & close** to pause, then **Resume enlistment** in the same browser. With Create Actors or a prepared sheet, you can finish without a connected GM. Review earlier choices in **Decisions**.
 3. **Players** · Check your sheet, then choose **Join the Company**. Foundry assigns your new soldier, puts them on duty and opens the sheet. Use **Record → Private record** for your true name and private notes. These details and your draft stay in your browser. Anyone with access to that browser profile may be able to read them. Clearing site data removes them.
 4. **Everyone** · Open **Table & guide** and select your soldier's name. Check you can use **In play**. Choose **Public** in chat for shared rolls. Agree who will run reviews. Some actions require the active GM shown in Table to be online. Keep the same accounts after a disconnect.
 

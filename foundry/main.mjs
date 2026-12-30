@@ -503,6 +503,9 @@ Hooks.once('init', () => {
 })
 
 Hooks.on('renderActorDirectory', (_app, html) => {
+  if (game.user.role === CONST.USER_ROLES.PLAYER) {
+    for (const button of html.querySelectorAll('[data-action="createEntry"]')) button.remove()
+  }
   const header = html.querySelector('.directory-header')
   if (!header || header.querySelector('.bc-enlist')) return
   const row = document.createElement('div')

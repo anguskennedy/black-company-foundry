@@ -9,7 +9,7 @@
     "verify:foundry": "node foundry/verify-package.mjs",
     "test:foundry:install": "npm run package:foundry && node foundry/playtests/install.mjs",
     "test:foundry:demonstration": "npm run package:foundry && node foundry/playtests/demonstration.mjs",
-    "test:foundry:first-soldier": "npm run package:foundry && node foundry/playtests/first-soldier.mjs",
+    "test:foundry:first-soldier": "npm run package:foundry && node foundry/playtests/first-soldier.mjs && node foundry/playtests/independent-enlistment.mjs",
     "test:foundry:enlistment": "npm run package:foundry && node foundry/playtests/enlistment.mjs",
     "test:foundry:combat": "npm run package:foundry && node foundry/playtests/combat-tracker.mjs",
     "test:foundry:equipment": "npm run package:foundry && node foundry/playtests/equipment.mjs",

@@ -1,5 +1,12 @@
 # The Black Company for Foundry VTT
 
+## 1.1.10
+
+- Players with **Create Actors** can choose **Actors → Enlist a soldier** and finish while the GM is away. **Join the Company** creates the soldier, assigns them to the player and opens the playable sheet immediately.
+- For a trusted group, enable **Create Actors** for **Player** in **Game Settings → User Permissions**. Automatic User Management on The Forge can stay on. The system does not change permissions on installation.
+- The normal player interface directs first soldiers through enlistment and leaves replacements to the GM. Foundry grants broader Actor creation rights to the role. Worlds that keep the permission off retain GM-issued recruits.
+- Existing drafts, prepared sheets and private records continue to work. **A Soldier’s Guide** explains the new flow and preserves GM edits.
+
 ## 1.1.9
 
 - Target an opponent on the map, then click a weapon on **In play**. The pop-up shows the range, attack options, likely wounds and possible reply. Choosing an opponent in the pop-up also sets your Foundry target.

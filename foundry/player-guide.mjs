@@ -20,6 +20,11 @@ const link = (n, title) => '@UUID[.bcFieldGuide' + String(n).padStart(4, '0') + 
 
 // Match only the original instructions on our own pages. Preserve other edits,
 // including revised wording, page titles, ownership and the GM’s journal ID.
+const joinHelp = [
+  5,
+  'If your sheet is waiting for a GM, keep the draft. A GM needs to connect once to create the sheet.',
+  'If your world lets players create Actors, you can join and use your first soldier immediately, even while the GM is away. If you see a message about waiting for a sheet, keep your draft and ask the GM to open enlistment.',
+]
 const rollHelp = [
   [
     6,
@@ -134,7 +139,7 @@ page(
   <blockquote><p><strong>Join the Company ends character creation.</strong> For your first soldier, Foundry saves the public sheet, assigns the soldier to you, puts them on duty and opens the sheet.</p></blockquote>
   <p><strong>In reserve</strong> means the soldier is on the roster but nobody is playing them. You’ll see this when the GM makes a spare soldier. To take over a reserve or return a borrowed soldier, ask the GM to use <strong>Squad and field play → Squad → Player handover</strong>.</p>
   <hr>
-  <p><strong>Leaving partway through?</strong> Use <strong>Save &amp; close</strong>, then <strong>Actors → Resume enlistment</strong>. Use the same game address, account, device and browser profile. If your sheet is waiting for a GM, keep the draft. A GM needs to connect once to create the sheet.</p>
+  <p><strong>Leaving partway through?</strong> Use <strong>Save &amp; close</strong>, then <strong>Actors → Resume enlistment</strong>. Use the same game address, account, device and browser profile. ${joinHelp[2]}</p>
   <p>Your draft, true name, private notes and creation rolls stay in that browser. Clearing site data erases them. Anyone using the same browser profile may be able to read them.</p>
   <p>${link(6, 'Open the soldier sheet guide')}</p>
 `,
@@ -218,9 +223,9 @@ const system = 'black-company'
 const setting = 'playerGuideId'
 const journalId = 'bcSoldiersGuide1'
 
-async function updateRollHelp(book) {
+async function updateGuideHelp(book) {
   const changes = new Map()
-  for (const [n, old, next] of rollHelp) {
+  for (const [n, old, next] of [joinHelp, ...rollHelp]) {
     const page = book.pages.get(chapters[n - 1]._id)
     if (!page) continue
     const text = changes.get(page.id) ?? page.text.content
@@ -239,7 +244,7 @@ async function installGuide() {
   const saved = game.settings.get(system, setting)
   if (saved) {
     const existing = game.journal.get(saved)
-    if (existing) await updateRollHelp(existing)
+    if (existing) await updateGuideHelp(existing)
     return
   }
 
@@ -255,7 +260,7 @@ async function installGuide() {
       { keepId: true, keepEmbeddedIds: true, renderSheet: false },
     )
     if (!book) throw Error('Journal creation was cancelled.')
-  } else await updateRollHelp(book)
+  } else await updateGuideHelp(book)
   await game.settings.set(system, setting, book.id)
 }
 
