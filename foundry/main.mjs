@@ -11,7 +11,7 @@ import {
   arcane,
   inCombat,
   checkSheetAttack,
-  openEncounter,
+  sheetAttack,
   reactWindow,
   demonstrationButton,
   registerEncounter,
@@ -228,17 +228,18 @@ class SoldierSheet extends reactWindow(foundry.applications.sheets.ActorSheetV2)
       )
     const openSpells = this.openSpells
     this.openSpells = false
+    const field = arcane(this)
     return createElement(CompanySheet, {
       openSpells,
       name: this.actor.name,
       privateRecord: privateRecord(this.actor),
       live: snapshot(this.actor),
       campaign: campaign(this),
-      arcane: arcane(this),
+      arcane: field,
       editable: this.isEditable,
       update: (changes, hit) => this.save(changes, hit),
-      combat: inCombat(this.actor),
-      openEncounter: () => openEncounter(this.actor),
+      combat: field.combat,
+      attack: sheetAttack(this, field),
       roll: (key, mode, opts) => this.test(key, mode, opts),
       magic: (request) => this.magic(request),
       error,

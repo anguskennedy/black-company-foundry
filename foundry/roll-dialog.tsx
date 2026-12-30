@@ -44,14 +44,14 @@ type Props = {
   submit: (id: string, mode: Mode, selection: TestOptions) => void
 }
 
-const advice = {
+export const advice = {
   normal: '',
   edge: 'Keep the better outcome. Risk 1 stress on failure.',
   free: 'Keep the better outcome at no stress cost.',
   snag: 'Keep the worse outcome.',
   pay: 'Take 1 stress now to roll once.',
 }
-function modifier(n: number) {
+export function modifier(n: number) {
   if (!n) return 'No Edges or Snags'
   return Math.abs(n) + (n > 0 ? ' Edge' : ' Snag') + (Math.abs(n) === 1 ? '' : 's')
 }
@@ -82,7 +82,6 @@ export function RollDialog({ s, soldier, choices, gm, combat, cancel, submit }: 
   const legal = rollOptions(s, net, fixed)
   const mode = manual && legal.includes(manual) ? manual : auto
   const reason = testBlock(s, test, mode, net)
-  const useBoard = combat && !!base.weapon
   const skill = cap(test.skill)
   const detail =
     grips.length > 1 && !lance
@@ -108,181 +107,179 @@ export function RollDialog({ s, soldier, choices, gm, combat, cancel, submit }: 
       title={primary.name}
       badge={<strong>{test.rating}%</strong>}
       cancel={cancel}
-      disabled={!useBoard && !!reason}
+      disabled={!!reason}
       confirm={() => submit(test.id, mode, selection)}
       action={
-        useBoard ? (
-          'Attack on encounter board'
-        ) : (
-          <>
-            <Dices /> Roll {diceCount(mode) === 2 ? '2d100' : 'd100'}
-          </>
-        )
+        <>
+          <Dices /> Roll {diceCount(mode) === 2 ? '2d100' : 'd100'}
+        </>
       }
     >
-      {useBoard ? (
-        <p>This soldier is in combat. Choose the target and attack on the encounter board.</p>
-      ) : (
-        <>
-          {choices.some((t) => t.id.startsWith('throw-')) && (
-            <div className="bc-modes" role="group" aria-label="Attack">
-              {['Melee', 'Throw'].map((label, i) => {
-                const variants = choices.filter((t) => t.id.startsWith('throw-') === !!i)
-                const next = variants.find((t) => t.weapon?.id === base.weapon?.id) ?? variants[0]
-                return (
-                  <button
-                    key={label}
-                    type="button"
-                    aria-pressed={thrown === !!i}
-                    onClick={() => choose(next)}
-                  >
-                    {label}
-                  </button>
-                )
-              })}
-            </div>
-          )}
-          {grips.length > 1 && (
-            <div className="bc-modes" role="group" aria-label={lance ? 'Position' : 'Grip'}>
-              {[...grips]
-                .sort((a, b) => Number(twoHanded(a)) - Number(twoHanded(b)))
-                .map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    aria-pressed={base === t}
-                    onClick={() => choose(t)}
-                  >
-                    {lance
-                      ? twoHanded(t)
-                        ? 'On foot'
-                        : 'Mounted'
-                      : twoHanded(t)
-                        ? 'Two-handed'
-                        : 'One-handed'}
-                  </button>
-                ))}
-            </div>
-          )}
-          {detail && <div className="bc-roll-detail">{detail}</div>}
-          {test.weapon && (
-            <div aria-live="polite" className="bc-roll-damage">
-              <div>
-                Hit <b>{sheetDamage(s, test)}</b>
-              </div>
-              <div>
-                Critical <b>{sheetDamage(s, test, true)}</b>
-              </div>
-            </div>
-          )}
-          {options.map((key) => (
-            <label className="bc-check" key={key}>
-              <input
-                type="checkbox"
-                checked={selection.feat === key}
-                disabled={s.stress >= 4 && feat !== key}
-                onChange={() => {
-                  setManual(undefined)
-                  setFeat(feat === key ? '' : key)
-                }}
-              />
-              <span>
-                <b>{key}</b> ·{' '}
-                {key === 'Heft' ? '+1 damage step' : trait(s, key)?.choices.join(' · ')}
-                <small>
-                  {s.stress >= 4 ? 'Cannot risk stress while Broken.' : 'Risk 1 stress on failure.'}
-                </small>
-              </span>
-            </label>
-          ))}
-          {reach > 0 && (
-            <label className="bc-check">
-              <input
-                type="checkbox"
-                checked={selection.forceInRange}
-                onChange={(e) => {
-                  setManual(undefined)
-                  confirmReach(e.target.checked ? reach : 0)
-                }}
-              />
-              Force · Target within {reach} yd (Edge)
-            </label>
-          )}
-          {situations.map((x) => (
-            <label className="bc-check" key={x.name}>
-              <input
-                type="checkbox"
-                checked={selection.context.includes(x.name)}
-                onChange={() => {
-                  setManual(undefined)
-                  setContext(
-                    context.includes(x.name)
-                      ? context.filter((k) => k !== x.name)
-                      : [...context, x.name],
-                  )
-                }}
-              />
-              {x.name} · {x.label} ({x.value > 0 ? 'Edge' : 'Snag'})
-            </label>
-          ))}
-          <div className="bc-roll-mod" aria-live="polite">
-            <span>{selection.ruling !== undefined ? 'GM override' : 'Modifiers'}</span>
-            <b>{modifier(net)}</b>
+      <WeaponModes choices={choices} base={base} choose={choose} />
+      {detail && <div className="bc-roll-detail">{detail}</div>}
+      {test.weapon && (
+        <div aria-live="polite" className="bc-roll-damage">
+          <div>
+            Hit <b>{sheetDamage(s, test)}</b>
           </div>
-          {selection.ruling === undefined && (plus.length > 0 || minus.length > 0) && (
+          <div>
+            Critical <b>{sheetDamage(s, test, true)}</b>
+          </div>
+        </div>
+      )}
+      {options.map((key) => (
+        <label className="bc-check" key={key}>
+          <input
+            type="checkbox"
+            checked={selection.feat === key}
+            disabled={s.stress >= 4 && feat !== key}
+            onChange={() => {
+              setManual(undefined)
+              setFeat(feat === key ? '' : key)
+            }}
+          />
+          <span>
+            <b>{key}</b> · {key === 'Heft' ? '+1 damage step' : trait(s, key)?.choices.join(' · ')}
             <small>
-              {[
-                plus.length && 'Edge from ' + plus.join(', '),
-                minus.length && 'Snag from ' + minus.join(', '),
-              ]
-                .filter(Boolean)
-                .join(' · ')}
+              {s.stress >= 4 ? 'Cannot risk stress while Broken.' : 'Risk 1 stress on failure.'}
             </small>
-          )}
-          {gm && (
-            <details>
-              <summary>GM override</summary>
-              <small>Replace the calculated Edges and Snags for this roll only.</small>
-              <RollRuling
-                label="Net modifier"
-                value={ruling}
-                change={(n) => {
-                  setRuling(n)
-                  setManual(undefined)
-                }}
-              />
-            </details>
-          )}
-          {legal.length > 1 && (
-            <div className="bc-modes" role="group" aria-label="Roll mode">
-              {legal.map((m) => (
-                <button
-                  type="button"
-                  key={m}
-                  aria-pressed={m === mode}
-                  onClick={() => setManual(m)}
-                >
-                  {modes[m]}
-                </button>
-              ))}
-            </div>
-          )}
-          {fixed && !selection.feat && !test.id.startsWith('feat-') && (
-            <small>
-              {fixed} · {test.take ? 'Take 1 stress.' : 'Risk 1 stress on failure.'}
-            </small>
-          )}
-          {!reason && advice[mode] && <small>{advice[mode]}</small>}
-          {activeInjuries(s).includes('Head') && ['lore', 'alertness'].includes(test.skill) && (
-            <small>Head injury prevents reading and standing watch.</small>
-          )}
-          {reason && (
-            <div role="alert" className="bc-warning">
-              {reason}
-            </div>
-          )}
-        </>
+          </span>
+        </label>
+      ))}
+      {reach > 0 && (
+        <label className="bc-check">
+          <input
+            type="checkbox"
+            checked={selection.forceInRange}
+            onChange={(e) => {
+              setManual(undefined)
+              confirmReach(e.target.checked ? reach : 0)
+            }}
+          />
+          Force · Target within {reach} yd (Edge)
+        </label>
+      )}
+      {situations.map((x) => (
+        <label className="bc-check" key={x.name}>
+          <input
+            type="checkbox"
+            checked={selection.context.includes(x.name)}
+            onChange={() => {
+              setManual(undefined)
+              setContext(
+                context.includes(x.name)
+                  ? context.filter((k) => k !== x.name)
+                  : [...context, x.name],
+              )
+            }}
+          />
+          {x.name} · {x.label} ({x.value > 0 ? 'Edge' : 'Snag'})
+        </label>
+      ))}
+      <div className="bc-roll-mod" aria-live="polite">
+        <span>{selection.ruling !== undefined ? 'GM override' : 'Modifiers'}</span>
+        <b>{modifier(net)}</b>
+      </div>
+      {selection.ruling === undefined && (plus.length > 0 || minus.length > 0) && (
+        <small>
+          {[
+            plus.length && 'Edge from ' + plus.join(', '),
+            minus.length && 'Snag from ' + minus.join(', '),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </small>
+      )}
+      {gm && (
+        <details>
+          <summary>GM override</summary>
+          <small>Replace the calculated Edges and Snags for this roll only.</small>
+          <RollRuling
+            label="Net modifier"
+            value={ruling}
+            change={(n) => {
+              setRuling(n)
+              setManual(undefined)
+            }}
+          />
+        </details>
+      )}
+      {legal.length > 1 && (
+        <div className="bc-modes" role="group" aria-label="Roll mode">
+          {legal.map((m) => (
+            <button type="button" key={m} aria-pressed={m === mode} onClick={() => setManual(m)}>
+              {modes[m]}
+            </button>
+          ))}
+        </div>
+      )}
+      {fixed && !selection.feat && !test.id.startsWith('feat-') && (
+        <small>
+          {fixed} · {test.take ? 'Take 1 stress.' : 'Risk 1 stress on failure.'}
+        </small>
+      )}
+      {!reason && advice[mode] && <small>{advice[mode]}</small>}
+      {activeInjuries(s).includes('Head') && ['lore', 'alertness'].includes(test.skill) && (
+        <small>Head injury prevents reading and standing watch.</small>
+      )}
+      {reason && (
+        <div role="alert" className="bc-warning">
+          {reason}
+        </div>
       )}
     </SheetDialog>
+  )
+}
+
+export function WeaponModes({
+  choices,
+  base,
+  choose,
+}: {
+  choices: Test[]
+  base: Test
+  choose: (t: Test) => void
+}) {
+  const thrown = base.id.startsWith('throw-')
+  const grips = choices.filter((t) => t.id.startsWith('throw-') === thrown)
+  const lance = quality(choices[0].weapon?.id, 'Mounted')
+  return (
+    <>
+      {choices.some((t) => t.id.startsWith('throw-')) && (
+        <div className="bc-modes" role="group" aria-label="Attack">
+          {['Melee', 'Throw'].map((label, i) => {
+            const variants = choices.filter((t) => t.id.startsWith('throw-') === !!i)
+            const next = variants.find((t) => t.weapon?.id === base.weapon?.id) ?? variants[0]
+            return (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={thrown === !!i}
+                onClick={() => choose(next)}
+              >
+                {label}
+              </button>
+            )
+          })}
+        </div>
+      )}
+      {grips.length > 1 && (
+        <div className="bc-modes" role="group" aria-label={lance ? 'Position' : 'Grip'}>
+          {[...grips]
+            .sort((a, b) => Number(twoHanded(a)) - Number(twoHanded(b)))
+            .map((t) => (
+              <button key={t.id} type="button" aria-pressed={base === t} onClick={() => choose(t)}>
+                {lance
+                  ? twoHanded(t)
+                    ? 'On foot'
+                    : 'Mounted'
+                  : twoHanded(t)
+                    ? 'Two-handed'
+                    : 'One-handed'}
+              </button>
+            ))}
+        </div>
+      )}
+    </>
   )
 }

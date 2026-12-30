@@ -23,7 +23,9 @@ Each command rebuilds the package, starts an isolated server on a free loopback 
 
 | Check | Expected result |
 | --- | --- |
-| Round opening | A standalone attack is blocked while a permanent trigger awaits review. Once resolved, the weapon attack belongs on the board. |
+| Map targets | A single visible opponent populates the weapon pop-up. Picking one of two identical enemies in the pop-up replaces the map targets. Check range again after moving the token. |
+| Automatic attacks | GM review is the default. Enable automatic application and check a missed melee attack, a ranged hit and Undo on both clients. |
+| Round opening | A standalone attack is blocked while a permanent trigger awaits review. Once resolved, the weapon pop-up and board use the same encounter action. |
 | Navigation | Board shortcuts move focus. Flint can find Fire Talent by name, clear the search and return to the active spell. |
 | Responding to an area spell | A prepared exemption survives release. The GM reviews the source and target. Stitch can recover the request after reconnecting. Flint has no button to respond for Stitch. |
 | Stress and dice | The response choice precedes the roll. The GM applies the final result once. Undo restores treatment, stress and spell state, which survive reload on all clients. |

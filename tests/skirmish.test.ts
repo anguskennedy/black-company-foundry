@@ -7,6 +7,7 @@ import { actions, incoming, injuryRecovery, newSoldier, resolveTest } from '../f
 import { basic, magicTest, resolveMagic } from '../foundry/sorcery'
 import { profiles, out, strike, ford, type Enemy, type Profile } from '../foundry/enemies'
 import { BattleSheet, EnemySheet } from '../foundry/battle-sheet'
+import { AttackDialog, type AttackView } from '../foundry/attack-dialog'
 import {
   advance,
   consciousness,
@@ -597,4 +598,59 @@ test('M2 · cancelling on the board spends one action and relieves each eligible
     expect(() => resolve(f, r, m)).toThrow()
     expect(() => resolveMagic(s, { action: 'cancel', id: 'blast-fire', choices: basic })).toThrow()
   }
+})
+
+test('sheet requires one opponent and previews the shared encounter result after protection', () => {
+  const r = party()
+  r.npc.wick = enemy('guard')
+  const f = start(r)
+  const render = (extra: Partial<AttackView>) =>
+    renderToStaticMarkup(
+      createElement(AttackDialog, {
+        gm: false,
+        cancel: () => {},
+        perform: async () => {},
+        choices: actions(r.pc.stitch).attacks.filter((a) => a.id === sword.action),
+        view: {
+          f,
+          r,
+          pc: sword.pc,
+          distances: { 'stitch:wick': 7 },
+          targets: ['wick'],
+          count: 0,
+          automatic: true,
+          target: () => {},
+          run: async () => {},
+          open: async () => {},
+          ...extra,
+        },
+      }),
+    )
+  const blocked = /<button[^>]+class="bc-primary"[^>]*disabled/
+  expect(render({})).toMatch(blocked)
+  expect(render({ count: 2 })).toContain('several targets')
+  expect(render({ count: 1 })).toMatch(blocked)
+  const ready = { foe: sword.foe, count: 1 }
+  const html = render(ready)
+  expect(html).not.toMatch(blocked)
+  expect(html).toContain('applies automatically')
+  expect(html).toContain('Wounded')
+  expect(html).toContain('Dying')
+  expect(html).toContain('automatic halberd')
+  expect(render({ ...ready, automatic: false })).toContain('GM reviews')
+  expect(render({ ...ready, distances: { 'stitch:wick': 14 } })).toMatch(blocked)
+  unit(f, 'wick').spent = true
+  expect(render(ready)).toContain('no reply')
+  unit(f, 'stitch').spent = true
+  expect(render(ready)).toMatch(blocked)
+})
+test('automatic review applies only to standard attacks with the default counter weapon', () => {
+  const r = party()
+  const f = start(r)
+  r.npc.wick = enemy('watch')
+  expect(preview(f, r, sword).standardAttack).toBe(true)
+  expect(preview(f, r, { ...sword, trueName: true }).standardAttack).toBe(false)
+  expect(preview(f, r, { ...sword, arm: 2 }).standardAttack).toBe(false)
+  expect(preview(f, r, { ...sword, action: 'pass' }).standardAttack).toBe(false)
+  expect(preview(f, r, bolt).standardAttack).toBe(true)
 })

@@ -1,3 +1,4 @@
+import { AttackDialog, type AttackView } from './attack-dialog'
 import { RollDialog, weaponGroups } from './roll-dialog'
 import {
   CarePanel,
@@ -64,7 +65,7 @@ type Props = {
     hit?: { severity: number; piercing: boolean; die?: number; bypass?: boolean },
   ) => Promise<void>
   combat?: boolean
-  openEncounter?: () => Promise<void>
+  attack?: AttackView
   openSpells?: boolean
   arcane?: ArcaneView
   campaign?: Campaign
@@ -173,7 +174,7 @@ export function CompanySheet({
   arcane,
   openSpells,
   combat = false,
-  openEncounter,
+  attack,
 }: Props) {
   const r = { ...s.enlistment, feats: featsOf(s), flaws: flawsOf(s), spells: spellsOf(s) }
   const [page, setPage] = useState(openSpells ? 'Spells' : 'In play')
@@ -183,10 +184,12 @@ export function CompanySheet({
     if (openSpells) setPage('Spells')
   }
   const { checks, attacks, specials } = actions(s)
-  const [pick, setPick] = useState<string>()
+  const [pick, setPick] = useState<{ id: string; inFight: boolean }>()
   const weapons = weaponGroups(attacks)
   const groups = [...weapons, ...[...checks, ...specials].map((test) => [test])]
-  const selected = groups.find(([test]) => test.id === pick)
+  const selected = groups.find(
+    ([test]) => test.id === pick?.id && pick.inFight === (!!test.weapon && combat),
+  )
   const [busy, setBusy] = useState(false)
   const [hit, setHit] = useState(3)
   const [odd, setOdd] = useState(false)
@@ -225,8 +228,7 @@ export function CompanySheet({
     save({ [field]: value })
   const choose = (test: Test) => {
     if (disabled) return
-    if (test.weapon && combat && openEncounter) return perform(openEncounter)
-    setPick(test.id)
+    setPick({ id: test.id, inFight: !!test.weapon && combat })
   }
   const toggle = (field: string, label: string, on: boolean, lock = false) => (
     <label key={field} className="bc-check">
@@ -270,19 +272,17 @@ export function CompanySheet({
           <small>
             {!t.weapon
               ? t.detail
-              : combat
-                ? 'Attack on encounter board'
-                : [
-                    t.weapon.damage +
-                      ' · ' +
-                      t.weapon.critical +
-                      (other.length > 1 ? ' on crit' : ' on critical'),
-                    other.some((v) => v.id.startsWith('throw-')) && 'Throw',
-                    other.some((v) => v.weapon?.id !== t.weapon?.id) &&
-                      (t.weapon.id === 'lance' ? 'Mounted or on foot' : '1H/2H'),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
+              : [
+                  t.weapon.damage +
+                    ' · ' +
+                    t.weapon.critical +
+                    (other.length > 1 ? ' on crit' : ' on critical'),
+                  other.some((v) => v.id.startsWith('throw-')) && 'Throw',
+                  other.some((v) => v.weapon?.id !== t.weapon?.id) &&
+                    (t.weapon.id === 'lance' ? 'Mounted or on foot' : '1H/2H'),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
           </small>
         </div>
         <strong>{t.rating}%</strong>
@@ -850,25 +850,34 @@ export function CompanySheet({
           </div>
         )}
       </div>
-      {selected && !disabled && (
-        <RollDialog
-          key={pick}
-          soldier={name}
-          s={s}
-          choices={selected}
-          combat={combat}
-          gm={!!campaign?.gm}
-          cancel={() => setPick(undefined)}
-          submit={(id, mode, options) => {
-            setPick(undefined)
-            if (combat && selected[0].weapon) {
-              if (openEncounter) void perform(openEncounter)
-              return
-            }
-            void perform(() => roll(id, mode, options))
-          }}
-        />
-      )}
+      {selected &&
+        !disabled &&
+        (pick?.inFight ? (
+          attack && (
+            <AttackDialog
+              key={[pick.id, attack.foe, attack.f.revision].join(':')}
+              choices={selected}
+              view={attack}
+              gm={!!campaign?.gm}
+              cancel={() => setPick(undefined)}
+              perform={perform}
+            />
+          )
+        ) : (
+          <RollDialog
+            key={pick?.id}
+            soldier={name}
+            s={s}
+            choices={selected}
+            combat={combat}
+            gm={!!campaign?.gm}
+            cancel={() => setPick(undefined)}
+            submit={(id, mode, options) => {
+              setPick(undefined)
+              void perform(() => roll(id, mode, options))
+            }}
+          />
+        ))}
     </div>
   )
 }

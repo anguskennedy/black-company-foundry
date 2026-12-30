@@ -10,7 +10,7 @@ const load = async (path) => (await runnerImport(resolve(path), { configFile: fa
 const { example } = await load('tests/fixtures.ts')
 const { shared } = await load('src/enlistment.ts')
 const { newSoldier } = await load('foundry/play.ts')
-const soldier = newSoldier(shared(example(false)))
+const soldier = newSoldier(shared(example(false, { feat: 52, special: 'Crossbow' })))
 const button = (root, name) => root.getByRole('button', { name, exact: true })
 const header = (page) => page.locator('.combat-tracker-header:visible').first()
 const board = (page) => page.locator('#company-skirmish')
@@ -58,6 +58,10 @@ await rehearsal(async (world) => {
           { renderSheet: false },
         )
         await player.update({ character: a.id })
+        const npc = await Actor.create(
+          { name: 'Guard', type: 'npc', system: { profile: 'guard' } },
+          { renderSheet: false },
+        )
         const level = Scene.metadata.defaultLevelId
         const scene = await Scene.create(
           {
@@ -84,6 +88,16 @@ await rehearsal(async (world) => {
             disposition: 1,
             level: scene.initialLevel.id,
           },
+          ...[420, 1020].map((x) => ({
+            name: 'Guard',
+            actorId: npc.id,
+            actorLink: false,
+            texture: { src: npc.img },
+            x,
+            y: 300,
+            disposition: -1,
+            level: scene.initialLevel.id,
+          })),
         ])
         if (!scene.active) await scene.activate()
         else await scene.view()
@@ -135,13 +149,157 @@ await rehearsal(async (world) => {
       await game.user.character.sheet.render({ force: true })
     })
     const sword = player.locator('.bc-action').filter({ hasText: 'Sword' })
-    await expect(sword).toContainText('Attack on encounter board')
+    const pop = player.locator('dialog.bc-attack')
+    const target = pop.getByLabel('Target', { exact: true })
+    const roll = pop.getByRole('button', { name: /Roll .*d100/ })
+    const [near, far] = await player.evaluate(() =>
+      canvas.scene.tokens.contents
+        .filter((t) => t.name === 'Guard')
+        .sort((a, b) => a.x - b.x)
+        .map((t) => t.id),
+    )
+    const aim = (id, releaseOthers = true) =>
+      player.evaluate(
+        ({ id, releaseOthers }) => {
+          canvas.tokens.get(id).setTarget(true, { releaseOthers })
+        },
+        { id, releaseOthers },
+      )
+    const rollOnce = async (minimize) => {
+      // Use Foundry's deterministic extremes in this disposable world.
+      await player.evaluate((minimize) => {
+        const prev = foundry.dice.Roll.prototype.evaluate
+        foundry.dice.Roll.prototype.evaluate = function (opts) {
+          foundry.dice.Roll.prototype.evaluate = prev
+          return prev.call(this, { ...opts, minimize, maximize: !minimize })
+        }
+      }, minimize)
+      await roll.click()
+      await expect(pop).toHaveCount(0)
+    }
     await sword.click()
-    await expect(board(player)).toContainText('Hold the bridge')
-    await expect(player.locator('.bc-roll')).toHaveCount(0)
-    await board(player).locator('[data-action="close"]').first().click()
+    await expect(board(player)).toHaveCount(0)
+    await expect(target).toHaveValue('')
+    await expect(roll).toBeDisabled()
+    const self = await player.evaluate(
+      () => canvas.scene.tokens.find((t) => t.name === 'Stitch').id,
+    )
+    await aim(self)
+    await expect(pop).toContainText('not an available opponent')
+    await expect(roll).toBeDisabled()
+    await target.selectOption(far)
+    await expect(pop).toContainText('Beyond fighting range')
+    await expect(roll).toBeDisabled()
+    assert.deepEqual(await player.evaluate(() => [...game.user.targets].map((t) => t.id)), [far])
+    await aim(near, false)
+    await expect(pop).toContainText('several targets')
+    await expect(roll).toBeDisabled()
+    await target.selectOption(near)
+    await expect(roll).toBeEnabled()
+    await button(pop, 'Cancel').click()
+    await aim(far)
+    await sword.click()
+    await expect(target).toHaveValue(far)
+    await expect(roll).toBeDisabled()
+    await gm.evaluate(
+      (id) =>
+        canvas.scene.tokens
+          .get(id)
+          .update({ x: 480 })
+          .then(() => true),
+      far,
+    )
+    await expect(roll).toBeEnabled()
+    await expect(target.locator('option:checked')).toContainText('3 yd')
+    await expect(pop).toContainText('GM reviews')
+    await expect(pop).toContainText('automatic halberd')
+    await expect(pop).toContainText('Wounded')
+    await pop.getByLabel('Tactic').selectOption('careful')
+    await expect(pop.locator('.bc-roll-damage')).toContainText('Stunned')
+    await pop.getByLabel('Tactic').selectOption('called')
+    await expect(pop).toContainText('Called shot')
+    await pop.getByLabel('Tactic').selectOption('ordinary')
+    await pop.screenshot({ path: 'tmp/foundry-combat/target.png' })
+    await rollOnce(true)
+    await gm.waitForFunction(() =>
+      game.messages.some((m) => m.getFlag('black-company', 'proposal')),
+    )
+    const damage = (page) =>
+      page.evaluate(
+        (ids) => ids.map((id) => canvas.scene.tokens.get(id).actor.system.damage),
+        [near, far],
+      )
+    assert.deepEqual(await damage(gm), [0, 0])
+    await tab(gm, 'chat')
+    await gm.getByRole('button', { name: 'Review action', exact: true }).last().click()
+    await gm.getByRole('button', { name: 'Apply result', exact: true }).last().click()
+    await expect.poll(() => damage(player)).toEqual([0, 4])
+    await player.waitForFunction(() =>
+      game.messages.some((m) => m.content.includes('Applied to the encounter.')),
+    )
+    await sword.click()
+    await expect(roll).toBeDisabled()
+    await button(pop, 'Cancel').click()
+    await tab(gm, 'combat')
+    await button(header(gm), 'Open encounter · Round 1').click()
+    await button(board(gm), 'Undo').click()
+    await expect.poll(() => damage(player)).toEqual([0, 0])
+    console.log(
+      'Native targeting, multiple targets, live range, duplicate guards, manual approval and Undo passed',
+    )
+    await gm.evaluate(async () => {
+      await game.settings.set('black-company', 'autoApplyAttacks', true)
+    })
+    await player.waitForFunction(() => game.settings.get('black-company', 'autoApplyAttacks'))
+    await aim(near)
+    await sword.click()
+    await expect(pop).toContainText('applies automatically')
+    await rollOnce(false)
+    await player.waitForFunction(
+      () =>
+        game.messages.filter((m) => m.content.includes('Applied to the encounter.')).length === 2,
+    )
+    const harm = () => player.evaluate(() => game.user.character.system.damage)
+    assert.ok((await harm()) > 0)
+    assert.deepEqual(await damage(player), [0, 0])
+    assert.equal(
+      await gm.evaluate(
+        () => game.messages.filter((m) => m.getFlag('black-company', 'proposal')).length,
+      ),
+      0,
+    )
+    await button(board(gm), 'Undo').click()
+    await expect.poll(harm).toBe(0)
+    const crossbow = player.locator('.bc-action').filter({ hasText: 'Crossbow' })
+    await crossbow.click()
+    await expect(target).toHaveValue(near)
+    await expect(pop).toContainText('20 available')
+    await expect(pop).toContainText('immediate enemy response')
+    await expect(pop).toContainText('Reload')
+    await pop.screenshot({ path: 'tmp/foundry-combat/crossbow.png' })
+    await rollOnce(true)
+    await player.waitForFunction(
+      () =>
+        game.messages.filter((m) => m.content.includes('Applied to the encounter.')).length === 3,
+    )
+    assert.deepEqual(await damage(player), [5, 0])
+    const result = () =>
+      player.evaluate(() => {
+        const f = game.combat.getFlag('black-company', 'skirmish')
+        return {
+          spent: f.units.filter((u) => u.spent).length,
+          momentum: f.momentum,
+          bolts: game.user.character.system.stock.find((i) => i.id === 'bolts')?.quantity ?? 20,
+        }
+      })
+    assert.deepEqual(await result(), { spent: 2, momentum: true, bolts: 19 })
+    await button(board(gm), 'Undo').click()
+    await expect.poll(result).toEqual({ spent: 0, momentum: false, bolts: 20 })
+    assert.deepEqual(await damage(player), [0, 0])
+    console.log('Ranged attack applied damage, Momentum, spent actions and ammunition exactly once')
+    await board(gm).locator('[data-action="close"]').first().click()
     await player.locator('.bc-window:has(.bc-luck) [data-action="close"]').first().click()
-    console.log('Weapon opened the board without an independent roll')
+    console.log('Automatic melee counterattack and Undo passed')
     for (const page of [gm, player]) {
       await button(header(page), 'Open encounter · Round 1').click()
       await expect(board(page)).toContainText('Hold the bridge')
@@ -149,6 +307,8 @@ await rehearsal(async (world) => {
     }
     assert.equal(await gm.evaluate(() => game.combats.size), 1)
     await board(gm).getByText('GM rulings', { exact: true }).click()
+    await button(board(gm), 'Guard · spend').click()
+    await button(board(gm), 'Guard · 2 · spend').click()
     await button(board(gm), 'Stitch · spend').click()
     await button(board(gm), 'Start round 2').click()
     for (const page of [gm, player]) await checkTracker(page, 'Open encounter · Round 2')

@@ -126,6 +126,10 @@ await rehearsal(async (world) => {
         'text.content':
           '<p>Our house rule.</p><p>Choose a skill or action, then roll from the strip at the bottom.</p>',
       })
+      await book.pages.contents[7].update({
+        'text.content':
+          '<p>Keep this note. Click a weapon on your sheet to open the encounter board.</p>',
+      })
       const other = await Journal.create(
         { name: 'GM notes', ownership: { default: 0 } },
         { renderSheet: false },
@@ -139,6 +143,10 @@ await rehearsal(async (world) => {
     await gm.waitForFunction(
       (id) => game.journal.get(id).pages.contents[5].text.content.includes('preview the roll'),
       legacy.book,
+    )
+    assert.match(
+      await gm.evaluate((id) => game.journal.get(id).pages.contents[7].text.content, legacy.book),
+      /Keep this note.*choose a visible opponent/,
     )
     assert.match(
       await gm.evaluate((id) => game.journal.get(id).pages.contents[5].text.content, legacy.book),

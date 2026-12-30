@@ -43,8 +43,8 @@ const register = (name, cb) => {
   const prev = hooks[name]
   hooks[name] = prev
     ? (...args) => {
-        prev(...args)
-        return cb(...args)
+        const first = prev(...args)
+        return cb(...args) ?? first
       }
     : cb
 }
@@ -1870,6 +1870,40 @@ assert.equal(message.getFlag('black-company', 'proposal').m.foe, 'right')
 assert.match(message.content, /Stubborn/)
 assert.equal(scout.stress, 0)
 assert.equal(squad.get('right').actor.system.damage, 0)
+// Exercise the active GM hook with the same two-die Stubborn proposal.
+// No review from another author, stale revision, concealed enemy or wrong speaker.
+{
+  const ask = message.getFlag('black-company', 'proposal')
+  assert.equal(squadSettings.get('autoApplyAttacks'), false)
+  assert.equal(ask.automatic, false)
+  const receive = (userId = player.id) => hooks.createChatMessage(message, {}, userId)
+  game.user = { ...gm, isActiveGM: true }
+  message.speaker = { token: 'first', scene: canvas.scene.id }
+  squadSettings.set('autoApplyAttacks', true)
+  await receive()
+  ask.automatic = true
+  await receive('other')
+  game.user = gm
+  await receive()
+  game.user = { ...gm, isActiveGM: true }
+  squad.get('right').hidden = true
+  await receive()
+  squad.get('right').hidden = false
+  message.speaker.token = 'left'
+  await receive()
+  message.speaker.token = 'first'
+  ask.revision--
+  await assert.rejects(receive(), /Expired/)
+  ask.revision++
+  const summary = ask.summary
+  ask.summary = 'altered'
+  await assert.rejects(receive(), /action has changed/)
+  ask.summary = summary
+  squadSettings.set('autoApplyAttacks', false)
+  await receive()
+  assert.equal(squad.get('right').actor.system.damage, 0)
+  assert.equal(scout.stress, 0)
+}
 await approveLatest()
 assert.equal(scout.stress, 1)
 assert.equal(squad.get('right').actor.system.damage, 2)

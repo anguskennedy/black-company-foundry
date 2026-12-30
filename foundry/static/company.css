@@ -1565,3 +1565,24 @@
   line-height: 1.45;
   margin-bottom: 24px;
 }
+
+.bc-window .bc-paper .bc-attack {
+  width: min(448px, calc(100vw - 24px));
+}
+.bc-window .bc-attack .bc-dialog-body > label:not(.bc-check) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bc-window .bc-attack .bc-dialog-body select {
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 210px;
+}
+.bc-window .bc-attack .bc-opponent,
+.bc-window .bc-attack .bc-apply {
+  color: var(--red);
+  font-weight: 600;
+}

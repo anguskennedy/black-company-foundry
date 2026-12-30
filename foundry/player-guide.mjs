@@ -35,7 +35,32 @@ const rollHelp = [
   [
     8,
     'A weapon on your sheet also offers <strong>Attack on encounter board</strong>.',
+    'Click a weapon on <strong>In play</strong>. You can also choose a visible opponent under <strong>Target</strong> in the pop-up. This replaces your map targets.',
+  ],
+  [
+    8,
     'Click a weapon on your sheet to open the encounter board.',
+    'Click a weapon on <strong>In play</strong>. You can also choose a visible opponent under <strong>Target</strong> in the pop-up. This replaces your map targets.',
+  ],
+  [
+    8,
+    'When the GM starts a fight, open <strong>Combat Encounters → Open encounter</strong>. The button shows the round.',
+    'After the GM starts an encounter, target one opponent on the map.',
+  ],
+  [
+    8,
+    'Check <strong>Round</strong> for anything the squad must resolve first. In <strong>Roster</strong>, select your ready soldier and an opponent.',
+    'Check the range, grip, tactic and stress cost. Read what a hit or miss will do. Choose how to spend Momentum if available, then roll once in <strong>Public</strong> chat.',
+  ],
+  [
+    8,
+    'Under <strong>Action</strong>, choose what you do. Check range, ammunition, armour and any stress cost under <strong>Roll details</strong>. Submit once.',
+    'The GM reviews your attack unless automatic application is on. When chat says the result was applied, the encounter already includes the damage, any counterattack and spent actions.',
+  ],
+  [
+    8,
+    'The GM reviews the result. Check <strong>Last action</strong> before changing anything on your sheet.',
+    'Use <strong>Combat Encounters → Open encounter</strong> for other actions, enemy responses and <strong>Last action</strong>.',
   ],
 ]
 
@@ -156,11 +181,11 @@ page(
   'Combat & damage',
   'At the table',
   `
-  <p>When the GM starts a fight, open <strong>Combat Encounters → Open encounter</strong>. The button shows the round. ${rollHelp[3][2]}</p>
+  <p>${rollHelp[5][2]} ${rollHelp[3][2]}</p>
   <ol>
-    <li>Check <strong>Round</strong> for anything the squad must resolve first. In <strong>Roster</strong>, select your ready soldier and an opponent.</li>
-    <li>Under <strong>Action</strong>, choose what you do. Check range, ammunition, armour and any stress cost under <strong>Roll details</strong>. Submit once.</li>
-    <li>The GM reviews the result. Check <strong>Last action</strong> before changing anything on your sheet.</li>
+    <li>${rollHelp[6][2]}</li>
+    <li>${rollHelp[7][2]}</li>
+    <li>${rollHelp[8][2]}</li>
   </ol>
   <blockquote><p><strong>Already applied on the board?</strong> Leave the damage track alone. Use <strong>Wounds → Incoming hit</strong> only for a hit you need to record manually. Select the hit before armour, mark Piercing if appropriate and choose <strong>Apply hit</strong> once.</p></blockquote>
   <p><strong>Example.</strong> A sword hits an unhurt soldier for <strong>Maimed</strong>. Worn chainmail reduces it to <strong>Wounded</strong>. A second identical hit usually takes that soldier to Maimed. If any damage gets through, take the worse of the incoming wound and one step beyond your current state. A fully stopped hit does nothing.</p>

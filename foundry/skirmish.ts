@@ -866,7 +866,9 @@ export function preview(f: Fight, r: Roster, m: Move) {
   }
   if ((defending || (attack && !attack.ranged && reply)) && wornArmour(s))
     reasons.push(
-      wornName(s) + (wornArmour(s)?.id === 'light-armour' ? ' · protects on odd rolls only.' : ''),
+      'Your armour · ' +
+        wornName(s) +
+        (wornArmour(s)?.id === 'light-armour' ? ' · protects on odd rolls only.' : ''),
     )
   const striking = w ?? riposte?.weapon
   const attackBonus =
@@ -899,20 +901,17 @@ export function preview(f: Fight, r: Roster, m: Move) {
     const next = strike(victim, value, piercing, !!attack && called)
     return m.hook ? Math.min(next, Math.max(1, victim.damage)) : next
   }
-  if (attack) {
+  const prediction = (critical: boolean) => {
+    const next = strikeTarget(inflict(critical), pierce)
+    return next === n.damage ? 'Stopped' : damage[next]
+  }
+  const impact = attack ? { hit: prediction(false), critical: prediction(true) } : undefined
+  if (attack && impact) {
     if (reply && !attack.ranged && attacksFull(f, r, pc))
       reasons.push(
         'Already faced all required attacks. A miss still triggers the automatic melee counter (p. 14).',
       )
-    const prediction = (critical: boolean) => damage[strikeTarget(inflict(critical), pierce)]
-    reasons.push(
-      'On hit · ' +
-        prediction(false) +
-        ' / ' +
-        prediction(true) +
-        ' on critical.' +
-        (pierce ? ' Piercing.' : ''),
-    )
+    if (pierce) reasons.push('Piercing.')
     reasons.push(
       !reply
         ? opening
@@ -937,6 +936,10 @@ export function preview(f: Fight, r: Roster, m: Move) {
     )
   return {
     name,
+    impact,
+    // The GM confirms special inscriptions and any nonstandard counter weapon.
+    standardAttack:
+      !!attack && !m.trueName && m.arm === combatArms(n, v.unhorsed).findIndex((a) => !a.range),
     victim,
     strikeTarget,
     grappling,

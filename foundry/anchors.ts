@@ -141,7 +141,7 @@ export function pendingAnchors(f: Fight, r: Roster) {
 
 export function requireBoardAttack(f: Fight, r: Roster) {
   requireOpening(f, r)
-  throw Error('Use the encounter board for weapon attacks during combat.')
+  throw Error('Use the weapon pop-up or encounter board for a targeted attack during combat.')
 }
 export function requireOpening(f: Fight, r: Roster) {
   if (pendingAnchors(f, r).length)

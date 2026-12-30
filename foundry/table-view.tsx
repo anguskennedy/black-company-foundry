@@ -30,8 +30,8 @@ function guide(gm: boolean) {
     [
       'Fight on the map',
       gm
-        ? 'Place tokens on the active scene. Choose Combat Encounters → New encounter to set sides and a goal. Review permanent triggers first. Run attacks and round changes on the encounter board.'
-        : 'Choose Combat Encounters → Open encounter or select a weapon on your sheet. Check who can act, select the opponent and review range before rolling. The GM applies your proposal.',
+        ? 'Place tokens on the active scene. Choose Combat Encounters → New encounter to set sides and a goal. Review permanent triggers first. Advance rounds on the board. Review attacks here or enable Automatically apply player attacks in system settings.'
+        : 'Target one opponent on the map and click a weapon on your sheet. Check the target, range and possible reply before rolling. Read the result in chat. Use Combat Encounters → Open encounter for other actions.',
     ],
     [
       'Resolve a spell',

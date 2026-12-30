@@ -13,7 +13,7 @@ import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { Orders } from './orders'
-import { active, side, sides, setObjective, brief, standard } from './objectives'
+import { active, hostile, side, sides, setObjective, brief, standard } from './objectives'
 import { BattleSheet, EnemySheet } from './battle-sheet'
 import { ford, out, profiles, profileFor, qualities } from './enemies'
 import {
@@ -31,7 +31,6 @@ import {
   consciousness,
   tokenStatus,
 } from './skirmish'
-import { diceCount } from './play'
 import { testRoll, postRoll, values, reviewedDice } from './rolls.mjs'
 
 const id = 'black-company'
@@ -202,9 +201,61 @@ export function checkSheetAttack(actor, test) {
   const { f, r } = read(game.combat)
   requireBoardAttack(f, r)
 }
-export async function openEncounter(actor) {
-  if (!inCombat(actor)) throw Error('Combat changed. Reopen the sheet.')
-  return show(game.combat)
+// Use the token document itself. Two independent enemies can share both a
+// name and a base Actor, and old encounters can still use Actor keys.
+function sheetTargets(combat, { f, r }, pc) {
+  const selected = [...(game.user.targets ?? [])]
+  const targets = turn(f, r).targets.filter((k) => {
+    if (!hostile(f, r, pc, k)) return false
+    const token = member(combat, k)
+    return (
+      token.parent === globalThis.canvas?.scene &&
+      token.object?.visible &&
+      (game.user.isGM || !token.hidden)
+    )
+  })
+  const foe =
+    selected.length === 1
+      ? targets.find((k) => member(combat, k) === selected[0].document)
+      : undefined
+  return { targets, foe, count: selected.length }
+}
+const autoAttacks = () => game.settings.get(id, 'autoApplyAttacks')
+export function sheetAttack(sheet, view) {
+  if (!view.combat) return
+  const { doc: combat, self: pc, f, r, distances } = view
+  const current = (move) => {
+    if (!sheet.isEditable || game.combat !== combat || keyOf(combat, sheet.actor) !== pc)
+      throw Error('The encounter or soldier changed. Reopen the sheet.')
+    return sheetTargets(combat, check(combat, view, move), pc)
+  }
+  return {
+    f,
+    r,
+    pc,
+    distances,
+    ...sheetTargets(combat, view, pc),
+    automatic: autoAttacks() && !!game.users?.activeGM,
+    target: (k) => {
+      try {
+        if (!current().targets.includes(k)) throw Error('Choose a visible opponent.')
+        member(combat, k).object.setTarget(true, { releaseOthers: true })
+      } catch (e) {
+        error(e)
+        sheet.render().catch(error)
+      }
+    },
+    open: () => show(combat),
+    run: (m) =>
+      lock(async () => {
+        const verifyTarget = () => {
+          if (m.pc !== pc || !m.foe || current(m).foe !== m.foe)
+            throw Error('Your target changed. Check the opponent before attacking.')
+        }
+        verifyTarget()
+        return play(combat, view, m, verifyTarget)
+      }),
+  }
 }
 function roster(entries) {
   const r = { names: {}, pc: {}, npc: {}, refs: {} }
@@ -1308,13 +1359,16 @@ async function command(combat, before, cmd, who) {
     // In 14.371 displacement tests use the lazy polygon tree even on unviewed floors.
     for (const region of combat.scene.regions ?? []) void region.polygonTree
     const movement = Object.fromEntries(
-      positions.map(({ _id, ...point }) => [_id, { waypoints: [{ ...point, action: 'displace' }] }]),
+      positions.map(({ _id, ...point }) => [
+        _id,
+        { waypoints: [{ ...point, action: 'displace' }] },
+      ]),
     )
     await combat.scene.updateEmbeddedDocuments('Token', positions, { animate: false, movement })
   }
 }
 
-function resultCard(result, proposal = false) {
+function resultCard(result, proposal = false, applied = false) {
   const section = document.createElement('section')
   section.className = 'bc-chat'
   const line = (tag, text) => {
@@ -1326,6 +1380,7 @@ function resultCard(result, proposal = false) {
   line('strong', result.outcome)
   for (const s of result.lines) line('div', s)
   if (proposal) line('em', 'Awaiting GM approval. No changes applied yet.')
+  if (applied) line('em', 'Applied to the encounter.')
   return section.outerHTML
 }
 function validateMove(before, m) {
@@ -1337,7 +1392,11 @@ function validateMove(before, m) {
     !['ordinary', 'careful', 'called'].includes(m.stance) ||
     !['damage', 'edge'].includes(m.momentum) ||
     ['pressure', 'edge', 'pay'].some((k) => typeof m[k] !== 'boolean') ||
-    ['enemySnag', 'odd', 'hook'].some((k) => m[k] !== undefined && typeof m[k] !== 'boolean') ||
+    (m.context !== undefined &&
+      (!Array.isArray(m.context) || new Set(m.context).size !== m.context.length)) ||
+    ['enemySnag', 'odd', 'hook', 'trueName'].some(
+      (k) => m[k] !== undefined && typeof m[k] !== 'boolean',
+    ) ||
     m.distance !== distances[m.pc + ':' + rangeTarget(m)] ||
     (['aid', 'aid-craft'].includes(m.action) && !Object.hasOwn(r.pc, m.patient))
   )
@@ -1369,9 +1428,10 @@ export async function cancelInCombat(actor, id) {
     return true
   })
 }
-async function play(combat, before, m) {
+async function play(combat, before, m, verifyTarget) {
   if (m.adjust) checkRuling(m.adjust)
   const plan = validateMove(before, m)
+  if (verifyTarget && !plan.attack) throw Error('Choose a weapon attack.')
   const a = actorAt(combat, m.pc)
   if (!a.isOwner) throw Error('Choose a soldier you control.')
   const messageMode = game.settings.get('core', 'messageMode')
@@ -1397,7 +1457,9 @@ async function play(combat, before, m) {
     }))
     if (rescue) result = resolve(before.f, before.r, m, dice, true, first)
   }
-  check(combat, before, m)
+  if (verifyTarget) verifyTarget()
+  else check(combat, before, m)
+  const automatic = plan.standardAttack && autoAttacks() && !!game.users?.activeGM
   const data = {
     speaker: ChatMessage.getSpeaker({ actor: a, token: member(combat, m.pc) }),
     content: resultCard(result, !game.user.isGM),
@@ -1408,6 +1470,7 @@ async function play(combat, before, m) {
         proposal: {
           combat: combat.id,
           revision: before.f.revision,
+          automatic,
           approach: result.approach,
           m,
           rescue,
@@ -1419,12 +1482,12 @@ async function play(combat, before, m) {
   const message = await postRoll(roll, data, messageMode)
   if (!message) throw Error('Chat message failed. Nothing was applied.')
   if (game.user.isGM) await commit(combat, before, result, true, m)
-  else ui.notifications.info('Sent to the GM for approval in chat.')
+  else if (!automatic) ui.notifications.info('Sent to the GM for approval in chat.')
 }
 
 // Only the GM can commit. Treat every player card as a request, recompute it from
 // the actual Foundry roll and current combatants, and reject stale or altered cards.
-async function approve(message) {
+async function approve(message, automatic = false) {
   const ask = message.getFlag(id, 'proposal')
   const combat = game.combats.get(ask.combat)
   const before = read(combat)
@@ -1440,35 +1503,40 @@ async function approve(message) {
     throw Error('Expired action or wrong soldier.')
   if (m.adjust) checkRuling(m.adjust, false)
   const plan = validateMove(before, m)
+  if (automatic) {
+    if (
+      !game.user.isActiveGM ||
+      !autoAttacks() ||
+      combat !== game.combat ||
+      !plan.standardAttack ||
+      message.author.isGM ||
+      member(combat, m.foe).hidden ||
+      message.speaker.token !== member(combat, m.pc).id ||
+      message.speaker.scene !== combat.scene.id
+    )
+      return false
+  }
   if (plan.test && plan.test.skill !== 'luck') checkApproach(ask.approach)
   if (!plan.defending && !plan.grappling && turn(before.f, before.r).reacting)
     throw Error('GM resolves enemy movement and reloads.')
-  const rolls = message.rolls
-  if (
-    plan.test
-      ? ![1, 2].includes(rolls.length) ||
-        rolls.some((r) => r.formula !== diceCount(plan.mode) + 'd100')
-      : rolls.length
-  )
-    throw Error('This roll does not match the action.')
-  const result = resolve(
-    before.f,
-    before.r,
-    m,
-    values(rolls.at(-1)),
-    ask.rescue === true,
-    rolls.length === 2 ? values(rolls[0]) : undefined,
-  )
+  if (!plan.test && message.rolls.length) throw Error('This action does not require a roll.')
+  const { dice, first } = plan.test ? reviewedDice(message, plan.mode) : { dice: [] }
+  const result = resolve(before.f, before.r, m, dice, ask.rescue === true, first)
   if (ask.summary !== resultCard(result))
     throw Error('The action has changed. Check the combatants.')
-  const confirm = await Dialog().confirm({
-    window: { title: 'Apply player action?' },
-    content: resultCard(result),
-    yes: { label: 'Apply result' },
-  })
+  const confirm =
+    automatic ||
+    (await Dialog().confirm({
+      window: { title: 'Apply player action?' },
+      content: resultCard(result),
+      yes: { label: 'Apply result' },
+    }))
   if (!confirm) return false
   await commit(combat, before, result, true, m)
-  await message.update({ content: resultCard(result), ['flags.' + id + '.-=proposal']: null })
+  await message.update({
+    content: resultCard(result, false, true),
+    ['flags.' + id + '.-=proposal']: null,
+  })
   return true
 }
 
@@ -1487,6 +1555,7 @@ class SkirmishPanel extends reactWindow(foundry.applications.api.ApplicationV2) 
     return createElement(BattleSheet, {
       ...before,
       name: combat.name,
+      automatic: autoAttacks() && !!game.users?.activeGM,
       gm: game.user.isGM,
       owned: ids.filter((k) => actorAt(combat, k).isOwner),
       images: Object.fromEntries(
@@ -1531,7 +1600,11 @@ class SkirmishPanel extends reactWindow(foundry.applications.api.ApplicationV2) 
             // selected roll still has the same rules and costs.
             const seen = validateMove(before, cmd)
             const fresh = validateMove(now, current)
-            if (seen.mode !== fresh.mode || !same(seen.reasons, fresh.reasons))
+            if (
+              seen.mode !== fresh.mode ||
+              !same(seen.impact, fresh.impact) ||
+              !same(seen.reasons, fresh.reasons)
+            )
               throw Error('The new range changes this action. Review the updated roll.')
           }
           return play(combat, now, current)
@@ -1588,6 +1661,19 @@ export function demonstrationButton(row, enlistSamples) {
 }
 
 export function registerEncounter() {
+  game.settings.register(id, 'autoApplyAttacks', {
+    name: 'Automatically apply player attacks',
+    hint: 'The active GM applies verified public weapon attacks from sheets and the encounter board. Other actions, true names and alternative counter weapons still need review.',
+    scope: 'world',
+    config: true,
+    type: Boolean,
+    default: false,
+    onChange: () => {
+      if (!game.ready) return
+      refresh()
+      refreshSheets()
+    },
+  })
   // Let Foundry dispatch its own Create Combat action, including in popouts.
   // Only Start encounter in the setup window should create a Combat document.
   CONFIG.ui.combat = class CompanyCombatTracker extends CONFIG.ui.combat {
@@ -1650,12 +1736,12 @@ const sceneActors = () =>
 // updateActor receives the new effects. Remember who guides the shot so the active GM
 // can release that caster when the shooter rolls on a separate soldier sheet.
 const guides = new WeakMap()
-// A caster's list can change when only the recipient's document updates.
+// Attacks and spells depend on other tokens as well as the actor being viewed.
 // Track rendered sheets without opening sheets or changing their permissions.
-const magicSheets = new WeakMap()
-function refreshMagicSheets(except) {
+const renderedSheets = new WeakMap()
+function refreshSheets(except) {
   for (const x of sceneActors()) {
-    const sheet = magicSheets.get(x)
+    const sheet = renderedSheets.get(x)
     if (x !== except && sheet?.rendered) sheet.render().catch(error)
   }
 }
@@ -1738,12 +1824,35 @@ export function encounterRequests(message, add) {
 }
 Hooks.on('preUpdateCombat', (combat, change, options) => {
   if (state(combat) && ('round' in change || 'turn' in change) && !options.companyRound) {
-    ui.notifications.info('Use Open encounter in Combat Encounters to resolve actions in any order.')
+    ui.notifications.info(
+      'Use Open encounter in Combat Encounters to resolve actions in any order.',
+    )
     return false
   }
 })
-Hooks.on('createChatMessage', (message) => {
+Hooks.on('createChatMessage', (message, _options, userId) => {
   if (board && message.getFlag(id, 'tacticRoll')?.combat === board.combat?.id) refresh()
+  // Only process new requests on the active GM. Refreshing chat, reconnecting
+  // or enabling the option later must never apply a backlog of proposals.
+  const ask = message.getFlag(id, 'proposal')
+  if (
+    !game.user.isActiveGM ||
+    !autoAttacks() ||
+    ask?.automatic !== true ||
+    !userId ||
+    userId !== message.author?.id
+  )
+    return
+  return lock(() => approve(message, true)).catch(error)
+})
+Hooks.on('targetToken', (user) => {
+  if (user === game.user && state(game.combat)) refreshSheets()
+})
+Hooks.on('userConnected', (user) => {
+  if (user.isGM && state(game.combat)) {
+    refresh()
+    refreshSheets()
+  }
 })
 Hooks.on('blackCompanyApproach', () => {
   refresh()
@@ -1753,12 +1862,12 @@ Hooks.on('blackCompanyApproach', () => {
 })
 Hooks.on('updateCombat', (c) => {
   if (board?.combat === c) refresh()
-  if (state(c)) refreshMagicSheets()
+  if (state(c)) refreshSheets()
 })
 Hooks.on('updateActor', (a, changes, options) => {
   for (const token of a.getActiveTokens()) markToken(token)
   if (changes.system?.effects !== undefined || changes.system?.anchors !== undefined)
-    refreshMagicSheets(a)
+    refreshSheets(a)
   const guide = guides.get(a)
   rememberGuide(a)
   if (game.user.isActiveGM && !options.companyAction && changes.system) {
@@ -1802,8 +1911,17 @@ Hooks.on('updateActor', (a, changes, options) => {
     }
   }
   if (board?.combat?.combatants.some((c) => c.actorId === a.id)) refresh()
+  if (
+    a.type === 'npc' &&
+    state(game.combat) &&
+    changes.system &&
+    changes.system.effects === undefined &&
+    changes.system.anchors === undefined
+  )
+    refreshSheets(a)
 })
 Hooks.on('updateToken', (token) => {
+  if (state(game.combat) && token.parent === game.combat.scene) refreshSheets()
   if (token.parent === board?.combat?.scene) refresh()
 })
 Hooks.on('moveToken', (token, movement) => {
@@ -1815,14 +1933,20 @@ Hooks.on('moveToken', (token, movement) => {
     .catch(error)
 })
 Hooks.on('createCombat', (c) => {
-  if (state(c)) ui.actors?.render()
+  if (state(c)) {
+    ui.actors?.render()
+    refreshSheets()
+  }
 })
 Hooks.on('deleteCombat', (c) => {
   if (board?.combat === c) {
     board.close()
     board = null
   }
-  if (state(c)) ui.actors?.render()
+  if (state(c)) {
+    ui.actors?.render()
+    refreshSheets()
+  }
 })
 
 // Use the same roster for preview, live rolls and GM re-evaluation. Out of battle
@@ -1897,7 +2021,7 @@ async function saveSpell(field, a, result, user) {
   })
 }
 export function arcane(sheet) {
-  magicSheets.set(sheet.actor, sheet)
+  renderedSheets.set(sheet.actor, sheet)
   const a = sheet.actor,
     view = magicField(a)
   return {

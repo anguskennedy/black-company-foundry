@@ -1,5 +1,12 @@
 # The Black Company for Foundry VTT
 
+## 1.1.9
+
+- Target an opponent on the map, then click a weapon on **In play**. The pop-up shows the range, attack options, likely wounds and possible reply. Choosing an opponent in the pop-up also sets your Foundry target.
+- The sheet and encounter board share the same combat rules, chat cards and **Undo**. The GM reviews player attacks by default.
+- GMs can enable **Automatically apply player attacks** in the world’s system settings. An active GM must be connected. Special rulings and other actions still go to review.
+- Updated the combat instructions in **A Soldier’s Guide**, preserving custom text.
+
 ## 1.1.8
 
 - **Pay and expenses** on the **Kit** tab now shows your balance and a single **Receive or spend** button.
