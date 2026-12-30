@@ -349,6 +349,37 @@ export function ruledNet(net: number, ruling?: number) {
   return ruling
 }
 
+export function modifier(n: number) {
+  if (!n) return 'No Edges or Snags'
+  return Math.abs(n) + (n > 0 ? ' Edge' : ' Snag') + (Math.abs(n) === 1 ? '' : 's')
+}
+
+// The roller adds circumstances. Only a GM ruling can replace the total.
+// Rebuild the same breakdown from the request for preview, chat and review.
+export function rollModifiers(
+  plus: string[],
+  minus: string[],
+  adjust = 0,
+  ruling?: number,
+  canny = false,
+) {
+  if (!Number.isInteger(adjust) || Math.abs(adjust) > 3)
+    throw Error('Check the extra Edges or Snags.')
+  const modifiers: string[] = []
+  if (plus.length) modifiers.push('Edge · ' + plus.join(', '))
+  if (minus.length) modifiers.push('Snag · ' + minus.join(', '))
+  const cancelled = canny && (plus.length > 0 || adjust > 0)
+  if (cancelled) modifiers.push('Canny cancels one Edge.')
+  const total = plus.length - minus.length + adjust - Number(cancelled)
+  if (adjust) {
+    const combined = modifiers.length && ruling === undefined
+    const summary = total ? 'Total ' + modifier(total) : 'Even'
+    modifiers.push('Added ' + modifier(adjust) + (combined ? ' · ' + summary : ''))
+  }
+  if (ruling !== undefined) modifiers.push('GM ruling · net ' + ruling)
+  return { net: ruledNet(total, ruling), modifiers }
+}
+
 export function testBlock(s: Live, t: Test, mode: Mode, net?: number) {
   if (t.weapon?.ammunition && !count(s, t.weapon.ammunition.id)) return 'Out of ammunition.'
   // A downed soldier still rolls personal Luck for capture, independently of Dying saves.
@@ -383,6 +414,7 @@ export function testBlock(s: Live, t: Test, mode: Mode, net?: number) {
 }
 
 export type TestOptions = {
+  adjust?: number
   context?: string[]
   feat?: string
   combat?: boolean
@@ -406,10 +438,10 @@ export function sheetPlan(s: Live, base: Test, opts: TestOptions = {}) {
     (test.id === 'dodge' || (test.weapon && !test.ranged && !physicalLimits(s, test).length))
   )
     plus.push('Shield')
-  const net = ruledNet(plus.length - minus.length, opts.ruling)
+  const { net, modifiers } = rollModifiers(plus, minus, opts.adjust, opts.ruling)
   const fixed = test.risk || test.take || requiredRisk(s, test)
   const mode = rollOptions(s, net, fixed)[0]
-  return { test, plus, minus, net, fixed, mode }
+  return { test, plus, minus, net, fixed, mode, modifiers }
 }
 export function canRetry(s: Live, t: Test, mode: Mode, dice: number[], extraRisk = false) {
   if (t.skill === 'luck' || !trait(s, 'Stubborn') || dice.length !== diceCount(mode)) return false

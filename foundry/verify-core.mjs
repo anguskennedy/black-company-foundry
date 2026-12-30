@@ -1025,6 +1025,7 @@ await (await board()).run('restart')
   for (const pick of ['normal', 'free', 'pay'])
     await assert.rejects(testSheet.test('power', pick), /mode|stress/)
   await assert.rejects(testSheet.test('power', 'normal', { ruling: 0 }), /GM/)
+  await assert.rejects(testSheet.test('power', 'normal', { adjust: 4 }), /Edges/)
   game.user = gm
   await testSheet.test('power', 'normal', { ruling: 0 })
   assert.match(message.content, /GM ruling/)
@@ -1895,6 +1896,11 @@ assert.equal(squad.get('right').actor.system.damage, 0)
   ask.revision--
   await assert.rejects(receive(), /Expired/)
   ask.revision++
+  // A player-supplied automatic flag cannot skip review of an adjusted attack.
+  ask.m.adjust = 1
+  await receive()
+  assert.equal(squad.get('right').actor.system.damage, 0)
+  ask.m.adjust = 0
   const summary = ask.summary
   ask.summary = 'altered'
   await assert.rejects(receive(), /action has changed/)
@@ -2017,10 +2023,11 @@ assert.equal(medic.damage, 4)
 assert.match(message.content, /Private roll/)
 visibility = 'public'
 queue.push([24])
-await (await session()).run(treatment)
+await (await session()).run({ ...treatment, move: { ...treatment.move, adjust: -1 } })
 assert.equal(medic.treated, false)
 assert.match(message.content, /Pending GM review/)
 assert.match(message.content, /Previous approach/)
+assert.match(message.content, /Added 1 Snag · Even/)
 assert.equal(JSON.parse(squadSettings.get('squad')).carry, 1)
 await approveLatest()
 assert.equal(JSON.parse(squadSettings.get('squad')).carry, 0)

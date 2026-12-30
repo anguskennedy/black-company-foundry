@@ -2,6 +2,7 @@ import { sustainedFire, fireActions, fires } from './fire'
 import { alterationFields, alterSpell } from './alterations'
 import type { Effect } from './arcana'
 import { SourceArea } from './source-area'
+import { RollAdjustment } from './roll-ruling'
 import { spellAreas } from './skirmish'
 import { useState } from 'react'
 import { spells, spellIssue, focusRituals } from '../src/rules/spells'
@@ -897,8 +898,21 @@ export function Arcana({ v, send, disabled }: Control) {
   const learned = s ? spellsOf(s) : [],
     available = spells.filter((x) => !spellIssue(x, learned))
   const id = available.find((x) => x.id === pick)?.id || available[0]?.id
-  const act = (action: Cast['action'], extra: Partial<Cast> = {}) =>
-    send({ action, id: s?.focus.id || '', choices: basic, risk, target, ...extra })
+  const [adjustments, setAdjustments] = useState({ study: 0, finding: 0, spirit: 0 })
+  const adjustment = (section: keyof typeof adjustments) => (
+    <RollAdjustment
+      value={adjustments[section]}
+      change={(n) => setAdjustments({ ...adjustments, [section]: n })}
+    />
+  )
+  const act = (action: Cast['action'], extra: Partial<Cast> = {}) => {
+    const section = action === 'study' || action === 'finding' ? action : 'spirit'
+    const adjust = ['study', 'finding', 'guilt', 'resist', 'abjure'].includes(action)
+      ? adjustments[section]
+      : 0
+    send({ action, id: s?.focus.id || '', choices: { ...basic, adjust }, risk, target, ...extra })
+    if (adjust) setAdjustments({ ...adjustments, [section]: 0 })
+  }
   const testRisk = (
     <label className="bc-check">
       <input type="checkbox" checked={risk} onChange={() => setRisk(!risk)} />
@@ -1024,6 +1038,8 @@ export function Arcana({ v, send, disabled }: Control) {
               <select value={study} onChange={(e) => select(e.target.value)}>
                 {choices(['both', 'alertness', 'insight'])}
               </select>
+              {adjustment('finding')}
+              {testRisk}
               <button type="button" onClick={() => act('finding', { skill: study })}>
                 Trace
               </button>
@@ -1082,6 +1098,7 @@ export function Arcana({ v, send, disabled }: Control) {
                 Lower of Lore and Power · {learning(s, id, method, gm && exception).skill} · 1
                 stress. Both sources give an Edge against Snags.
               </small>
+              {adjustment('study')}
               <button
                 type="button"
                 disabled={combat || s.stress >= 2}
@@ -1146,7 +1163,10 @@ export function Arcana({ v, send, disabled }: Control) {
             {[0, 1, 2, 3, 4].map((n) => magnitudeSense(s.magnitude, n)).join(' / ')}. Resilience{' '}
             {s.resilience} of {s.magnitude} marked.
           </small>
-          {testRisk}
+          <div className="bc-line">
+            {adjustment('spirit')}
+            {testRisk}
+          </div>
           <div className="bc-line">
             <button type="button" disabled={a.severed} onClick={() => act('veil')}>
               {a.severed ? 'Severed' : a.veiled ? 'Regain power' : 'Set aside power'}

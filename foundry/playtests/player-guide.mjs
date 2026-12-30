@@ -66,6 +66,8 @@ await rehearsal(async (world) => {
       await target.click()
       const body = contents.locator('[data-page-id="' + p._id + '"]').first()
       await expect(body).toBeInViewport()
+      if (p === pages[6]) await expect(body).toContainText('Additional Edges/Snags')
+      if (p === pages[7]) await expect(body).toContainText('GM reviews attacks with manual Edges')
       await expect(body).not.toContainText('@UUID')
       await expect(body.locator('.broken')).toHaveCount(0)
       for (const t of await body.locator('a.content-link').allTextContents()) links.add(t.trim())
@@ -130,6 +132,10 @@ await rehearsal(async (world) => {
         'text.content':
           '<p>Our house rule.</p><p>Choose a skill or action, then roll from the strip at the bottom.</p>',
       })
+      await book.pages.contents[6].update({
+        'text.content':
+          '<p>Ask the Captain. Read the selected action at the bottom. Check the circumstances that apply. Edges and Snags cancel in pairs.</p>',
+      })
       await book.pages.contents[7].update({
         'text.content':
           '<p>Keep this note. Click a weapon on your sheet to open the encounter board.</p>',
@@ -151,6 +157,10 @@ await rehearsal(async (world) => {
     assert.match(
       await gm.evaluate((id) => game.journal.get(id).pages.contents[4].text.content, legacy.book),
       /Keep this tip.*first soldier immediately.*any device with the same account/,
+    )
+    assert.match(
+      await gm.evaluate((id) => game.journal.get(id).pages.contents[6].text.content, legacy.book),
+      /Ask the Captain.*Additional Edges\/Snags/,
     )
     assert.match(
       await gm.evaluate((id) => game.journal.get(id).pages.contents[7].text.content, legacy.book),

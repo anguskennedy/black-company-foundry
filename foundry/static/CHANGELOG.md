@@ -1,5 +1,11 @@
 # The Black Company for Foundry VTT
 
+## 1.1.12
+
+- Players and GMs can choose **Additional Edges/Snags** before rolling. Select up to three of either, counting only circumstances the sheet has not already included. The preview and chat show how they combine with automatic modifiers.
+- The GM reviews manually adjusted player attacks after the roll, even with automatic attacks enabled. Ordinary attacks still follow the world setting. Only the GM can replace the calculated total.
+- The adjustment applies to one roll. Existing stress limits and cancellation rules still apply. A Soldier’s Guide explains the control.
+
 ## 1.1.11
 
 - **Actors → Resume enlistment** works on another computer. Sign in as the same player in the same world. Foundry saves all choices and rolls automatically, even when the GM is away.

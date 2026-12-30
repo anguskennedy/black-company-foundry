@@ -1,4 +1,4 @@
-import { squadWrite, checkRuling } from './approach.mjs'
+import { squadWrite } from './approach.mjs'
 import { createElement } from 'react'
 import { inCombat, reactWindow } from './encounter.mjs'
 import { card } from './campaign-actions.mjs'
@@ -205,7 +205,6 @@ async function roll(before, m) {
   if (!party[m.pc]?.owned) throw Error('Choose a soldier you control.')
   if (!['public', 'ic'].includes(game.settings.get('core', 'messageMode')))
     throw Error('Choose Public in Chat to roll for the squad.')
-  if (m.adjust) checkRuling(m.adjust)
   const { test, mode, covered } = planAttempt(b, party, m)
   check(before, m.participants)
   const { roll, dice, first } = covered
@@ -245,7 +244,6 @@ async function review(message) {
   )
     throw Error('This field roll has expired.')
   const { m, times } = request
-  if (m.adjust) checkRuling(m.adjust, !!message.author.isGM)
   const { mode, covered } = planAttempt(b, party, m)
   if (
     !game.actors.get(m.pc)?.testUserPermission(message.author, 'OWNER') ||

@@ -26,6 +26,7 @@ const dir = 'tmp/foundry-roll/'
 await mkdir(dir, { recursive: true })
 const button = (root, name) => root.getByRole('button', { name, exact: true })
 const modal = (page) => page.locator('dialog.bc-roll')
+const adjust = (root) => root.getByRole('combobox', { name: 'Additional Edges/Snags', exact: true })
 const sheet = (page) => page.locator('.bc-window:has(.bc-tracks)')
 const attack = (page, name) => sheet(page).locator('.bc-action').filter({ hasText: name })
 const shot = (root, name) => root.screenshot({ path: dir + name + '.png' })
@@ -65,7 +66,7 @@ await rehearsal(async (world) => {
     await expect(button(g, 'One-handed')).toHaveAttribute('aria-pressed', 'true')
     await expect(g).not.toContainText('Heft')
     await expect(button(g, 'Normal')).toHaveCount(0)
-    await expect(g.getByRole('combobox')).toHaveCount(0)
+    await expect(adjust(g)).toHaveValue('0')
     await shot(g, 'one-hand')
     await button(g, 'Two-handed').click()
     await g.getByLabel(/Heft/).check()
@@ -76,11 +77,12 @@ await rehearsal(async (world) => {
     await expect(g).not.toContainText('Heft')
     await expect(g).toContainText('Maimed')
     await g.locator('summary').click()
-    await g.getByRole('combobox').selectOption('1')
+    await g.getByLabel('Net modifier').selectOption('1')
+    await expect(adjust(g)).toBeDisabled()
     await expect(button(g, 'Roll 2d100')).toBeEnabled()
     await button(g, 'Normal').click()
     await expect(button(g, 'Roll d100')).toBeEnabled()
-    await g.getByRole('combobox').selectOption('-3')
+    await g.getByLabel('Net modifier').selectOption('-3')
     await expect(button(g, 'Take stress')).toHaveCount(0)
     await expect(g).toContainText('Keep the worse')
     await button(g, 'Cancel').click()
@@ -127,6 +129,14 @@ await rehearsal(async (world) => {
     await skill('Stealth').click()
     await expect(p).toContainText('Snag')
     await expect(button(p, 'Roll 2d100')).toBeEnabled()
+    await adjust(p).selectOption('1')
+    await expect(p).toContainText('Added 1 Edge · Even')
+    await expect(button(p, 'Roll d100')).toBeEnabled()
+    await expect(button(p, 'Take stress')).toHaveCount(0)
+    await adjust(p).selectOption('-2')
+    await expect(p).toContainText('Total 3 Snags')
+    await expect(button(p, 'Take stress')).toHaveCount(0)
+    await adjust(p).selectOption('0')
     await button(p, 'Take stress').click()
     await expect(button(p, 'Roll d100')).toBeEnabled()
     await shot(p, 'snag')
@@ -135,13 +145,41 @@ await rehearsal(async (world) => {
     await expect(p).toHaveAccessibleName('Melee')
     await expect(p).not.toContainText('Heft')
     await expect(button(p, 'Normal')).toHaveCount(0)
-    await button(p, 'Roll d100').click()
+    await expect(adjust(p)).toHaveValue('0')
+    await adjust(p).selectOption('1')
+    await expect(button(p, 'Edge')).toHaveAttribute('aria-pressed', 'true')
+    await expect(button(p, 'Normal')).toBeEnabled()
+    await shot(p, 'player-edge')
+    await button(p, 'Roll 2d100').click()
     await gm.waitForFunction(
       () => game.messages.filter((m) => m.content.includes('bc-chat')).length === 2,
     )
     await attack(player, 'Dodge').click()
     await expect(p).toHaveAccessibleName('Dodge')
+    await expect(adjust(p)).toHaveValue('0')
+    assert.equal(
+      await gm.evaluate(
+        () => game.messages.find((m) => m.content.includes('Added 1 Edge'))?.rolls[0].formula,
+      ),
+      '2d100',
+    )
     await button(p, 'Cancel').click()
+    await button(sheet(player), 'Group').click()
+    const group = sheet(player).locator('.bc-campaign')
+    await group.getByRole('combobox', { name: 'Skill', exact: true }).selectOption('command')
+    await adjust(group).selectOption('-1')
+    await expect(group).toContainText('Added 1 Snag')
+    await group.getByRole('button', { name: 'Roll · Snag' }).click()
+    await expect(adjust(group)).toHaveValue('0')
+    await gm.waitForFunction(() =>
+      game.messages.some(
+        (m) =>
+          m.content.includes('Added 1 Snag') &&
+          m.content.includes('Command') &&
+          m.rolls[0]?.formula === '2d100',
+      ),
+    )
+    await button(sheet(player), 'In play').click()
     await gm.evaluate(async () => {
       await game.actors.getName('Pike').update({ 'system.damage': 4, 'system.unconscious': true })
     })

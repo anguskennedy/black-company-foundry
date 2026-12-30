@@ -17,6 +17,7 @@ import {
   able,
   activeInjuries,
   rollOptions,
+  rollModifiers,
   canRetry,
   diceCount,
   grade,
@@ -619,11 +620,23 @@ export async function weave(
   ) => {
     const x = { ...r.pc[who], ...changes[who] }
     const carry = approach ? 0 : (x.approach?.carry ?? 0)
+    // Only the initiating soldier's own test gets this choice. Area responses
+    // and other owners' rolls are separate, even when the caster is in the area.
+    const ownTest = who === k && ['study', 'finding', 'guilt', 'resist', 'abjure'].includes(m.action)
+    const adjust = ownTest ? m.choices.adjust : 0
+    const plus = x.battleEdge ? ['Company victory'] : []
+    const minus = snags(x, skill, combat)
     if (carry) {
       approach = x.approach
-      lines.push('Previous approach · ' + (carry > 0 ? 'Edge' : 'Snag') + ' · ' + r.names[who])
+      const sources = carry > 0 ? plus : minus
+      sources.push('Previous approach')
+      if (!adjust)
+        lines.push('Previous approach · ' + (carry > 0 ? 'Edge' : 'Snag') + ' · ' + r.names[who])
     }
-    const net = extra + carry + Number(x.battleEdge) - snags(x, skill, combat).length
+    if (extra > 0) plus.push('Tutor and grimoire')
+    if (extra < 0) minus.push(...Array(-extra).fill(m.action))
+    const { net, modifiers } = rollModifiers(plus, minus, adjust)
+    if (adjust) lines.push(...modifiers)
     const useEdge =
       net > 0 && net < 3 && !cost && x.stress < 4 && field.responseRisk && who !== k
         ? await field.responseRisk(who, skill)
@@ -1387,7 +1400,7 @@ export async function weave(
           ...s.anchors,
           {
             id: m.id,
-            choices: { ...c, mode: 'auto', ruling: undefined },
+            choices: { ...c, mode: 'auto', ruling: undefined, adjust: undefined },
             condition: c.trigger!,
             activation: c.activation === 'item' ? 'item' : 'condition',
             power,
@@ -1418,7 +1431,7 @@ export async function weave(
             ...s.blends,
             {
               id: m.id,
-              choices: { ...c, mode: 'auto', ruling: undefined },
+              choices: { ...c, mode: 'auto', ruling: undefined, adjust: undefined },
               partner: key(r, partner),
               round: combat ? f.round : 0,
               encounter: field.encounter ?? '',

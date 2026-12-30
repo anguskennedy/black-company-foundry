@@ -7,6 +7,7 @@ import { quality, weaponKey } from './equipment'
 import {
   activeInjuries,
   diceCount,
+  modifier,
   modes,
   rollOptions,
   sheetDamage,
@@ -17,7 +18,7 @@ import {
   type Test,
   type TestOptions,
 } from './play'
-import { RollRuling } from './roll-ruling'
+import { RollAdjustment, RollRuling } from './roll-ruling'
 import { circumstances, techniques, trait, twoHanded } from './traits'
 
 // Keep every attack ID for the rules and chat, but list the physical item once.
@@ -51,10 +52,6 @@ export const advice = {
   snag: 'Keep the worse outcome.',
   pay: 'Take 1 stress now to roll once.',
 }
-export function modifier(n: number) {
-  if (!n) return 'No Edges or Snags'
-  return Math.abs(n) + (n > 0 ? ' Edge' : ' Snag') + (Math.abs(n) === 1 ? '' : 's')
-}
 
 export function RollDialog({ s, soldier, choices, gm, combat, cancel, submit }: Props) {
   const [primary] = choices
@@ -62,6 +59,7 @@ export function RollDialog({ s, soldier, choices, gm, combat, cancel, submit }: 
   const [manual, setManual] = useState<Mode>()
   const [context, setContext] = useState<string[]>([])
   const [ruling, setRuling] = useState<number>()
+  const [adjust, setAdjust] = useState(0)
   const [confirmedReach, confirmReach] = useState(0)
   const [feat, setFeat] = useState('')
   const base = choices.find((t) => t.id === selected) ?? primary
@@ -72,13 +70,14 @@ export function RollDialog({ s, soldier, choices, gm, combat, cancel, submit }: 
   const situations = circumstances(s, base)
   const reach = forceRange(s, base.weapon?.ammunition?.id)
   const selection = {
+    adjust,
     ruling: gm ? ruling : undefined,
     forceInRange: reach > 0 && confirmedReach === reach,
     combat: combat || !!base.weapon || base.id === 'dodge',
     feat: options.includes(feat) ? feat : '',
     context: context.filter((k) => situations.some((x) => x.name === k)),
   }
-  const { test, plus, minus, mode: auto, net, fixed } = sheetPlan(s, base, selection)
+  const { test, modifiers, mode: auto, net, fixed } = sheetPlan(s, base, selection)
   const legal = rollOptions(s, net, fixed)
   const mode = manual && legal.includes(manual) ? manual : auto
   const reason = testBlock(s, test, mode, net)
@@ -176,20 +175,21 @@ export function RollDialog({ s, soldier, choices, gm, combat, cancel, submit }: 
           {x.name} · {x.label} ({x.value > 0 ? 'Edge' : 'Snag'})
         </label>
       ))}
+      <RollAdjustment
+        value={adjust}
+        disabled={selection.ruling !== undefined}
+        change={(n) => {
+          setAdjust(n)
+          setManual(undefined)
+        }}
+      />
       <div className="bc-roll-mod" aria-live="polite">
         <span>{selection.ruling !== undefined ? 'GM override' : 'Modifiers'}</span>
         <b>{modifier(net)}</b>
       </div>
-      {selection.ruling === undefined && (plus.length > 0 || minus.length > 0) && (
-        <small>
-          {[
-            plus.length && 'Edge from ' + plus.join(', '),
-            minus.length && 'Snag from ' + minus.join(', '),
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </small>
-      )}
+      {modifiers.map((line) => (
+        <small key={line}>{line}</small>
+      ))}
       {gm && (
         <details>
           <summary>GM override</summary>

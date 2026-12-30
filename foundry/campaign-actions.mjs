@@ -1,4 +1,4 @@
-import { snapshot, checkApproach, withApproach, checkRuling } from './approach.mjs'
+import { snapshot, checkApproach, withApproach } from './approach.mjs'
 import { awaiting } from './session'
 import { inCombat } from './encounter.mjs'
 import { advancement, fieldPlan, fieldResult, marked, accept } from './campaign'
@@ -145,7 +145,6 @@ async function applyField(before, roller, m, result) {
 async function field(before, roller, m) {
   const { party, actors } = before
   if (!party[roller]?.owned) throw Error('Choose a soldier you own.')
-  if (m.adjust) checkRuling(m.adjust)
   const { test, mode: how } = fieldPlan(party, roller, m)
   const visibility = mode(),
     manual = !publicMode()
@@ -205,7 +204,6 @@ export async function reviewTreatment(message) {
     )
   )
     throw Error('Treatment or participants changed.')
-  if (m.adjust) checkRuling(m.adjust, false)
   checkApproach(request.approach)
   const plan = fieldPlan(party, roller, m),
     rolls = message.rolls

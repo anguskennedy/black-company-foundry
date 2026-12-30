@@ -394,7 +394,7 @@ await rehearsal(async ({ url, world, version }) => {
               edge: false,
               armour: false,
               pay: false,
-              adjust: 0,
+              adjust: -1,
             },
           })
         } finally {
@@ -414,6 +414,8 @@ await rehearsal(async ({ url, world, version }) => {
     await capture(gm, 'field')
     await proposals.first().dblclick()
     const benefit = gm.locator('dialog[open] select[name="benefit"]')
+    await benefit.waitFor()
+    assert.match(await gm.locator('dialog[open]:has(select[name="benefit"])').innerText(), /Added 1 Snag/)
     await benefit.selectOption('double')
     await gm.getByRole('button', { name: 'Apply result', exact: true }).last().click()
     for (const page of clients)

@@ -1,4 +1,5 @@
 import { trait } from './traits'
+import { RollAdjustment } from './roll-ruling'
 import { quality } from './equipment'
 import { canRoll, type Live } from './play'
 import type { Enemy } from './enemies'
@@ -61,7 +62,7 @@ export function AttackOptions({
   )
 }
 
-export function RollOptions({ s, p, m, update, gm }: Props & { gm: boolean }) {
+export function RollOptions({ s, p, m, update }: Props) {
   return (
     <>
       {p.feats.length > 0 && (
@@ -108,19 +109,8 @@ export function RollOptions({ s, p, m, update, gm }: Props & { gm: boolean }) {
           </select>
         </label>
       )}
-      {gm && p.test && !p.magic && (
-        <label>
-          {p.defending ? 'Defender situation' : 'Situation'}
-          <select value={m.adjust} onChange={(e) => update({ adjust: +e.target.value })}>
-            {[-3, -2, -1, 0, 1, 2, 3].map((i) => (
-              <option key={i} value={i}>
-                {i === 0
-                  ? 'No adjustment'
-                  : Math.abs(i) + (i > 0 ? ' Edge' : ' Snag') + (Math.abs(i) > 1 ? 's' : '')}
-              </option>
-            ))}
-          </select>
-        </label>
+      {p.test && (
+        <RollAdjustment value={m.adjust} change={(adjust) => update({ adjust, pay: false })} />
       )}
       {p.test &&
         !p.magic?.choices.exertion &&

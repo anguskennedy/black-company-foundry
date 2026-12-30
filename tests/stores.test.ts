@@ -179,6 +179,9 @@ test('p. 29 · loot earns 10% and only a successful Haggler gets half again', ()
   a.seasoned = true
   a.serviceFeats = [{ name: 'Haggler', id: 'haggler', choices: [], effect: '' }]
   expect(moneyPlan(book, party, haggle).plus).toEqual(['Haggler'])
+  const opposed = { ...haggle, adjust: -1 }
+  expect(moneyPlan(book, party, opposed).mode).toBe('normal')
+  expect(moneyRoll(book, party, opposed, [22]).lines).toContain('Added 1 Snag · Even')
   const good = transaction(book, party, haggle, moneyRoll(book, party, haggle, [99, 22]))
   expect(good.patches.a.wallet).toEqual([115, 0, 0])
   expect(good.patches.a.stock?.find((x) => x.id === 'sword')?.quantity).toBe(0)

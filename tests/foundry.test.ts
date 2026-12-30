@@ -21,6 +21,21 @@ import { RollDialog, weaponGroups } from '../foundry/roll-dialog'
 const soldier = shared(example())
 const getStitch = () => newSoldier(readSoldier(JSON.stringify(soldier)))
 
+test('extra circumstances stack with automatic sources for one roll and a GM can override the total', () => {
+  const s = getStitch()
+  const test = actions(s).checks.find((t) => t.skill === 'command')!
+  s.approach = { carry: -1, revision: 2 }
+  const even = sheetPlan(s, test, { adjust: 1 })
+  expect(even).toMatchObject({ mode: 'normal', net: 0 })
+  expect(even.modifiers).toEqual(['Snag · Previous approach', 'Added 1 Edge · Even'])
+  expect(sheetPlan(s, test)).toMatchObject({ mode: 'snag', net: -1 })
+  expect(sheetPlan(s, test, { adjust: 3 })).toMatchObject({ mode: 'edge', net: 2 })
+  expect(sheetPlan(s, test, { adjust: 1, ruling: -3 })).toMatchObject({ mode: 'snag', net: -3 })
+  expect(() => resolveTest(s, test, 'pay', [20], -3)).toThrow()
+  for (const adjust of [-4, 4, 1.5, NaN, Infinity, '1' as unknown as number])
+    expect(() => sheetPlan(s, test, { adjust })).toThrow(/Edges/)
+})
+
 test('create a live soldier without sharing references with the initial ratings', () => {
   const s = getStitch()
   const { checks, attacks, specials } = actions(s)

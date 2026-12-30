@@ -36,6 +36,7 @@ import {
   usesShield,
   usableArms,
   resolveTest,
+  rollModifiers,
   snags,
   stresses,
   type Live,
@@ -759,22 +760,16 @@ export function preview(f: Fight, r: Roster, m: Move) {
     if (attack && !attack.ranged && reply && arm.range)
       errors.push('Select a melee counter weapon.')
   }
-  if (m.adjust) (m.adjust > 0 ? plus : minus).push(...Array(Math.abs(m.adjust)).fill('GM'))
-  if ((attack || defending) && has(n, 'Canny') && plus.length) {
-    plus.pop()
-    reasons.push('Canny cancels one Edge.')
-  }
   if (called && attack) {
-    if (minus.length) {
+    if (minus.length || m.adjust < 0) {
       called = false
       errors.push('A called shot requires no existing Snag.')
     } else minus.push('Called shot')
   }
-  if (test) {
-    if (plus.length) reasons.push('Edge · ' + plus.join(', '))
-    if (minus.length) reasons.push('Snag · ' + minus.join(', '))
-  }
-  let net = plus.length - minus.length
+  const canny = !!(attack || defending) && has(n, 'Canny')
+  const { modifiers, net: ordinaryNet } = rollModifiers(plus, minus, test ? m.adjust : 0, undefined, canny)
+  if (test) reasons.push(...modifiers)
+  let net = ordinaryNet
   let mode: Mode =
     net < 0
       ? m.pay && canRoll(s, 'pay', net) && !aid && !fixed
@@ -819,6 +814,7 @@ export function preview(f: Fight, r: Roster, m: Move) {
         ...basic,
         target: foe,
         pressure: m.pressure,
+        adjust: m.adjust,
         sourceArea: m.sourceArea,
         ingredient: spell.hit > 1,
         exertion: spell.hit === 3 || spell.range === 20,
@@ -831,8 +827,7 @@ export function preview(f: Fight, r: Roster, m: Move) {
       const control = spellPlan(s, id, magic.choices)
       if (control.test) {
         net = control.net
-        if (control.advantages.length) reasons.push('Edge · ' + control.advantages.join(', '))
-        if (control.causes.length) reasons.push('Snag · ' + control.causes.join(', '))
+        reasons.push(...control.modifiers)
         if (m.pay && control.options.includes('pay')) magic.choices.mode = 'pay'
         else if (!m.edge && control.options.includes('normal')) magic.choices.mode = 'normal'
       }
@@ -937,9 +932,12 @@ export function preview(f: Fight, r: Roster, m: Move) {
   return {
     name,
     impact,
-    // The GM confirms special inscriptions and any nonstandard counter weapon.
+    // A manually adjusted player attack needs the same review as other table rulings.
     standardAttack:
-      !!attack && !m.trueName && m.arm === combatArms(n, v.unhorsed).findIndex((a) => !a.range),
+      !!attack &&
+      !m.adjust &&
+      !m.trueName &&
+      m.arm === combatArms(n, v.unhorsed).findIndex((a) => !a.range),
     victim,
     strikeTarget,
     grappling,
@@ -950,6 +948,7 @@ export function preview(f: Fight, r: Roster, m: Move) {
     mode,
     errors,
     reasons,
+    modifiers,
     feats,
     fixed,
     riposte,
@@ -1143,7 +1142,7 @@ export function resolve(
   if (first && !magic)
     lines.push('Stubborn · ' + first.join(', ') + ' failed. Retried for 1 stress.')
   if (p.fixed) lines.push(p.fixed + ' · Risk 1 stress.')
-  if (roll) lines.push(...p.reasons.filter((x) => x.startsWith('Snag ·') || x.startsWith('Edge ·')))
+  if (roll) lines.push(...p.modifiers)
   if (roll)
     lines.push(
       p.test!.name +

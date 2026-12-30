@@ -1,6 +1,6 @@
 # The Black Company for Foundry
 
-Playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · [System 1.1.11](TABLE-GUIDE.md#install-on-the-forge)
+Playtest 3.1 · Foundry VTT 14 Stable 13, build 371 · [System 1.1.12](TABLE-GUIDE.md#install-on-the-forge)
 
 **[Start your first session](TABLE-GUIDE.md)** · [Player reference](TABLE-GUIDE.md#player-reference) · [If play stalls](TABLE-GUIDE.md#if-play-stalls) · [Multiplayer checks](playtests/MULTIPLAYER.md)
 
@@ -14,6 +14,12 @@ Open **Actors → Table & guide** or use the Table button in a sheet or encounte
 | Cast a spell | [Shared sorcery](#shared-sorcery-in-060) · [Persistent sorcery](#persistent-sorcery) · [Counterspells](#changes-in-0132) |
 | After the fight | [Treatment](#care-and-recovery) · [Trauma](#trauma) · [Advancement](#advancement-and-milestones) |
 | Try a sample | [Stitch](#play-stitch) · [Flint](#play-flint) · [Optional encounter](#optional-sample) |
+
+## Adding Edges and Snags
+
+Agree the circumstances with the GM before rolling. Choose **Additional Edges/Snags** for up to three extra Edges or Snags on this test. For example, if the GM grants an Edge for high ground and the target has a shield, select **1 Edge**. The preview shows the enemy shield and the added Edge cancelling out. Leave automatic sources and any circumstances you already ticked out of this count.
+
+Use the same control on the soldier sheet, in combat, for group tests, treatment, trauma, objectives, hazards, money tests, Power rolls and scrounging. Check the stress choice before rolling. Chat shows the sources and the adjustment. The GM reviews adjusted player attacks after the dice land, even when other attacks apply automatically. Only the GM can override the net result. GM-issued requests use the choices set when the GM calls for the roll.
 
 ## Player enlistment
 
@@ -438,7 +444,7 @@ This release fixes the [ten cases from the 0.3.1 audit](RULEBOOK-AUDIT.md#ten-re
 - **Acting and recovering** · Dying soldiers can roll **Stay alive** even when unconscious. Lost soldiers can take the follow-up Power test. Slain soldiers cannot roll. Under **Wounds**, healing to Wounded or better moves temporary locations to **Previous injuries**. Permanent flaws and unconsciousness remain separate.
 - **Applying hits** · Use **Apply hit** for a real blow. A new Wounded or Maimed result costs the next action, even across a round boundary. Use the header controls for corrections. The encounter recognises wounds already present at the start.
 - **Treatment** · Damage clears Treated even if Toughened prevents escalation. Armour that stops the whole hit preserves Treated. First aid can stabilise a Sick patient and prevent infection, but cannot heal them past Maimed or relieve their stress.
-- **Enemy turns** · Guarded foes can reload, move or hold after their shared attacks run out. The GM can choose **End enemy actions** once no attacks remain. Long range blocks a called shot. For another disadvantage on the attacker, tick **Additional enemy Snag**. Use **Defender situation** for the soldier's own modifiers. The skirmish uses the remaining Snags after cancellation to determine stress payment.
+- **Enemy turns** · Guarded foes can reload, move or hold after their shared attacks run out. The GM can choose **End enemy actions** once no attacks remain. Long range blocks a called shot. For another disadvantage on the attacker, tick **Additional enemy Snag**. Use **Additional Edges/Snags** for the soldier's own modifiers. The skirmish uses the remaining Snags after cancellation to determine stress payment.
 - **Sorcery** · Pick **Blast energy** before casting. Only the selected energy spends an ingredient when required. Cancel a prepared spell from the board or the sheet during a skirmish. Either route spends one action and ends concentration. A player submits it for GM approval. Do not record a second action. Eligible preparation and ritual stress are returned separately.
 
 ## Optional sample
@@ -470,13 +476,13 @@ Sergeant Rusk is holding the crossing while a courier escapes. Stitch and Flint 
 
 ### Running the table
 
-- **Movement.** Drag tokens on the map. One square is one yard on this map. On other scenes the board converts feet and metres to yards and treats other units as yards. The panel measures between token centres at the saved positions, even while the map animates. Melee allows a short jog within 10 yards. Confirm the route, cover and line of sight at the table. Use **Situation** for additional Edges or Snags. For a sprint or an action resolved separately choose **Move, ready or other action**. Check the position before recovering a thrown weapon.
+- **Movement.** Drag tokens on the map. One square is one yard on this map. On other scenes the board converts feet and metres to yards and treats other units as yards. The panel measures between token centres at the saved positions, even while the map animates. Melee allows a short jog within 10 yards. Confirm the route, cover and line of sight at the table. Use **Additional Edges/Snags** for circumstances agreed at the table. For a sprint or an action resolved separately choose **Move, ready or other action**. Check the position before recovering a thrown weapon.
 - **First aid.** Choose a patient to see the distance from the medic and the patient's condition. The GM checks physical reach. Unconscious patients can still receive treatment and roll Luck to stay alive.
 - **Unconsciousness.** A Maimed or Dying head hit marks the soldier unconscious. A GM can also use **GM rulings** on the board or **Wounds → Unconscious** on the sheet. The soldier loses concentration and held spells, leaves the action order and cannot be selected for an enemy attack. First aid stabilises a patient without waking them. When they recover, use **Wake** under GM rulings or clear the checkbox. The injury remains until healed.
 - **Map markers.** Amber **FLED** marks a retreat. Red **DOWN** marks a fallen enemy. Soldiers show **KO**, **DYING**, **SLAIN** or **OUT** as applicable. These follow the linked Actor, including on undo and replay. The token stays in place.
 - **Rulings.** Four successes represents a few enemies with moderate resolve. Each unused Aggressive foe may attack. This build rounds half the remaining Guarded foes up. The GM chooses which act. Retreat uses the first eligible ally in roster order. Weapons use their listed critical damage. The GM judges critical stress changes from danger, trauma, unconsciousness, special feats and larger battles. Correct health or retreat on the sheets, spent actions under **GM rulings** and Momentum with the flame button.
 - **Sorcery.** The board resolves single-target Blast, including control, stress and damage. A spell can remove a foe but does not automatically earn Momentum or an attack success. Use **+1 success** when it advances the objective. For other spells and prepared releases use **Flint → Spells**. A shared cast spends the action. Use **Record a manual spell ruling** only for a separately adjudicated action.
-- **Players.** The GM can play both soldiers. For separate players use **Configure Ownership** on the corresponding Actor to grant Owner access. Use Public chat for the shared board. The GM's actions apply immediately. A player rolls for their soldier, then the GM uses **Review action** on the chat card and confirms the result. With **Automatically apply player attacks** enabled in the world’s system settings, the active GM applies validated public weapon attacks from either the sheet or board. Other actions, alternative counter weapons and inscribed true names still require review. Finish one action before rolling the next. Stale proposals are rejected. Keep private information off this shared board.
+- **Players.** The GM can play both soldiers. For separate players use **Configure Ownership** on the corresponding Actor to grant Owner access. Use Public chat for the shared board. The GM's actions apply immediately. A player rolls for their soldier, then the GM uses **Review action** on the chat card and confirms the result. With **Automatically apply player attacks** enabled in the world’s system settings, the active GM applies validated public weapon attacks from either the sheet or board. Attacks with manual Edges or Snags, alternative counter weapons, inscribed true names and other actions still require review. Finish one action before rolling the next. Stale proposals are rejected. Keep private information off this shared board.
 
 ## Play Flint
 

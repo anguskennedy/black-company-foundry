@@ -6,7 +6,7 @@ import {
   activeInjuries,
   blocked,
   rollOptions,
-  ruledNet,
+  rollModifiers,
   canRetry,
   damage,
   modes,
@@ -33,6 +33,7 @@ export type Choices = {
   note?: string
   item?: string
   ruling?: number
+  adjust?: number
   counterId?: string
   fireLuck?: Record<string, { pc?: string; risk?: boolean; enemy?: boolean }>
   alteration?: string
@@ -459,7 +460,7 @@ export function plan(s: Live, id: string, c: Choices = basic, prepare = false, u
     Boolean,
   ) as string[]
   if (s.approach) (s.approach.carry > 0 ? advantages : causes).push('Previous approach')
-  const net = ruledNet(advantages.length - causes.length, c.ruling)
+  const { net, modifiers } = rollModifiers(advantages, causes, c.adjust, c.ruling)
   const options = rollOptions(s, net, !!(c.exertion || costly))
   const mode: Mode = !check ? 'normal' : c.mode === 'auto' ? options[0] : c.mode
   const risk = check && (mode === 'edge' || mode === 'pay')
@@ -537,6 +538,7 @@ export function plan(s: Live, id: string, c: Choices = basic, prepare = false, u
     triggers,
     causes,
     advantages,
+    modifiers,
     options,
     net,
     sources,
@@ -580,12 +582,18 @@ export function extraEffects(s: Live, req: Request) {
     return [{ bonus, label }]
   })
 }
-export function scroungePlan(s: Live, risk: boolean) {
+export function scroungePlan(s: Live, choice: Choices['mode'], adjust = 0) {
   const sources = ['Lucky', 'Trick Bag'].filter((name) => featsOf(s).some((f) => f.name === name))
   if (s.battleEdge) sources.push('Company victory')
-  const mode: Mode =
-    sources.length >= 3 ? 'free' : sources.length && risk && s.stress < 4 ? 'edge' : 'normal'
-  return { sources, mode }
+  const { net, modifiers } = rollModifiers(sources, [], adjust)
+  const options = rollOptions(s, net)
+  const mode =
+    choice !== 'auto' && options.includes(choice)
+      ? choice
+      : options.includes('normal')
+        ? 'normal'
+        : options[0]
+  return { net, modifiers, mode, options }
 }
 
 export function magicTest(s: Live, req: Request): { test?: Test; mode: Mode; net?: number } {
@@ -610,9 +618,11 @@ export function magicTest(s: Live, req: Request): { test?: Test; mode: Mode; net
   }
   if (action === 'scrounge') {
     if (!s.spent.includes(id)) throw Error('This spell already has its ingredient.')
+    const { mode, net } = scroungePlan(s, c.mode, c.adjust)
     return {
       test: { id: 'scrounge', name: sp.name, skill: 'luck', rating: 50, detail: '' },
-      mode: scroungePlan(s, c.mode === 'edge').mode,
+      mode,
+      net,
     }
   }
   return { mode: 'normal' }
@@ -667,9 +677,7 @@ export function resolveMagic(
   if (result) {
     if (test?.skill === 'power') {
       const p = plan(s, id, c, action === 'prepare')
-      if (p.advantages.length) lines.push('Edge · ' + p.advantages.join(', '))
-      if (p.causes.length) lines.push('Snag · ' + p.causes.join(', '))
-      if (c.ruling !== undefined) lines.push('GM ruling · net ' + c.ruling)
+      lines.push(...p.modifiers)
     }
     if (s.battleEdge) changes.battleEdge = false
     if (result.changes['skills.power.advancement']) {
@@ -742,9 +750,7 @@ export function resolveMagic(
     case 'scrounge': {
       title = 'Scrounge · ' + sp.name
       outcome = result?.ok ? 'Ingredient replenished' : 'Still out of ingredients'
-      const { sources } = scroungePlan(s, c.mode === 'edge')
-      if (sources.length)
-        lines.push((mode === 'normal' ? 'Edge unused · ' : 'Edge · ') + sources.join(' + '))
+      lines.push(...scroungePlan(s, c.mode, c.adjust).modifiers)
       if (result?.ok) changes.spent = s.spent.filter((key) => key !== id)
       if (result?.changes.stress) stress = gain(stress)
       break
@@ -796,7 +802,12 @@ export function resolveMagic(
             details: p.details,
             focused: p.duration === 'Concentration',
             absorbed,
-            formula: JSON.stringify({ ...(augmented ?? c), mode: 'auto', ruling: undefined }),
+            formula: JSON.stringify({
+              ...(augmented ?? c),
+              mode: 'auto',
+              ruling: undefined,
+              adjust: undefined,
+            }),
           },
         ]
         stress = gain(stress)

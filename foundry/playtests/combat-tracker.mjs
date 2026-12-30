@@ -219,6 +219,15 @@ await rehearsal(async (world) => {
     await pop.getByLabel('Tactic').selectOption('called')
     await expect(pop).toContainText('Called shot')
     await pop.getByLabel('Tactic').selectOption('ordinary')
+    await gm.evaluate(async () => {
+      await game.settings.set('black-company', 'autoApplyAttacks', true)
+    })
+    await player.waitForFunction(() => game.settings.get('black-company', 'autoApplyAttacks'))
+    await expect(pop).toContainText('applies automatically')
+    await pop.getByLabel('Additional Edges/Snags').selectOption('1')
+    await expect(pop).toContainText('GM reviews')
+    await expect(pop).toContainText('Added 1 Edge')
+    await expect(pop.getByLabel('Risk 1 stress for Edge')).toBeChecked()
     await pop.screenshot({ path: 'tmp/foundry-combat/target.png' })
     await rollOnce(true)
     await gm.waitForFunction(() =>
@@ -232,6 +241,9 @@ await rehearsal(async (world) => {
     assert.deepEqual(await damage(gm), [0, 0])
     await tab(gm, 'chat')
     await gm.getByRole('button', { name: 'Review action', exact: true }).last().click()
+    await expect(gm.getByRole('dialog').filter({ hasText: 'Apply player action?' })).toContainText(
+      'Added 1 Edge',
+    )
     await gm.getByRole('button', { name: 'Apply result', exact: true }).last().click()
     await expect.poll(() => damage(player)).toEqual([0, 4])
     await player.waitForFunction(() =>
@@ -247,12 +259,9 @@ await rehearsal(async (world) => {
     console.log(
       'Native targeting, multiple targets, live range, duplicate guards, manual approval and Undo passed',
     )
-    await gm.evaluate(async () => {
-      await game.settings.set('black-company', 'autoApplyAttacks', true)
-    })
-    await player.waitForFunction(() => game.settings.get('black-company', 'autoApplyAttacks'))
     await aim(near)
     await sword.click()
+    await expect(pop.getByLabel('Additional Edges/Snags')).toHaveValue('0')
     await expect(pop).toContainText('applies automatically')
     await rollOnce(false)
     await player.waitForFunction(
@@ -306,6 +315,15 @@ await rehearsal(async (world) => {
       await expect(button(board(page), 'Edit encounter')).toHaveCount(page === gm ? 1 : 0)
     }
     assert.equal(await gm.evaluate(() => game.combats.size), 1)
+    const action = board(player).getByRole('combobox', { name: 'Action', exact: true })
+    await action.selectOption('task')
+    await board(player).getByRole('combobox', { name: 'Skill', exact: true }).selectOption('command')
+    await board(player).getByLabel('Additional Edges/Snags').selectOption('-1')
+    await expect(board(player)).toContainText('Added 1 Snag')
+    await board(player).getByLabel('Take 1 stress to ignore Snags').check()
+    await expect(board(player).getByRole('button', { name: /Test · .*Take stress/ })).toBeEnabled()
+    await action.selectOption('weapon-sword')
+    await expect(board(player).getByLabel('Additional Edges/Snags')).toHaveValue('0')
     await board(gm).getByText('GM rulings', { exact: true }).click()
     await button(board(gm), 'Guard · spend').click()
     await button(board(gm), 'Guard · 2 · spend').click()

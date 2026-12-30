@@ -38,6 +38,7 @@ export type Move = {
   dropped?: string
   skill?: Skill
   mode?: Mode
+  adjust?: number
   period?: number
 }
 export const samples: Record<string, number> = {
@@ -178,7 +179,7 @@ export function moneyPlan(book: RecordBook, party: Party, m: Move) {
   const p = sheetPlan(
     s,
     { id: m.action, skill, name, rating: s.skills[skill].rating, detail: '' },
-    { context },
+    { context, adjust: m.adjust },
   )
   const options = rollOptions(s, p.net, p.fixed)
   const mode = m.mode ?? p.mode
@@ -213,8 +214,7 @@ export function moneyRoll(
       dice.join(' / ') +
       ' · ' +
       roll.outcome,
-    ...p.plus.map((x) => 'Edge · ' + x),
-    ...p.minus.map((x) => 'Snag · ' + x),
+    ...p.modifiers,
     ...roll.hints,
   ]
   return { roll, lines, faces }

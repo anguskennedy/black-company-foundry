@@ -81,6 +81,19 @@ const rollHelp = [
   ],
 ]
 
+const modifierHelp = [
+  [
+    7,
+    rollHelp[1][2],
+    'Check the circumstances that apply. Use <strong>Additional Edges/Snags</strong> for any extra advantage or difficulty agreed with the GM. Count each source once. Edges and Snags cancel in pairs. For a battleaxe, choose Two-handed to use Heft. Heft adds one damage step and risks one stress on failure.',
+  ],
+  [
+    8,
+    rollHelp[7][2],
+    'The GM reviews attacks with manual Edges or Snags even when ordinary attacks apply automatically. Once chat shows the result was applied, the encounter includes the damage, any counterattack and spent actions.',
+  ],
+]
+
 page(
   'Start here',
   'The Black Company',
@@ -184,7 +197,7 @@ page(
   <p><strong>Say what you’re trying to do.</strong> Agree a skill and the consequences with the GM. For a shared roll, set chat to <strong>Public</strong>.</p>
   <ol>
     <li>Open <strong>In play</strong> and click the skill’s <strong>name or percentage</strong>. The little square beside it marks advancement.</li>
-    <li>${rollHelp[1][2]}</li>
+    <li>${modifierHelp[0][2]}</li>
     <li>${rollHelp[2][2]} <strong>Roll d100</strong> or <strong>Roll 2d100</strong> once. Read the result in chat.</li>
   </ol>
   <blockquote><p><strong>Example.</strong> You’re slipping past a sentry with Stealth 60%. A 42 succeeds. A 71 fails. A 55 is a critical success and a 77 is a critical failure. A roll at or below your rating succeeds. Doubles, 01 and 100 are critical.</p></blockquote>
@@ -201,7 +214,7 @@ page(
   <p>${rollHelp[5][2]} ${rollHelp[3][2]}</p>
   <ol>
     <li>${rollHelp[6][2]}</li>
-    <li>${rollHelp[7][2]}</li>
+    <li>${modifierHelp[1][2]}</li>
     <li>${rollHelp[8][2]}</li>
   </ol>
   <blockquote><p><strong>Already applied on the board?</strong> Leave the damage track alone. Use <strong>Wounds → Incoming hit</strong> only for a hit you need to record manually. Select the hit before armour, mark Piercing if appropriate and choose <strong>Apply hit</strong> once.</p></blockquote>
@@ -237,7 +250,7 @@ const journalId = 'bcSoldiersGuide1'
 
 async function updateGuideHelp(book) {
   const changes = new Map()
-  for (const [n, old, next] of [joinHelp, ...draftHelp, ...rollHelp]) {
+  for (const [n, old, next] of [joinHelp, ...draftHelp, ...rollHelp, ...modifierHelp]) {
     const page = book.pages.get(chapters[n - 1]._id)
     if (!page) continue
     const text = changes.get(page.id) ?? page.text.content

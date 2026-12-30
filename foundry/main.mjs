@@ -314,7 +314,7 @@ class SoldierSheet extends reactWindow(foundry.applications.sheets.ActorSheetV2)
       .flat()
       .find((t) => t.id === key)
     if (!base) throw Error('Choose a current test.')
-    const { test, net, plus, minus } = sheetPlan(s, base, {
+    const { test, net, modifiers } = sheetPlan(s, base, {
       ...opts,
       combat: inCombat(this.actor) || !!base.weapon || base.id === 'dodge',
     })
@@ -326,9 +326,7 @@ class SoldierSheet extends reactWindow(foundry.applications.sheets.ActorSheetV2)
       ? reviewedDice(review, mode)
       : await testRoll(s, test, mode, messageMode)
     const result = resolveTest(s, test, mode, dice, net, first)
-    if (opts.ruling !== undefined) result.hints.push('GM ruling · net ' + net)
-    if (plus.length) result.hints.push('Edge · ' + plus.join(', '))
-    if (minus.length) result.hints.push('Snag · ' + minus.join(', '))
+    result.hints.push(...modifiers)
     const manual = !['public', 'ic'].includes(messageMode)
     let changes = { ...result.changes, ...expend(s, test, result) }
     if (s.focus.id && (test.weapon || test.id === 'dodge')) {

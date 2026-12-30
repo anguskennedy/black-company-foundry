@@ -339,6 +339,14 @@ test('Healing shortens rest and Vitality gives the Dying test an Edge', async ()
   v.r.pc.a.damage = 4
   expect(sheetPlan(v.r.pc.a, actions(v.r.pc.a).specials[0]).plus).toContain('Vitality')
 })
+test('the caster can add an Edge to offset a guilt Snag without changing the next test', async () => {
+  const v = field(false)
+  const order = { ...cast('', { adjust: 1 }, 'guilt'), amount: 1 }
+  const result = await weave(v, 'a', order, dice([15]), undefined, false)
+  expect(result.lines).toContain('Added 1 Edge · Even')
+  expect(result.lines).toContain('Snag · guilt')
+  await weave(v, 'a', { ...order, choices: basic }, dice([15, 28]))
+})
 test('study gates matching energies, applies time, learning costs, resilience and Power advancement', async () => {
   const v = field(false),
     s = v.r.pc.a

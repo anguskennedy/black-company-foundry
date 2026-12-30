@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { RollAdjustment } from './roll-ruling'
 import { cap, skills, type Skill } from '../src/rules/tables'
 import { SourceArea } from './source-area'
 import { Stores } from './stores-panel'
@@ -454,25 +455,7 @@ function FieldTest({
             </div>
           )}
           <div className="bc-line">
-            <label>
-              Situation
-              <select
-                disabled={!gm}
-                value={move.adjust}
-                onChange={(e) => edit({ adjust: Number(e.target.value) })}
-              >
-                {[-3, -2, -1, 0, 1, 2, 3].map((n) => (
-                  <option key={n} value={n}>
-                    {n === 0
-                      ? 'Even'
-                      : Math.abs(n) +
-                        ' ' +
-                        (n > 0 ? 'Edge' : 'Snag') +
-                        (Math.abs(n) > 1 ? 's' : '')}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <RollAdjustment value={move.adjust} change={(adjust) => edit({ adjust, pay: false })} />
             {plan && !plan.fixed && plan.net > 0 && plan.net < 3 && s.stress < 4 && (
               <label className="bc-check">
                 <input
@@ -560,7 +543,7 @@ function FieldTest({
                   className="bc-primary"
                   onClick={() => {
                     act({ kind: 'roll', move })
-                    edit({ adjust: 0 })
+                    edit({ adjust: 0, pay: false })
                   }}
                 >
                   {gm ? 'Roll and apply' : 'Roll for GM review'}

@@ -36,7 +36,9 @@ Open **Actors → Table & guide** for the quick guide and requests awaiting your
 
 Click a skill or weapon under **In play**. Check the roll and any grip, technique or stress choices. Only the GM sees **GM override**. Choose **Roll d100** or **Roll 2d100** to roll, or press **Escape** to cancel. In combat, target a single opponent on the map or choose one in the weapon pop-up. Check the range and possible reply. Roll once using Public chat.
 
-The GM can enable **Automatically apply player attacks** in **Configure Settings → The Black Company**. The active GM validates and applies public weapon attacks. Other actions, inscribed true names and alternative counter weapons still need review. Use **Undo** on the encounter board to reverse the last supported action.
+Agree any extra circumstances with the GM. Choose **Additional Edges/Snags** for this roll only. Leave out anything already counted in the preview. Check the total and the stress choice before rolling. Chat shows the adjustment.
+
+The GM can enable **Automatically apply player attacks** in **Configure Settings → The Black Company**. The active GM validates and applies public weapon attacks. Manual Edges or Snags, other actions, inscribed true names and alternative counter weapons still need review. Use **Undo** on the encounter board to reverse the last supported action.
 
 ## Run an encounter
 

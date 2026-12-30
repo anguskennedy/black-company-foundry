@@ -236,6 +236,18 @@ test('B11 · Lucky, Trick Bag and victory give a free scrounging Edge even when 
   expect(magicTest(s, take).mode).toBe('free')
   expect(resolveMagic(s, take, [86, 83]).changes).toEqual({ battleEdge: false })
 })
+test('spell modifiers affect just the current control or ingredient roll', () => {
+  const s = flint()
+  const choices = { ...basic, adjust: 1 }
+  expect(magicTest(s, req(fire, choices)).test).toBeUndefined()
+  expect(magicTest(s, req(fire, { ...choices, pressure: true })).mode).toBe('edge')
+  const prepared = resolveMagic(s, req(fire, { ...choices, adjust: 3 }, 'prepare'), [25, 30])
+  expect(JSON.parse(prepared.changes.prepared![0].formula!)).not.toHaveProperty('adjust')
+  s.spent = [fire]
+  const search = req(fire, { ...basic, adjust: -1, mode: 'pay' }, 'scrounge')
+  expect(resolveMagic(s, search, [40]).changes.stress).toBe(1)
+  expect(magicTest(s, req(fire, { ...search.choices, adjust: -3 }, 'scrounge')).mode).toBe('snag')
+})
 test('one ingredient per spell, Luck resupply, and exhaustion are independent', () => {
   const s = flint()
   Object.assign(s, resolveMagic(s, req(fire, blast), [42]).changes)

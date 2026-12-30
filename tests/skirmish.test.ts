@@ -132,6 +132,28 @@ test('critical melee miss triggers an automatic counter, mail, location, stress 
   })
 })
 
+test('manual combat modifiers are shown to the GM, including cancelled Edges and Blast control', () => {
+  const r = party(),
+    f = start(r)
+  const shot = { ...bolt, adjust: 1 }
+  expect(preview(f, r, bolt).standardAttack).toBe(true)
+  expect(preview(f, r, shot)).toMatchObject({ net: 1, mode: 'edge', standardAttack: false })
+  expect(resolve(f, r, shot, [92, 30]).lines).toContain('Added 1 Edge')
+  r.npc.wick = enemy('shock')
+  const cancelled = { ...sword, adjust: 1 }
+  expect(preview(f, r, cancelled).net).toBe(0)
+  expect(resolve(f, r, cancelled, [32]).lines).toEqual(
+    expect.arrayContaining(['Canny cancels one Edge.', 'Added 1 Edge · Even']),
+  )
+  const called = { ...sword, adjust: -1, stance: 'called' as const }
+  expect(preview(f, r, called).errors.join()).toContain('Snag')
+  const blast = { ...bolt, action: 'wound', distance: 8, adjust: -1 }
+  expect(preview(f, r, blast)).toMatchObject({ mode: 'snag', net: -1 })
+  expect(resolve(f, r, blast, [42, 32]).lines.filter((l) => l.includes('Added 1 Snag'))).toHaveLength(
+    1,
+  )
+})
+
 test('called shots, shields, Canny, careful stance and critical weapon values', () => {
   const r = party(),
     f = start(r)

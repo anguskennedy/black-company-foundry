@@ -1005,7 +1005,7 @@ export function BattleSheet({
                       ))}
                   </section>
                 )}
-                <RollOptions s={s} p={p} m={m} update={update} gm={gm} />
+                <RollOptions s={s} p={p} m={m} update={update} />
                 <div className="bc-formula" tabIndex={-1} data-section="resolve">
                   {p.impact && (
                     <small>

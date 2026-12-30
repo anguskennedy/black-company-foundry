@@ -1,4 +1,4 @@
-import { snapshot, checkApproach, withApproach, checkRuling } from './approach.mjs'
+import { snapshot, checkApproach, withApproach } from './approach.mjs'
 import { requireOpening, requireBoardAttack } from './anchors'
 import { ranks, settleRanks } from './ranks'
 import { tacticPlan, tacticResult } from './tactics'
@@ -1429,7 +1429,6 @@ export async function cancelInCombat(actor, id) {
   })
 }
 async function play(combat, before, m, verifyTarget) {
-  if (m.adjust) checkRuling(m.adjust)
   const plan = validateMove(before, m)
   if (verifyTarget && !plan.attack) throw Error('Choose a weapon attack.')
   const a = actorAt(combat, m.pc)
@@ -1501,7 +1500,6 @@ async function approve(message, automatic = false) {
     !actorAt(combat, m.pc)?.testUserPermission(message.author, 'OWNER')
   )
     throw Error('Expired action or wrong soldier.')
-  if (m.adjust) checkRuling(m.adjust, false)
   const plan = validateMove(before, m)
   if (automatic) {
     if (
@@ -1663,7 +1661,7 @@ export function demonstrationButton(row, enlistSamples) {
 export function registerEncounter() {
   game.settings.register(id, 'autoApplyAttacks', {
     name: 'Automatically apply player attacks',
-    hint: 'The active GM applies verified public weapon attacks from sheets and the encounter board. Other actions, true names and alternative counter weapons still need review.',
+    hint: 'The active GM applies verified public weapon attacks from sheets and the encounter board. Manual Edges or Snags, other actions, true names and alternative counter weapons still need review.',
     scope: 'world',
     config: true,
     type: Boolean,

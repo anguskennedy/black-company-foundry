@@ -64,6 +64,19 @@ function apply(s: Live, patch: Record<string, unknown>) {
   }
 }
 const group: Field = { ...initialField, participants: ['a', 'b'], skill: 'lore' }
+test('a group Command roll can use an extra Edge but a substitute already risks stress', () => {
+  const { party, a, b } = setup()
+  a.skills.command.rating = 40
+  b.skills.command.rating = 60
+  const order = { ...group, skill: 'command' as const, adjust: 1 }
+  expect(fieldPlan(party, 'a', order).mode).toBe('edge')
+  expect(fieldResult(party, 'a', order, [70, 81]).changes.a.stress).toBe(1)
+  expect(fieldPlan(party, 'b', order)).toMatchObject({ mode: 'normal', fixed: 'Substitute roller' })
+  const snag = { ...order, adjust: -1, pay: true }
+  expect(fieldPlan(party, 'a', snag).mode).toBe('pay')
+  expect(fieldPlan(party, 'b', snag).mode).toBe('snag')
+  expect(fieldPlan(party, 'a', { ...snag, adjust: -3 }).mode).toBe('snag')
+})
 test('group minimum, GM ties, voluntary substitution and one risk limit', () => {
   const { a, b, party, roll } = setup()
   expect(fieldPlan(party, 'a', group).fixed).toBe('')

@@ -4,8 +4,8 @@ import { cap } from '../src/rules/tables'
 import { pendingAnchors } from './anchors'
 import { AttackOptions, RollOptions } from './combat-options'
 import { combatArms } from './enemies'
-import { damage, diceCount, type Test } from './play'
-import { advice, modifier, WeaponModes } from './roll-dialog'
+import { damage, diceCount, modifier, type Test } from './play'
+import { advice, WeaponModes } from './roll-dialog'
 import { SheetDialog } from './sheet-dialog'
 import { move, options, preview, turn, unit, type Fight, type Move, type Roster } from './skirmish'
 
@@ -169,7 +169,7 @@ export function AttackDialog({ view, choices, gm, cancel, perform }: Props) {
                 </select>
               </label>
             )}
-            <RollOptions gm={gm} s={s} m={m} p={p} update={update} />
+            <RollOptions s={s} m={m} p={p} update={update} />
             {p.impact && (
               <div aria-live="polite" className="bc-roll-damage">
                 <div>

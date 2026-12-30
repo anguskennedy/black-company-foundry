@@ -426,7 +426,7 @@
   max-height: calc(100dvh - 24px);
   padding: 8px 22px;
 }
-.bc-window .bc-dialog :is(header, footer, .bc-roll-mod, .bc-roll-damage, .bc-roll-damage > div, details label) {
+.bc-window .bc-dialog :is(header, footer, .bc-adjustment, .bc-roll-mod, .bc-roll-damage, .bc-roll-damage > div, details label) {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -518,6 +518,11 @@
 }
 .bc-window .bc-roll details select {
   max-width: 100%;
+}
+.bc-window .bc-paper .bc-adjustment select {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 108px;
 }
 .bc-window .bc-dialog footer {
   padding: 13px 0 14px;

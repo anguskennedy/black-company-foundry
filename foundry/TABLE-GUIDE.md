@@ -1,6 +1,6 @@
 # First session in Foundry
 
-**The Black Company 1.1.11** · Playtest 3.1 · Foundry VTT 14 Stable 13, build 371
+**The Black Company 1.1.12** · Playtest 3.1 · Foundry VTT 14 Stable 13, build 371
 
 [Install on The Forge](#install-on-the-forge) · [Install locally](../README.md#install-for-development) · [Player reference](#player-reference) · [If play stalls](#if-play-stalls) · [Full reference](README.md)
 
@@ -68,13 +68,14 @@ The GM opens **Requests → Review field result**. Check the dice and the propos
 2. The GM chooses **Combat Encounters → New encounter**, reviews the participants and sides, sets an objective and chooses **Start encounter**. A field objective and an encounter each have their own progress. [Encounter setup and resolutions](README.md#running-an-encounter)
 3. Everyone can open the board from **Combat Encounters → Open encounter**. The same button shows the current round. Use **Round** for opening checks, **Roster** to select combatants, **Action** for options and **Roll details** to review the roll and costs. These shortcuts move within the board and preserve the current selection. **Roll details** appears when there is an action to resolve.
 4. The GM clears any permanent triggers before attacks. Target one enemy on the map and click a weapon on **In play**. You can also choose a visible opponent under **Target** in the pop-up. Check range, grip, attack options, possible wounds and the reply on a miss. Roll once in Public chat. The encounter board remains available for attacks and other actions.
-5. The GM reviews a player's proposal in **Table** or chat. A GM’s own action usually applies immediately. To automate public player weapon attacks, the GM can enable **Configure Settings → The Black Company → Automatically apply player attacks**. An active GM must be connected. Inscribed true names, alternative counter weapons and other actions still go to review. Check **Last action** and advance rounds on the board. Use **Undo** for the last supported change. **Replay** restores the encounter's starting state. End Combat keeps the actor sheets and drops the encounter record.
+5. The GM reviews a player's proposal in **Table** or chat. A GM’s own action usually applies immediately. To automate public player weapon attacks, the GM can enable **Configure Settings → The Black Company → Automatically apply player attacks**. An active GM must be connected. Attacks with manual Edges or Snags, inscribed true names, alternative counter weapons and other actions still go to review. Check **Last action** and advance rounds on the board. Use **Undo** for the last supported change. **Replay** restores the encounter's starting state. End Combat keeps the actor sheets and drops the encounter record.
 
 ## Player reference
 
 | I want to… | Where to go |
 | --- | --- |
 | Roll a skill | **In play** → click a skill or weapon. Check the pop-up, choose a grip or modifier if applicable and press **Roll**. Check the chat result before adjusting anything. |
+| Add an Edge or Snag | Agree the circumstances with the GM. Choose **Additional Edges/Snags** before rolling. Include only extras the preview has not counted. Check your stress choice. The adjustment clears after the roll. |
 | Apply a hit manually | **Wounds** → enter the incoming hit and check armour. Apply it once. Skip this if the board already applied the damage. |
 | Treat someone or recover | Use first aid on the board in combat. Outside combat open **Care**. Use **Trauma** for trauma checks. |
 | Find a spell | **Spells → Grimoire** → search by name or a status such as Prepared, Active or Spent. Clearing the search shows all known spells. |

@@ -1,6 +1,7 @@
 import { catalogue, equipmentItems } from './equipment'
 import { SheetDialog } from './sheet-dialog'
 import { useState } from 'react'
+import { RollAdjustment } from './roll-ruling'
 import { Coins, Dices, Plus } from 'lucide-react'
 import { coins, units } from './stores'
 import { skills, cap, type Skill } from '../src/rules/tables'
@@ -311,22 +312,7 @@ export function FieldPanel({ p, kind }: { p: PanelProps; kind: 'group' | 'trauma
       </section>
       <section className="bc-proposal">
         <div className="bc-line">
-          <label>
-            Situation
-            <select
-              disabled={!p.gm}
-              value={m.adjust}
-              onChange={(e) => update({ adjust: +e.target.value, pay: false })}
-            >
-              {[-3, -2, -1, 0, 1, 2, 3].map((n) => (
-                <option value={n} key={n}>
-                  {n === 0
-                    ? 'Ordinary'
-                    : Math.abs(n) + (n > 0 ? ' Edge' : ' Snag') + (Math.abs(n) > 1 ? 's' : '')}
-                </option>
-              ))}
-            </select>
-          </label>
+          <RollAdjustment value={m.adjust} change={(adjust) => update({ adjust, pay: false })} />
           {a && a.net > 0 && a.net < 3 && !a.fixed && who.s.stress < 4 && (
             <label className="bc-check">
               <input type="checkbox" checked={m.edge} onChange={() => update({ edge: !m.edge })} />
@@ -376,7 +362,7 @@ export function FieldPanel({ p, kind }: { p: PanelProps; kind: 'group' | 'trauma
                   className="bc-primary"
                   onClick={() => {
                     run({ type: 'field', roller: id, move: m })
-                    update({ adjust: 0 })
+                    update({ adjust: 0, pay: false })
                   }}
                 >
                   <Dices /> Roll · {modes[a.mode]}

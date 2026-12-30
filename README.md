@@ -1,6 +1,6 @@
 # The Black Company for Foundry VTT
 
-**Version 1.1.11** ([latest published release](https://github.com/anguskennedy/black-company-foundry/releases/latest)) for **Foundry 14 Stable 13, build 371**. This unofficial system uses The Black Company RPG Playtest 3.1.
+**Version 1.1.12** ([latest published release](https://github.com/anguskennedy/black-company-foundry/releases/latest)) for **Foundry 14 Stable 13, build 371**. This unofficial system uses The Black Company RPG Playtest 3.1.
 
 Players can create their own soldiers inside Foundry. Use the system to manage a squad, resolve field objectives and hazards, run encounters, major battles and sieges, and track sorcery, injuries, stores, money and advancement across handovers. The [optional demonstration](foundry/README.md#optional-sample) is off by default.
 
@@ -39,7 +39,7 @@ The local ZIP expands directly into `Data/systems/`. The [installation guide](fo
 
 ## Stage a candidate
 
-`npm run package:foundry` also prepares a versioned ZIP, a matching `system.json` and `SHA256SUMS` under `output/foundry/release/1.1.11/`. Run `npm run verify:foundry` to recheck the files without rebuilding. The generated files stay out of Git. Neither command publishes anything. See the [distribution checklist](DISTRIBUTION.md) before sharing any files.
+`npm run package:foundry` also prepares a versioned ZIP, a matching `system.json` and `SHA256SUMS` under `output/foundry/release/1.1.12/`. Run `npm run verify:foundry` to recheck the files without rebuilding. The generated files stay out of Git. Neither command publishes anything. See the [distribution checklist](DISTRIBUTION.md) before sharing any files.
 
 ## Verify changes
 

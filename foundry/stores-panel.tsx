@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { RollAdjustment } from './roll-ruling'
 import { cap } from '../src/rules/tables'
 import {
   coins,
@@ -511,6 +512,7 @@ function Deal({ v, pc }: { v: View; pc: string }) {
             <strong>
               {cap(plan.test.skill)} {plan.test.rating}%
             </strong>
+            <RollAdjustment value={move.adjust} change={(adjust) => update({ adjust })} />
             <label>
               Roll
               <select
@@ -524,11 +526,8 @@ function Deal({ v, pc }: { v: View; pc: string }) {
                 ))}
               </select>
             </label>
-            {plan.plus.map((x) => (
-              <small key={x}>Edge · {x}</small>
-            ))}
-            {plan.minus.map((x) => (
-              <small key={x}>Snag · {x}</small>
+            {plan.modifiers.map((line) => (
+              <small key={line}>{line}</small>
             ))}
           </div>
           {gm && (
@@ -591,8 +590,10 @@ function Deal({ v, pc }: { v: View; pc: string }) {
                     : undefined,
               })
             ) {
-              if (!gm) send(book.revision)
-              else {
+              if (!gm) {
+                set({ ...form, adjust: 0, mode: undefined })
+                send(book.revision)
+              } else {
                 set({ action })
                 enter('')
                 retry('')

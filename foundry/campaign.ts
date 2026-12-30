@@ -12,6 +12,7 @@ import {
   snags,
   testBlock,
   resolveTest,
+  rollModifiers,
   type Mode,
   type Test,
   type Live,
@@ -217,7 +218,7 @@ export function fieldPlan(
     plus.push(...situation.plus)
     minus.push(...situation.minus)
   }
-  const net = plus.length - minus.length + m.adjust
+  const { net, modifiers } = rollModifiers(plus, minus, m.adjust)
   const fixed = risk || mandatory
   const mode: Mode =
     net < 0
@@ -231,16 +232,8 @@ export function fieldPlan(
           : 'normal'
   const reason = testBlock(s, test, mode, net)
   if (reason) throw Error(reason)
-  if (m.adjust)
-    notes.push(
-      'GM · ' +
-        Math.abs(m.adjust) +
-        (m.adjust > 0 ? ' Edge' : ' Snag') +
-        (Math.abs(m.adjust) > 1 ? 's' : ''),
-    )
   if (fixed) notes.push(fixed + ' · risk 1 stress')
-  if (plus.length) notes.push('Edge · ' + plus.join(', '))
-  if (minus.length) notes.push('Snag · ' + minus.join(', '))
+  notes.push(...modifiers)
   return { test, mode, net, fixed, notes, target }
 }
 

@@ -1,6 +1,6 @@
 import { AnchorWork, Permanence, Classify } from './anchor-panel'
 import { anchorReview } from './anchors'
-import { RollRuling } from './roll-ruling'
+import { RollAdjustment, RollRuling } from './roll-ruling'
 import { Targeting, Exclusions } from './magic-panel'
 import { itemBlock, onField, type ArcaneView, type Cast } from './weave'
 import { spellsOf } from './service'
@@ -38,8 +38,8 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
   const [search, filter] = useState('')
   const [choice, set] = useState(basic)
   const [preparing, prepare] = useState(false)
-  const [riskLuck, setRiskLuck] = useState(false)
-  const scrounge = scroungePlan(s, riskLuck)
+  const [luck, setLuck] = useState<Pick<Choices, 'adjust' | 'mode'>>({ mode: 'auto' })
+  const scrounge = scroungePlan(s, luck.mode, luck.adjust)
   const current = plan(s, id, choice, preparing)
   // A shared modifier can change while the spellbook is open.
   const c: Choices =
@@ -58,7 +58,7 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
   const clear = () => {
     set(basic)
     prepare(false)
-    setRiskLuck(false)
+    setLuck({ mode: 'auto' })
   }
   const change = (values: Partial<Choices>) => set({ ...c, ...values })
   const [manual, setManual] = useState(false)
@@ -76,7 +76,7 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
       {
         id,
         action,
-        choices: action === 'scrounge' ? { ...basic, mode: scrounge.mode } : c,
+        choices: action === 'scrounge' ? { ...basic, adjust: luck.adjust, mode: scrounge.mode } : c,
       },
       clear,
     )
@@ -467,6 +467,13 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
               {p.test ? ' · Power ' + p.test.rating + '%' : ' spell'}
             </button>
             {p.test && (
+              <RollAdjustment
+                disabled={disabled || c.ruling !== undefined}
+                value={c.adjust}
+                change={(adjust) => change({ adjust, mode: 'auto' })}
+              />
+            )}
+            {p.test && (
               <select
                 aria-label="Power roll mode"
                 value={c.mode}
@@ -495,8 +502,7 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
               {p.test
                 ? 'One control test · ' + p.triggers.join(', ')
                 : 'Automatic · No Power roll.'}
-              {p.test && p.advantages.length > 0 && ' Edge · ' + p.advantages.join(', ')}
-              {p.test && p.causes.length > 0 && ' Snag · ' + p.causes.join(', ')}
+              {p.test && p.modifiers.map((line) => ' ' + line + '.')}
               {preparing && ' On success, take 1 stress.'}
               {p.mode === 'edge' && p.test && ' Risk 1 stress.'}
               {p.mode === 'pay' && p.test && ' Take 1 stress.'}
@@ -585,22 +591,32 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
               <FlaskConical />
               Scrounge · Luck 50%
             </button>
-            {scrounge.mode === 'free' ? (
-              <small>{scrounge.sources.join(' + ')} · Roll twice without risking stress</small>
-            ) : (
-              scrounge.sources.length > 0 && (
-                <label className="bc-check">
-                  <input
-                    type="checkbox"
-                    disabled={disabled || s.stress >= 4}
-                    checked={scrounge.mode === 'edge'}
-                    onChange={(e) => setRiskLuck(e.target.checked)}
-                  />
-                  {scrounge.sources.join(' + ')} ·{' '}
-                  {s.stress >= 4 ? 'Cannot risk stress while Broken' : 'Risk 1 stress for Edge'}
-                </label>
-              )
+            <RollAdjustment
+              disabled={disabled}
+              value={luck.adjust}
+              change={(adjust) => setLuck({ adjust, mode: 'auto' })}
+            />
+            {scrounge.modifiers.map((line) => (
+              <small key={line}>{line}</small>
+            ))}
+            {scrounge.options.length > 1 && (
+              <label className="bc-check">
+                <input
+                  type="checkbox"
+                  disabled={disabled}
+                  checked={scrounge.mode === 'edge' || scrounge.mode === 'pay'}
+                  onChange={(e) =>
+                    setLuck({
+                      ...luck,
+                      mode: e.target.checked ? (scrounge.net > 0 ? 'edge' : 'pay') : 'auto',
+                    })
+                  }
+                />
+                {scrounge.net > 0 ? 'Risk 1 stress for Edge' : 'Take 1 stress to ignore Snags'}
+              </label>
             )}
+            {scrounge.mode === 'free' && <small>Keep the better outcome at no stress cost.</small>}
+            {scrounge.mode === 'snag' && <small>Keep the worse outcome.</small>}
             <small>
               After a few hours searching for this spell’s ingredient.
               {s.battleEdge && ' This roll uses the Company Edge even if you decline it.'}
@@ -664,7 +680,12 @@ export function Spellbook({ s, disabled, save, run, v, send }: Props) {
                             id,
                             details: p.details,
                             focused: p.duration === 'Concentration',
-                            formula: JSON.stringify(c),
+                            formula: JSON.stringify({
+                              ...c,
+                              mode: 'auto',
+                              ruling: undefined,
+                              adjust: undefined,
+                            }),
                           },
                         ],
                   })
